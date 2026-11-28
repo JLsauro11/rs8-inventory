@@ -86,6 +86,9 @@ function rs8_v708_integrity_report(): array {
             }
         }
         $results[]=['label'=>'Approved voids and record-only evidence','count'=>$voidCount,'rows'=>$voidProblems];
+        if(rs8_replacement_schema_ready()){
+            $add('Receipt revision linkage and active document protection',"SELECT d.id AS receipt_id,d.direction,d.record_id,d.supersedes_id,d.active_slot FROM receipt_documents d LEFT JOIN receipt_documents prev ON prev.id=d.supersedes_id LEFT JOIN receipt_documents successor ON successor.supersedes_id=d.id WHERE (d.active_slot IS NULL AND successor.id IS NULL) OR (d.active_slot IS NOT NULL AND (d.active_slot<>1 OR successor.id IS NOT NULL)) OR (d.supersedes_id IS NOT NULL AND (prev.id IS NULL OR prev.id>=d.id OR prev.direction<>d.direction OR prev.location_id<>d.location_id OR prev.active_slot IS NOT NULL))");
+        }
         return $results;
     });
 }

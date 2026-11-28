@@ -215,6 +215,7 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
             'direction'=>$direction,'location'=>$location,'original'=>$d['document_name'],'stored'=>$filename,
             'sha'=>$d['document_sha'],'mime'=>$d['document_mime'],'size'=>(int)$d['document_size'],
             'review'=>json_encode($review,JSON_THROW_ON_ERROR),'intake_id'=>$draftId,
+             'replacement_record_id'=>rs8_replacement_requested($savedForm['replacement_record_id']??null)?:rs8_replacement_requested($_POST['replacement_record_id']??null),
             'date_source'=>$dateSource];
     }
     $upload=$_FILES['receipt_file']??null;
@@ -242,6 +243,7 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
     $review=rs8_receipt_validate_lines($products,$qtys,(string)($_POST['receipt_line_audit']??''),$type);
     rs8_receipt_verify_document_line_count(rs8_receipt_review_source_count($review));
     $review=rs8_receipt_review_with_date($review,(string)($_POST['expected_date']??''),$dateSource);
+    $replacementId=rs8_replacement_requested($_POST['replacement_record_id']??null);
     $dir=rs8_private_storage_dir('uploads');
     $original=substr(preg_replace('/[\x00-\x1f\x7f]/','',basename((string)$upload['name']))?:'Receipt',0,240);
     $stored=bin2hex(random_bytes(24)).'.'.$allowed[$mime];$target=$dir.'/'.$stored;
@@ -250,15 +252,23 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
     return ['type'=>$type,'ref'=>$ref,'ref_key'=>hash('sha256',rs8_name_match_key($ref)),
         'direction'=>$direction,'location'=>$location,'original'=>$original,'stored'=>$stored,'target'=>$target,
         'sha'=>$sha,'mime'=>$mime,'size'=>$size,'review'=>json_encode($review,JSON_THROW_ON_ERROR),
-        'date_source'=>rs8_receipt_date_origin($direction,$type)];
+        'date_source'=>rs8_receipt_date_origin($direction,$type),'replacement_record_id'=>$replacementId];
 }
 function rs8_receipt_abort(?array $document): void {if($document && isset($document['target'])) @unlink($document['target']);}
 function rs8_receipt_commit(?array $d,int $recordId): void {
     if(!$d)return;
-    // Same physical scan or same document reference cannot be registered twice
-    // in the same warehouse + direction. The unique indexes also prevent races.
-    q('INSERT INTO receipt_documents(direction,document_type,location_id,document_ref,document_ref_key,sha256,record_id,review_json,created_by) VALUES (?,?,?,?,?,?,?,?,?)',
-        [$d['direction'],$d['type'],$d['location'],$d['ref'],$d['ref_key'],$d['sha'],$recordId,$d['review'],u_id()]);
+    $replacement=rs8_replacement_candidate((string)$d['direction'],(int)$d['location'],(string)$d['ref_key'],(string)$d['sha'],(int)($d['replacement_record_id']??0),true);
+    if($replacement){
+        // Same transaction: failure of insertion or posting restores original identity.
+        $changed=q('UPDATE receipt_documents SET active_slot=NULL WHERE id=? AND active_slot=1',[(int)$replacement['id']])->rowCount();
+        if($changed!==1)throw new RuntimeException('Original receipt was already replaced.');
+        q('INSERT INTO receipt_documents(direction,document_type,location_id,document_ref,document_ref_key,sha256,record_id,review_json,created_by,active_slot,supersedes_id) VALUES (?,?,?,?,?,?,?,?,?,1,?)',
+          [$d['direction'],$d['type'],$d['location'],$d['ref'],$d['ref_key'],$d['sha'],$recordId,$d['review'],u_id(),(int)$replacement['id']]);
+        audit_event('receipt_replacement_created_v708',$d['direction'],$recordId,'Replacement of original transaction #'.(int)$replacement['record_id'].'; receipt revision #'.(int)$replacement['id'].'; original record and attachments retained.');
+    }else{
+        q('INSERT INTO receipt_documents(direction,document_type,location_id,document_ref,document_ref_key,sha256,record_id,review_json,created_by) VALUES (?,?,?,?,?,?,?,?,?)',
+          [$d['direction'],$d['type'],$d['location'],$d['ref'],$d['ref_key'],$d['sha'],$recordId,$d['review'],u_id()]);
+    }
     q('INSERT INTO attachments(record_type,record_id,original_name,stored_name,mime_type,byte_size,uploaded_by) VALUES(?,?,?,?,?,?,?)',
         [$d['direction'],$recordId,$d['original'],$d['stored'],$d['mime'],$d['size'],u_id()]);
     audit_event('receipt_scanned',$d['direction'],$recordId,'Reviewed '.(string)$d['type'].' document '.$d['ref'].'; date source: '.(match(($d['date_source']??'ocr')){'manual_time'=>'operator confirmed physical TIME field','manual_document'=>'operator confirmed original document date',default=>'OCR read'}).' ; audit lines recorded; attachment secured');
@@ -290,7 +300,7 @@ function rs8_receipt_validate_image_attachment(string $path,string $mime): void 
 }
 /** Embedded assistive OCR widget inside existing Receiving or Releasing CREATE form.
  * No posting: OCR only drafts verified pieces into ordinary server-validated line items. */
-function rs8_receipt_widget(string $direction): string {
+function rs8_receipt_widget(string $direction,int $replacementId=0): string {
     if(!rs8_packaging_schema_ready()) {
         return '<div class="alert warning">Receipt/photo-assisted entry requires the Admin <a href="index.php?page=system_maintenance&amp;tab=upgrades">v6.11 database upgrade</a> first. Existing manual entry is unchanged.</div>';
     }
@@ -300,6 +310,7 @@ function rs8_receipt_widget(string $direction): string {
     ?>
     <section class="rs8-receipt-widget" data-rs8-receipt-widget data-rs8-receipt-direction="<?=h($direction)?>" data-rs8-map-admin="<?=$allowed?>" data-rs8-intake-available="<?=rs8_intake_schema_ready()?'yes':'no'?>">
       <div class="rs8-receipt-heading"><strong>Invoice / Packing Slip document</strong><span class="rs8-receipt-head-tag">PDF · JPG · PNG · WebP</span></div>
+      <?php if(is_role('admin')&&rs8_replacement_schema_ready()):?><details class="rs8-replacement-field" <?=$replacementId?'open':''?>><summary>Replace approved cancelled document (optional)</summary><p class="note">For an erroneous cancelled upload, not a new receipt or DR-only void. The corrected document must match its source reference or file.</p><label class="field"><span>Original transaction ID</span><input type="number" name="replacement_record_id" min="1" step="1" inputmode="numeric" value="<?=$replacementId?:''?>" placeholder="e.g. 19"></label></details><?php endif;?>
       <div class="rs8-file-pickers" aria-label="Upload a digital document or photograph a printed copy">
         <button type="button" class="rs8-upload-tile rs8-click-tile" data-rs8-choose-file><span class="rs8-upload-icon" aria-hidden="true">↑</span><span class="rs8-upload-copy"><strong>Upload soft copy</strong><small data-rs8-file-name>Invoice / Packing Slip · Max 10 MB</small></span><span class="rs8-upload-action">Browse</span></button>
         <button type="button" class="rs8-upload-tile rs8-camera-tile rs8-click-tile" data-rs8-open-camera><span class="rs8-upload-icon rs8-camera-icon" aria-hidden="true">▣</span><span class="rs8-upload-copy"><strong>Take photo</strong><small>Printed Invoice / Packing Slip / Delivery Form</small></span><span class="rs8-upload-action">Scan</span></button>

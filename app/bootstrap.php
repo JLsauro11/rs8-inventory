@@ -60,6 +60,7 @@ require_once __DIR__.'/packaging_v611.php';
 require_once __DIR__.'/receipt_v611.php';
 require_once __DIR__.'/supervisor.php';
 require_once __DIR__.'/inventory_integrity_v708.php';
+require_once __DIR__.'/receipt_replacement_v708.php';
 require_once __DIR__.'/product_intake.php';
 
 require_once __DIR__.'/prechecked_v659.php';

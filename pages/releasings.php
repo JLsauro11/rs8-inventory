@@ -33,7 +33,7 @@ if(isset($_GET['resume_draft'])){
           <p class="rs8-v659-upload-hint">Review each scanned product and its Good / For Packaging / Damage PCS once, just like Receiving. The warehouse's MAIN (or sole Available) bin is assigned automatically to this scanned release; check that physically picked items came from that bin. Use Single Manual Input if a different source bin was used. Insufficient stock will block posting.</p>
           <label class="field rs8-party-field"><span>Customer Name (from Ship To)</span><input type="text" name="customer" maxlength="180" data-rs8-customer-upload required readonly placeholder="Auto-detected after scanning"></label>
           <p class="rs8-party-hint" data-rs8-customer-hint role="status">Customer Name will come from the first line under Ship To.</p>
-          <?=rs8_receipt_widget('outbound')?>
+          <?=rs8_receipt_widget('outbound',(int)($resume['form']['replacement_record_id']??(filter_var($_GET['replace_record']??0,FILTER_VALIDATE_INT)?:0)))?>
           <!-- OCR quality allocations and automatically validated source bins are POSTed
                invisibly; manual entry alone retains a per-line pick-bin selector. -->
           <div id="outbound-lines" data-rs8-upload-verified-lines hidden aria-hidden="true"></div>

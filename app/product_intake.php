@@ -102,6 +102,7 @@ function rs8_intake_submit(): void {
     }
     $form['receipt_date_source']=$dateSource;
     $form['receipt_document_line_count']=(string)count($rows);
+    $form['replacement_record_id']=rs8_replacement_requested($_POST['replacement_record_id']??null);
     $date=DateTimeImmutable::createFromFormat('!Y-m-d',$form['expected_date']);
     if(!$date || $date->format('Y-m-d')!==$form['expected_date'])throw new RuntimeException('Verify the original Invoice/Packing Slip Document Date before requesting product approval.');
     $ocr=substr((string)($_POST['receipt_ocr_snapshot']??''),0,60000);
@@ -124,8 +125,8 @@ function rs8_intake_submit(): void {
             // Prevent accidental duplicate pending scans in the same direction/warehouse.
             if(one("SELECT id FROM product_intake_drafts WHERE direction=? AND location_id=? AND document_sha=? AND status NOT IN ('completed','cancelled') LIMIT 1",[$direction,$warehouse,$sha]))throw new RuntimeException('This source file already has an active product request. Open the existing draft instead.');
             $refKey=$ref!==''?hash('sha256',rs8_name_match_key($ref)):null;
-            if(one('SELECT id FROM receipt_documents WHERE direction=? AND location_id=? AND sha256=?',[$direction,$warehouse,$sha]))throw new RuntimeException('This source file was already used for a transaction.');
-            if($refKey!==null && one('SELECT id FROM receipt_documents WHERE direction=? AND location_id=? AND document_ref_key=?',[$direction,$warehouse,$refKey]))throw new RuntimeException('This official document reference was already registered in a completed transaction.');
+            rs8_replacement_candidate($direction,$warehouse,$refKey,$sha,(int)$form['replacement_record_id']);
+
             $route=rs8_intake_has_supervisor($warehouse)?'pending_supervisor':'pending_admin';
             q("INSERT INTO product_intake_drafts(direction,location_id,created_by,status,form_json,ocr_text,document_type,document_ref,document_name,document_stored,document_mime,document_sha,active_sha,active_ref_key,document_size) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 [$direction,$warehouse,u_id(),$route,json_encode($form,JSON_THROW_ON_ERROR),$ocr,$type,$ref,$original,$stored,$mime,$sha,$sha,$refKey,$size]);

@@ -34,7 +34,7 @@ if(isset($_GET['resume_draft'])){
       <p class="rs8-mode-lock-hint" data-rs8-mode-lock-message role="status" hidden></p>
       <section class="rs8-receiving-panel" id="rs8-receive-upload-panel" role="tabpanel" data-rs8-receiving-panel="upload">
         <label class="field rs8-party-field"><span>Supplier Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="supplier" maxlength="180" autocomplete="organization" required placeholder="Where are the delivered items from?"></label>
-        <?=rs8_receipt_widget('receiving')?>
+        <?=rs8_receipt_widget('receiving',(int)($resume['form']['replacement_record_id']??(filter_var($_GET['replace_record']??0,FILTER_VALIDATE_INT)?:0)))?>
         <!-- OCR review above is the ONLY visible per-product quality check.
              The verified Good/For Packaging/Damage stock lines below are internal form
              fields required by the existing server-side receipt/approval checks;

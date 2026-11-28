@@ -401,8 +401,11 @@ CREATE TABLE IF NOT EXISTS receipt_documents (
   review_json MEDIUMTEXT NOT NULL,
   created_by INT UNSIGNED NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_receipt_ref(direction,location_id,document_ref_key),
-  UNIQUE KEY uq_receipt_file(direction,location_id,sha256),
+  active_slot TINYINT UNSIGNED NULL DEFAULT 1,
+  supersedes_id INT UNSIGNED NULL DEFAULT NULL,
+  UNIQUE KEY uq_receipt_active_ref(direction,location_id,document_ref_key,active_slot),
+  UNIQUE KEY uq_receipt_active_file(direction,location_id,sha256,active_slot),
+  UNIQUE KEY uq_receipt_supersedes(supersedes_id),
   KEY idx_receipt_record(direction,record_id),
   CONSTRAINT fk_receipt_location FOREIGN KEY(location_id) REFERENCES locations(id),
   CONSTRAINT fk_receipt_user FOREIGN KEY(created_by) REFERENCES users(id)

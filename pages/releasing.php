@@ -77,4 +77,5 @@ $relReturns=all('SELECT id,doc_no,kind,status FROM return_cases WHERE outbound_i
 <?php endif;?>
 
 <?php if(in_array($o['status'],['dispatched','delivered'],true)&&can_transact()):?><section class="danger-zone"><h3>Void posted release and reverse stock</h3><?=rs8_stock_void_form('outbound',$id)?></section><?php endif;?>
+<?=rs8_replacement_link('outbound',$o)?>
 <?=rs8_cancellation_history('outbound',$id)?>

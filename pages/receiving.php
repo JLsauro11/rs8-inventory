@@ -61,4 +61,5 @@ foreach($lines as $line){
 <?=upload_slot('receiving',$id)?>
 
 <?php if($r['status']==='posted'&&can_transact()):?><section class="danger-zone"><h3>Void posted Item Receipt</h3><?=rs8_stock_void_form('receiving',$id)?></section><?php endif;?>
+<?=rs8_replacement_link('receiving',$r)?>
 <?=rs8_cancellation_history('receiving',$id)?>
