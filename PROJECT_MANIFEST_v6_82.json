@@ -1,0 +1,40 @@
+{
+  "version": "6.82",
+  "base_version": "6.81",
+  "purpose": "Simplified product bulk import UI and system-wide unsaved modal reset",
+  "original_files_preserved": 339,
+  "original_config_sha256": "106d2dead64cb3282ab2d1fb9060d9a425a69709c4695da7ea299f181a133043",
+  "changed_files": [
+    "README.md",
+    "app/layout.php",
+    "assets/app.css",
+    "assets/app.js",
+    "assets/product_import_review_v680.js",
+    "assets/product_manual_review_v681.js",
+    "assets/receipt_v611.js",
+    "assets/user_password_v668.js",
+    "pages/products.php",
+    "tests/category_and_pagination_v679.test.js",
+    "tests/ocr_result_parity_v670.test.js",
+    "tests/receiving_compact_v665.test.js"
+  ],
+  "added_files": [
+    "HOSTINGER_UPDATE_v6_82.md",
+    "RELEASE_NOTES_v6_82.md",
+    "assets/modal_reset_v682.js",
+    "tests/modal_dismiss_reset_v682.test.js",
+    "PROJECT_MANIFEST_v6_82.json"
+  ],
+  "database_migration_required": false,
+  "safe_update_runtime_files": [
+    "pages/products.php",
+    "app/layout.php",
+    "assets/app.css",
+    "assets/app.js",
+    "assets/modal_reset_v682.js",
+    "assets/product_import_review_v680.js",
+    "assets/product_manual_review_v681.js",
+    "assets/receipt_v611.js",
+    "assets/user_password_v668.js"
+  ]
+}

@@ -1,0 +1,27 @@
+RS8 INVENTORY SYSTEM v6.99 - COMPLETE FULL PROJECT
+GLOBAL SEARCH + PERSONAL WORKFLOW NOTIFICATIONS + PHILIPPINE TIME
+
+Complete source archive based on the prior v6.98 full project, including all
+original files, config.php, assets, private storage snapshot, schema, upgrade
+scripts and tests. The live MySQL database is NOT included.
+
+FOR AN EXISTING HOSTINGER SITE:
+1. Back up the live site, MySQL database, config.php and storage/.
+2. Extract the ZIP directly where the site's index.php is located.
+3. Overwrite matching source files. Protect live config.php and newer storage
+   files if they differ from the original snapshot in this ZIP. Keep timezone
+   Asia/Manila. Delete the ZIP from the public website folder after extraction.
+4. Log in as Admin, System Maintenance > Database Upgrades, run v6.99 Personal
+   Workflow Notifications (after any earlier pending migrations). Confirm the
+   backup and enter the Admin password. Only a new notification read-state
+   table is added. Do NOT reset inventory or run setup.php on the existing DB.
+5. Refresh; verify global search and notifications, then check the timezone.
+
+See HOSTINGER_UPDATE_v6_99.md for complete instructions and testing checklist.
+All pending tasks are shown; decision history covers the last 90 days. The bell
+updates every 20 seconds while using the system. In-app notifications only.
+Original workflow and warehouse authorization are preserved. Existing wrong
+historical timestamps are NOT automatically modified.
+
+All existing offline PHP/Node regression tests and the new isolated SQL fixture
+passed. Actual MySQL/Hostinger validation is still required.

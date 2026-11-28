@@ -1,0 +1,39 @@
+{
+  "version": "6.83",
+  "base_version": "6.82",
+  "purpose": "Exact and ambiguous duplicate row comparison with safe verified decisions",
+  "original_files_preserved": 344,
+  "original_config_sha256": "106d2dead64cb3282ab2d1fb9060d9a425a69709c4695da7ea299f181a133043",
+  "changed_runtime_files": [
+    "app/opening_balance.php",
+    "app/product_import_review_v680.php",
+    "app/product_workflow_v56.php",
+    "product_import_review.php",
+    "pages/products.php",
+    "app/layout.php",
+    "assets/product_import_review_v680.js",
+    "assets/product_import_review_v680.css"
+  ],
+  "changed_documentation": [
+    "README.md"
+  ],
+  "added_files": [
+    "HOSTINGER_UPDATE_v6_83.md",
+    "RELEASE_NOTES_v6_83.md",
+    "PROJECT_MANIFEST_v6_83.json",
+    "tests/exact_duplicate_review_v683.test.php",
+    "tests/duplicate_review_ui_v683.test.js"
+  ],
+  "database_migration_required": false,
+  "safe_update_runtime_files": [
+    "app/opening_balance.php",
+    "app/product_import_review_v680.php",
+    "app/product_workflow_v56.php",
+    "product_import_review.php",
+    "pages/products.php",
+    "app/layout.php",
+    "assets/product_import_review_v680.js",
+    "assets/product_import_review_v680.css"
+  ],
+  "notes": "Previously required v6.79 schema upgrade must be installed. No live database changes made."
+}

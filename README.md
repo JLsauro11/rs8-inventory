@@ -1,0 +1,23 @@
+# RS8 Inventory Control v7.00
+
+PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
+
+## Private repository
+
+Keep this internal company project in a private repository. Source code, business rules and test fixtures are intended for authorized staff only.
+
+## Configuration and deployment
+
+- PHP 8.1+ with PDO MySQL, Zip, SimpleXML and Fileinfo; MySQL and Apache-compatible hosting are expected by the original package.
+- On a new local installation, copy `config.example.php` to `config.php` and configure the database and a private installation key. Never commit the populated configuration.
+- For an existing Hostinger deployment, back up the live database, existing `config.php`, and `storage/` separately. Keep those files in place. Do not replace or reset the live database, and do not enable deployment that deletes these local files.
+- v7.00 does not introduce a new database migration. Complete the earlier v6.99 notifications upgrade only if pending. Refer to `HOSTINGER_UPDATE_v7_00.md` and `RELEASE_NOTES_v7_00.md` for version-specific details. The historical deployment notes refer to the original full ZIP; this source-only package intentionally omits its private snapshot.
+- `schema.sql` and migration scripts are provided for authorized setup/maintenance, not to reset an existing installation.
+
+## GitHub import
+
+This source snapshot omits live `config.php`, uploaded documents and imported Excel records. The `.gitignore` protects these paths; sample configuration and empty storage scaffolding are included. The active integrity manifest was refreshed to match this source-only snapshot. Prior version manifests are historical records, not verification targets for this import.
+
+## Verification
+
+Run `php VERIFY_PROJECT.php` to check packaged source integrity and hosting requirements. Missing live configuration or PHP extensions in a local environment do not mean the original production server has the same issue. Run `node tests/invoice_pdf_product_pages_v700.test.js` for the v7.00 offline invoice-parser regression test. Live deployment and live database behavior must be verified separately.

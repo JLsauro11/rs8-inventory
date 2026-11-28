@@ -1,0 +1,40 @@
+{
+  "version": "6.84",
+  "base_version": "6.83",
+  "purpose": "Keep bulk duplicate verification open on validation errors; retry without a new XLSX upload",
+  "original_files_preserved": 349,
+  "original_config_sha256": "106d2dead64cb3282ab2d1fb9060d9a425a69709c4695da7ea299f181a133043",
+  "changed_runtime_files": [
+    "app/actions.php",
+    "app/product_workflow_v56.php",
+    "app/product_import_review_v680.php",
+    "app/layout.php",
+    "assets/product_import_keep_open_v684.js",
+    "assets/product_import_keep_open_v684.css"
+  ],
+  "changed_documentation": [
+    "README.md",
+    "HOSTINGER_UPDATE_v6_84.md",
+    "RELEASE_NOTES_v6_84.md"
+  ],
+  "added_files": [
+    "assets/product_import_keep_open_v684.js",
+    "assets/product_import_keep_open_v684.css",
+    "tests/keep_open_v684.browser.html",
+    "tests/keep_open_v684_browser_test.py",
+    "tests/keep_open_v684_ajax_case.php",
+    "tests/keep_open_v684.test.php",
+    "HOSTINGER_UPDATE_v6_84.md",
+    "RELEASE_NOTES_v6_84.md"
+  ],
+  "database_migration_required": false,
+  "safe_update_runtime_files": [
+    "app/actions.php",
+    "app/product_workflow_v56.php",
+    "app/product_import_review_v680.php",
+    "app/layout.php",
+    "assets/product_import_keep_open_v684.js",
+    "assets/product_import_keep_open_v684.css"
+  ],
+  "notes": "Live Hostinger posting not executed; backend preserves locked atomic stock import; old v6.79 schema prerequisite remains."
+}

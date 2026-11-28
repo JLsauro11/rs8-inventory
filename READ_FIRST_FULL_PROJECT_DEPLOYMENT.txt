@@ -1,0 +1,18 @@
+RS8 INVENTORY SYSTEM v7.00 - COMPLETE FULL PROJECT
+PDF INVOICE SCAN FIX + GLOBAL SEARCH + NOTIFICATIONS + PHILIPPINE TIME
+
+Complete project based on v6.99 including original config.php and all prior
+files, assets, storage snapshot, database schema, migrations and tests.
+The live MySQL database is NOT included.
+
+1. Back up the live site, database, config.php and storage/.
+2. Extract into the existing project directory where index.php is located.
+   Overwrite matching source files; retain newer live config.php and storage/.
+   Keep the ZIP private and delete it from the public folder after extraction.
+3. No new database upgrade is required for v7.00. If the v6.99 notification
+   upgrade is pending, complete it in System Maintenance; do not reset data.
+4. Hard refresh (Ctrl+F5), then scan the invoice again in a fresh or unconfirmed
+   Releasing request. Expected: 13 product lines, including giveaways.
+5. Verify SKU matches and units before confirming; never duplicate posted stock.
+
+See HOSTINGER_UPDATE_v7_00.md and RELEASE_NOTES_v7_00.md.

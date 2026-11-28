@@ -1,0 +1,42 @@
+RS8 INVENTORY SYSTEM v6.98 - FULL COPY/PASTE PROJECT (PHILIPPINE TIME FIX)
+
+This is a complete project archive based on the rs8-inv(2).zip file supplied by the user.
+Includes ALL supplied source files, config.php, config.example.php, .htaccess,
+index.php, setup.php, application pages, assets, storage snapshot, existing SQL
+schema/migrations and tests. No files from the original supplied archive were
+removed. The v6.98 Philippine Time updates are already included.
+
+IMPORTANT: This package includes the config.php supplied in the user's original
+archive. It may contain database login details and other secrets. Keep this ZIP
+private, and DELETE THE ZIP from public_html after extracting it on Hostinger.
+
+LIVE HOSTINGER DEPLOYMENT (EXISTING RS8 INVENTORY INSTALLATION)
+1. BACK UP the complete live website directory and MySQL database first.
+2. BACK UP your live config.php and live storage/ directory separately. The
+   config.php and storage/ files here reflect the uploaded ZIP snapshot; any
+   later credentials or files on the live server are NOT included here.
+3. In Hostinger File Manager, open the DOCUMENT ROOT for your RS8 Inventory
+   site (commonly public_html, or the domain/subdomain's own document root).
+4. Upload this ZIP and extract its contents directly into the site document
+   root, where index.php is located. Do not create an extra parent directory.
+5. For an existing live site, verify that the config.php in this ZIP has the
+   CURRENT LIVE database credentials before overwriting the live config.php.
+   If credentials differ, RETAIN the live config.php and confirm its timezone
+   entry is 'Asia/Manila'. Protect newer documents/files in live storage/.
+6. DO NOT run setup.php, schema.sql, migrations, upgrade scripts or any data
+   reset on an existing installation merely for this timezone update.
+7. Delete the uploaded ZIP from the web-accessible folder after extraction.
+8. Log in as an Admin, open System Maintenance > Timezone Check and confirm the
+   MySQL session timezone is +08:00 and the PHP/MySQL clocks match.
+9. Create a NEW test Releasing request and check its Created time against the
+   current Philippine Time. Spot check Receiving and Movement History.
+
+Existing records previously saved in UTC are NOT rewritten. Review them using
+Timezone Check; any legacy data correction requires verified row selection and
+full database backup. No database contents or Hostinger export are included in
+this source-code archive; schema.sql and migrations_v5.sql are schema scripts,
+not a backup of your live transactions.
+
+Verification performed on this package: all 124 PHP files passed php -l and the
+offline v6.98 timezone regression test passed. Live Hostinger testing remains
+necessary because this archive does not provide access to the live database.

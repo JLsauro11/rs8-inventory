@@ -1,0 +1,37 @@
+{
+  "version": "6.81",
+  "base_version": "6.80",
+  "purpose": "Manual single-product duplicate review, same rules as reviewed bulk Excel",
+  "original_files_preserved": 331,
+  "unchanged_original_config_sha256": "106d2dead64cb3282ab2d1fb9060d9a425a69709c4695da7ea299f181a133043",
+  "new_files": [
+    "HOSTINGER_UPDATE_v6_81.md",
+    "RELEASE_NOTES_v6_81.md",
+    "app/product_manual_review_v681.php",
+    "assets/product_manual_review_v681.css",
+    "assets/product_manual_review_v681.js",
+    "product_manual_review.php",
+    "tests/product_manual_review_v681.test.php"
+  ],
+  "intentionally_changed_original_files": [
+    "README.md",
+    "app/actions.php",
+    "app/bootstrap.php",
+    "app/layout.php",
+    "pages/products.php"
+  ],
+  "new_migration_required": false,
+  "safe_hostinger_files": [
+    "README.md",
+    "HOSTINGER_UPDATE_v6_81.md",
+    "RELEASE_NOTES_v6_81.md",
+    "app/bootstrap.php",
+    "app/actions.php",
+    "app/layout.php",
+    "pages/products.php",
+    "app/product_manual_review_v681.php",
+    "product_manual_review.php",
+    "assets/product_manual_review_v681.js",
+    "assets/product_manual_review_v681.css"
+  ]
+}

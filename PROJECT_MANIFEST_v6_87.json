@@ -1,0 +1,36 @@
+{
+  "version": "6.87",
+  "base_version": "6.86",
+  "release_name": "Universal Invoice / Packing Slip image preflight",
+  "changed_runtime_files": [
+    "assets/receipt_image_quality_v620.js",
+    "assets/receipt_v611.js",
+    "app/layout.php"
+  ],
+  "changed_tests": [
+    "tests/report_controls_v673.test.js"
+  ],
+  "added_files": [
+    "RELEASE_NOTES_v6_87.md",
+    "HOSTINGER_UPDATE_v6_87.md",
+    "tests/receipt_universal_quality_v687.test.js"
+  ],
+  "safe_update_excludes": [
+    "config.php",
+    "config.runtime.php",
+    ".env",
+    "schema.sql",
+    "storage/",
+    "uploads/",
+    "data/",
+    "tests/",
+    "PROJECT_MANIFEST.json"
+  ],
+  "safe_update_runtime_files": [
+    "assets/receipt_image_quality_v620.js",
+    "assets/receipt_v611.js",
+    "app/layout.php"
+  ],
+  "database_migration_required": false,
+  "notes": "Quality validation only; all server-side document, stock and approval controls preserved. Local tests passed; live Hostinger QA required."
+}
