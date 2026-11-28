@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_role('admin');
 $tab=(string)($_GET['tab']??'upgrades');
-if (!in_array($tab,['upgrades','reset','timezone'],true)) $tab='upgrades';
+if (!in_array($tab,['upgrades','reset','timezone','integrity'],true)) $tab='upgrades';
 $statuses=rs8_maintenance_statuses();
 $installed=array_filter($statuses,static fn($s)=>$s['state']==='installed');
 $remaining=array_filter($statuses,static fn($s)=>$s['state']!=='installed');
@@ -20,8 +20,11 @@ $allCount=count($statuses);
   <a href="<?=h(url('system_maintenance',['tab'=>'upgrades']))?>" class="rs8-maint-tab <?=$tab==='upgrades'?'is-active':''?>" <?=$tab==='upgrades'?'aria-current="page"':''?>><span aria-hidden="true">&#9881;</span><span>Database Upgrades<small>Status and manual migration controls</small></span><?php if($remaining):?><span class="rs8-maint-count"><?=count($remaining)?></span><?php endif;?></a>
   <a href="<?=h(url('system_maintenance',['tab'=>'reset']))?>" class="rs8-maint-tab <?=$tab==='reset'?'is-active':''?>" <?=$tab==='reset'?'aria-current="page"':''?>><span aria-hidden="true">&#9888;</span><span>System Data Reset<small>Clear operational records safely</small></span></a>
   <a href="<?=h(url('system_maintenance',['tab'=>'timezone']))?>" class="rs8-maint-tab <?=$tab==='timezone'?'is-active':''?>" <?=$tab==='timezone'?'aria-current="page"':''?>><span aria-hidden="true">&#9201;</span><span>Timezone Check<small>Verify PHP, MySQL and dated tables</small></span></a>
+  <a href="<?=h(url('system_maintenance',['tab'=>'integrity']))?>" class="rs8-maint-tab <?=$tab==='integrity'?'is-active':''?>" <?=$tab==='integrity'?'aria-current="page"':''?>><span aria-hidden="true">&#10003;</span><span>Inventory Integrity<small>Read-only stock and void reconciliation</small></span></a>
 </nav>
-<?php if($tab==='timezone'):?>
+<?php if($tab==='integrity'):?>
+  <?php require __DIR__.'/inventory_integrity.php';?>
+<?php elseif($tab==='timezone'):?>
   <?php require __DIR__.'/timezone_status.php';?>
 <?php elseif($tab==='reset'):?>
   <section class="rs8-maint-reset-context"><p><strong>Separate destructive action.</strong> Database upgrades do not reset records. The reset below still requires an external backup, count review, exact confirmation phrase and current Admin password.</p></section>

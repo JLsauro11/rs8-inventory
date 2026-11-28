@@ -45,7 +45,7 @@ function rs8_ledger_search_text(array $input): string {
 function rs8_ledger_add_search(array &$parts,array &$params,string $search): void {
     if($search==='')return;
     $ref=rs8_ledger_official_reference_sql('m');
-    $fields=["p.name","p.sku",$ref,"m.reference_no","REPLACE(m.movement_type,'_',' ')","m.movement_type",
+    $fields=["p.name","p.sku",$ref,"m.reference_no","CONCAT('Movement #',m.id)","CONCAT(m.source_type,' #',m.source_id)","REPLACE(m.movement_type,'_',' ')","m.movement_type",
         "CASE m.movement_type WHEN 'receipt' THEN 'Receiving' WHEN 'dispatch' THEN 'Releasing' WHEN 'opening_balance' THEN 'Beginning Balance' WHEN 'return_hold' THEN 'Archived legacy' WHEN 'return_restock' THEN 'Return Good' WHEN 'return_packaging' THEN 'Return For Packaging' WHEN 'return_damaged' THEN 'Return Damage' ELSE '' END",
         "l.code","l.name","b.code","CASE WHEN b.type='hold' THEN 'Archived legacy bin' WHEN b.type='available' THEN 'Good' WHEN b.type='for_packaging' THEN 'For Packaging' WHEN b.type='damaged' THEN 'Damage' ELSE b.type END",
         "CONCAT(l.code,' / ',CASE WHEN b.type='hold' THEN 'Archived legacy bin' ELSE b.code END)","u.full_name","m.created_at","DATE_FORMAT(m.created_at,'%b %d, %Y · %h:%i %p')","m.qty_change","FORMAT(m.qty_change,0)","CONCAT(IF(m.qty_change>0,'+',''),FORMAT(m.qty_change,0))","m.notes"];

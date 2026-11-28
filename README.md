@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.07
+# RS8 Inventory Control v7.08
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -40,3 +40,6 @@ A later correction in the same product/bin is no longer an unconditional rejecti
 
 ## v7.07 — Conditional recount and full-width cancellation review
 A verified receiving or releasing posting with a matching original ledger does not require a new bin count merely because another receiving/releasing document was independently stock-voided. The later void must reference a separate cancelled document and its approved cancellation request. Admin confirms the original posting was erroneous, duplicate or physically undone, with supporting remarks; no count is invented or auto-filled. Unverified original records and unresolved later corrections still require actual counts on the affected lines. Admin can require a count on all lines when uncertain. Record-only void still requires matching physical counts and exact eligible, unused correction evidence. Existing duplicate reversal, linked-return, active audit/adjustment, reservations, ledger and stale-preview safeguards remain. Focused approval now uses the full card width, a compact responsive stock ledger, collapsible movement details and live form validation. No new migration or automatic inventory movement on deployment. Test with PHP CLI using tests/void_policy_v707.test.php, tests/void_reconciliation_v707.test.php and earlier suites, then verify production-like MySQL and browser workflows. Reference-only edits are outside this change; do not reverse legitimate stock merely to correct a document reference.
+
+## v7.08 — Inventory integrity and cancellation consistency
+Stock voids validate complete ledger balance under locks and after applying each line; later zero-variance approved audits require physical verification. Dashboard outstanding-return alerts exclude cancelled releases. Movement exports include source IDs and immutable ledger references. Inventory Integrity is a read-only Admin snapshot; it is not proof of physical stock accuracy or all possible historical errors. Restored missing directory guards and XLSX package relationships. Test real MySQL rollback and reconciliation on a staging copy before production.

@@ -12,7 +12,7 @@ function rs8_void_source_verified(string $kind,array $row): bool {
 }
 /** An independently approved receiving/release void is not evidence that this document was corrected. */
 function rs8_void_line_requires_count(array $line,string $mode='reverse',bool $recountAll=false): bool {
-    if($mode==='record_only'||$recountAll||!empty($line['source_requires_count']))return true;
+    if($mode==='record_only'||$recountAll||!empty($line['source_requires_count'])||!empty($line['later_audits']))return true;
     foreach($line['later'] as $m){
         if(empty($line['verified_source'])||($m['movement_type']??'')!=='void_reversal'||(int)($m['independent_void']??0)!==1)return true;
     }

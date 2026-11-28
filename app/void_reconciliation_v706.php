@@ -35,7 +35,7 @@ function rs8_void_evidence_eligible(array $m): bool {
         && (int)$m['correction_active']===1 && (int)$m['claimed']===0;
 }
 function rs8_void_has_conflicts(array $lines): bool {
-    foreach($lines as $line)if($line['later'])return true;
+    foreach($lines as $line)if($line['later']||!empty($line['later_audits']))return true;
     return false;
 }
 function rs8_void_can_offer_record_only(array $lines): bool {
@@ -51,7 +51,7 @@ function rs8_void_snapshot_token(string $kind,int $id,array $lines): string {
     $values=[];
     foreach($lines as $line){
         $values[]=[
-            $line['product_id'],$line['bin_id'],$line['qty_change'],$line['stock'],$line['reserved'],$line['latest'],!empty($line['verified_source']),!empty($line['source_requires_count']),
+            $line['product_id'],$line['bin_id'],$line['qty_change'],$line['stock'],$line['reserved'],$line['latest'],!empty($line['verified_source']),!empty($line['source_requires_count']),$line['later_audits']??[],
             array_map(static fn($m)=>[(int)$m['id'],(int)$m['qty_change'],(string)$m['movement_type'],(string)$m['source_type'],(int)$m['source_id'],(int)$m['correction_active'],(int)$m['claimed'],(int)($m['independent_void']??0)],$line['later'])
         ];
     }
@@ -69,6 +69,7 @@ function rs8_void_snapshot(string $kind,array $row,bool $locked=false): array {
         if($locked)one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
         $b=assert_bin($bin);
         $stock=$locked?lock_stock($pid,$bin):(int)scalar('SELECT qty FROM stock_balances WHERE product_id=? AND bin_id=?',[$pid,$bin]);
+        if($locked)rs8_v708_assert_balance($pid,$bin,$stock);
         $reserved=$b['type']==='available'?reservation($pid,$bin):0;
         $last=(int)scalar('SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE source_type=? AND source_id=? AND product_id=? AND bin_id=?',[$kind,$id,$pid,$bin]);
         $latest=(int)scalar('SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE product_id=? AND bin_id=?',[$pid,$bin]);
@@ -82,8 +83,10 @@ function rs8_void_snapshot(string $kind,array $row,bool $locked=false): array {
                  AND ((m.source_type='receiving' AND EXISTS (SELECT 1 FROM receivings r WHERE r.id=m.source_id AND r.status='cancelled')) OR (m.source_type='outbound' AND EXISTS (SELECT 1 FROM outbounds o WHERE o.id=m.source_id AND o.status='cancelled')))
                  THEN 1 ELSE 0 END AS independent_void
             FROM stock_movements m WHERE m.product_id=? AND m.bin_id=? AND m.id>? AND m.movement_type IN ('audit_adjust','adjust_short','adjust_over','opening_reversal','void_reversal') ORDER BY m.id ASC",[$kind,$id,$pid,$bin,$last]);
+        // Zero-variance audits have no ledger movement but may supersede older posting assumptions.
+        $laterAudits=all("SELECT a.id,a.audit_no,a.approved_at,al.counted_qty FROM audits a JOIN audit_lines al ON al.audit_id=a.id WHERE a.bin_id=? AND al.product_id=? AND a.status IN ('approved','closed') AND al.counted_qty=al.system_qty AND a.approved_at >= (SELECT created_at FROM stock_movements WHERE id=?) AND NOT (?='audit' AND a.id=?) ORDER BY a.approved_at,a.id",[$bin,$pid,$last,$kind,$id]);
         $product=one('SELECT sku,name FROM products WHERE id=?',[$pid]);
-        $lines[]=$m+['verified_source'=>$verifiedSource,'source_requires_count'=>$sourceRequiresCount,'stock'=>$stock,'reserved'=>$reserved,'latest'=>$latest,'later'=>$later,'bin_type'=>$b['type'],'bin_label'=>bin_label($bin),'name'=>(string)($product['name']??('Product #'.$pid)),'sku'=>(string)($product['sku']??'')];
+        $lines[]=$m+['verified_source'=>$verifiedSource,'source_requires_count'=>$sourceRequiresCount,'stock'=>$stock,'reserved'=>$reserved,'latest'=>$latest,'later'=>$later,'later_audits'=>$laterAudits,'bin_type'=>$b['type'],'bin_label'=>bin_label($bin),'name'=>(string)($product['name']??('Product #'.$pid)),'sku'=>(string)($product['sku']??'')];
     }
     return ['lines'=>$lines,'token'=>rs8_void_snapshot_token($kind,$id,$lines)];
 }
@@ -136,6 +139,7 @@ function rs8_void_preview_form(string $kind,int $id): string {
         rs8_cancel_location($kind,$id);
         $row=one('SELECT * FROM '.$catalog[$kind]['table'].' WHERE id=?',[$id])??throw new RuntimeException('Original record unavailable.');
         $snapshot=rs8_void_snapshot($kind,$row);
+        foreach($snapshot['lines'] as $line)rs8_v708_assert_balance($line['product_id'],$line['bin_id'],$line['stock']);
     }catch(Throwable $e){return '<p class="alert warning">Stock preview unavailable: '.h($e instanceof PDOException?'Database validation unavailable. Reload or contact Admin.':$e->getMessage()).' Approval is blocked until a valid preview is loaded; rejection remains available.</p>';}
     $lines=$snapshot['lines'];$conflicts=rs8_void_has_conflicts($lines);$recordOnly=rs8_void_can_offer_record_only($lines);
     $required=0;foreach($lines as $line)if(rs8_void_line_requires_count($line))$required++;
@@ -161,7 +165,9 @@ function rs8_void_preview_form(string $kind,int $id): string {
         $out.='<div class="rs8-void-line-controls"><label class="field" data-void-count-wrap><span>Verified physical quantity (PCS)</span><input name="void_count['.h($key).']" data-void-count type="number" inputmode="numeric" min="0" max="2147483647" step="1" placeholder="Actual count"><small data-void-count-message>Enter actual counted quantity only when required.</small></label>';
         if($recordOnly)$out.='<label class="field" data-void-record-only><span>Correction movement IDs (record-only)</span><input name="void_evidence['.h($key).']" data-void-evidence type="text" maxlength="400" placeholder="e.g. 1475, 1482"></label>';
         $out.='</div>';
-        $out.='<details class="rs8-void-history"><summary>'.count($line['later']).' later correction(s) · Movement history</summary>';
+        $auditCount=count($line['later_audits']??[]);
+        $out.='<details class="rs8-void-history"><summary>'.count($line['later']).' later correction(s)'.($auditCount?' · '.$auditCount.' later zero-variance audit(s)':'').' · Movement history</summary>';
+        if($auditCount){$out.='<ul class="rs8-void-evidence-list">';foreach(array_slice($line['later_audits'],0,20) as $a)$out.='<li>Audit '.h($a['audit_no']).' · '.h((string)$a['approved_at']).' · verified '.number_format((int)$a['counted_qty']).' PCS (zero variance; recount required)</li>';$out.='</ul>';}
         if($line['later']){
             $out.='<ul class="rs8-void-evidence-list">';
             foreach(array_slice($line['later'],0,20) as $m){
