@@ -9,7 +9,7 @@ $movementBinType=rs8_ledger_bin_type($_GET);
 $movementBin=filter_var($_GET['bin_id']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])?:0;
 $movementBins=all('SELECT b.id,b.code,b.type,l.code AS warehouse_code FROM bins b JOIN locations l ON l.id=b.location_id WHERE '.scope_condition('b.location_id')." AND b.type IN ('available','for_packaging','damaged') ORDER BY l.code,b.type,b.code");
 if($movementBin && !in_array($movementBin,array_map('intval',array_column($movementBins,'id')),true))$movementBin=0;
-$types=['receipt'=>'Receiving','dispatch'=>'Releasing','return_restock'=>'Return: Good','return_packaging'=>'Return: For Packaging','return_damaged'=>'Return: Damage','audit_adjust'=>'Audit Adjustment','transfer_in'=>'Transfer IN','transfer_out'=>'Transfer OUT','opening_balance'=>'Beginning Balance','opening_reversal'=>'Opening Reversal','adjust_short'=>'Adjustment: Short','adjust_over'=>'Adjustment: Over'];
+$types=['receipt'=>'Receiving','dispatch'=>'Releasing','return_restock'=>'Return: Good','return_packaging'=>'Return: For Packaging','return_damaged'=>'Return: Damage','audit_adjust'=>'Audit Adjustment','transfer_in'=>'Transfer IN','transfer_out'=>'Transfer OUT','opening_balance'=>'Beginning Balance','opening_reversal'=>'Opening Reversal','adjust_short'=>'Adjustment: Short','adjust_over'=>'Adjustment: Over','void_reversal'=>'Stock void reversal'];
 if(!array_key_exists($movementType,$types))$movementType='';
 $warehouses=warehouse_options();
 if($movementWarehouse && !in_array($movementWarehouse,array_map('intval',array_column($warehouses,'id')),true)) $movementWarehouse=0;

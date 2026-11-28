@@ -13,7 +13,7 @@ $approver=$a['approved_by']?one('SELECT full_name FROM users WHERE id=?',[$a['ap
 <section class="card"><div class="document-head"><div><div class="doc-number"><?=h($a['audit_no'])?></div><div class="ref-line">Physical count at <b><?=h($bin['location_code'].' / '.$bin['code'])?></b> (<?=h(strtoupper($bin['type']))?>)</div></div><?=badge($a['status'])?></div>
 <div class="stepper"><?php foreach($steps as $n=>$step):?><div class="step <?=$ix!==false&&$n<$ix?'past':($n===$ix?'current':'')?>"><?=h(nice_status($step))?></div><?php if($n<count($steps)-1):?><span class="step-arrow">→</span><?php endif;?><?php endforeach;?></div>
 <div class="meta-grid"><div class="meta-item"><small>Created on</small><b><?=fmt_date($a['created_at'])?></b></div><div class="meta-item"><small>Physical counter</small><b><?=h($counter['full_name']??'Not submitted')?></b></div><div class="meta-item"><small>Independent approver</small><b><?=h($approver['full_name']??'Pending')?></b></div><div class="meta-item"><small>Discrepancy item count</small><b class="<?=$diffs?'negative':''?>"><?=$diffs?></b></div></div>
-<?php if($a['status']==='cancelled'):?><div class="alert warning"><strong>Audit cancelled</strong><?php if(!empty($a['cancel_reason'])):?> — <?=h($a['cancel_reason'])?><?php endif;?>. No stock adjustments were posted by this cancellation.<?php if(!empty($a['cancelled_at'])):?> Cancelled: <?=fmt_date($a['cancelled_at'])?><?php endif;?></div><?php endif;?>
+<?php if($a['status']==='cancelled'):?><div class="alert warning"><strong>Audit cancelled</strong><?php if(!empty($a['cancel_reason'])):?> — <?=h($a['cancel_reason'])?><?php endif;?>. Original count, approval and any reversing stock movements are retained in the audit trail.<?php if(!empty($a['cancelled_at'])):?> Cancelled: <?=fmt_date($a['cancelled_at'])?><?php endif;?></div><?php endif;?>
 <?php if($a['notes']):?><div class="info-panel"><?=h($a['notes'])?></div><?php endif;?>
 </section>
 <?php if(in_array($a['status'],['counting','investigating'],true)&&is_role('admin','warehouse_supervisor','admin_officer')): ?>
@@ -44,3 +44,6 @@ $approver=$a['approved_by']?one('SELECT full_name FROM users WHERE id=?',[$a['ap
 <?=upload_slot('audit',$id)?>
 
 <?php if($cancelAllowed):?><?=rs8_audit_cancel_dialog()?><?php endif;?>
+
+<?php if(in_array($a['status'],['approved','closed'],true)&&can_transact()):?><section class="danger-zone"><h3>Void approved / closed physical count</h3><?=rs8_stock_void_form('audit',$id)?></section><?php endif;?>
+<?=rs8_cancellation_history('audit',$id)?>

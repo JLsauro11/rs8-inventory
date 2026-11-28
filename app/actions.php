@@ -62,7 +62,7 @@ function do_post(): never {
             'adjustment_cancel'=>'action_adjustment_cancel',
             'cancellation_request'=>'action_cancellation_request', 'cancellation_review'=>'action_cancellation_review',
             'product_intake_submit'=>'rs8_intake_submit', 'product_intake_supervisor'=>'rs8_intake_supervisor_review',
-            'product_intake_admin'=>'rs8_intake_admin_review', 'product_intake_approver'=>'rs8_intake_approver_review', 'product_intake_revise'=>'rs8_intake_revise',
+            'product_intake_cancel'=>'rs8_intake_cancel_draft','product_intake_admin'=>'rs8_intake_admin_review', 'product_intake_approver'=>'rs8_intake_approver_review', 'product_intake_revise'=>'rs8_intake_revise',
             'system_reset_prepare'=>'rs8_reset_prepare',
             'system_reset_execute'=>'rs8_reset_execute',
         ];
@@ -731,10 +731,7 @@ function action_outbound_deliver(): void {
     next_page('releasing',$id);
 }
 function action_outbound_void(): void {
-    require_role('admin'); $id=valid_id($_POST['id']??null); $reason=req('reason',500);
-    assert_entity_visible('outbounds',$id);
-    tx(fn()=>rs8_cancel_apply('outbound',$id,$reason));
-    next_page('releasing',$id);
+    require_role('admin');throw new RuntimeException('Use the Releasing document to request document void or stock void in Supervisor Approvals.');
 }
 function action_return_create(): void {
     require_role('admin','warehouse_supervisor','admin_officer');
@@ -744,6 +741,7 @@ function action_return_create(): void {
     if ($kind==='failed' && !$tracking) throw new RuntimeException('Failed delivery requires return tracking reference.');
     $id=tx(function()use($kind,$outbound,$tracking,$claim){
         $o=require_exists('outbounds',$outbound);
+        rs8_block_pending_cancellation('outbound',$outbound);
         if (!$o['location_id']) throw new RuntimeException('Verify the original outbound warehouse before creating a physical return.');
         if ($kind==='failed' && $o['status']!=='dispatched') throw new RuntimeException('Failed delivery requires a dispatched (not delivered) record.');
         if ($kind==='customer' && $o['status']!=='delivered') throw new RuntimeException('Customer RA requires a delivered record.');
@@ -857,10 +855,7 @@ function action_return_post(): void {
     next_page('returns',$id);
 }
 function action_return_cancel(): void {
-    require_role('admin'); $id=valid_id($_POST['id']??null); $reason=req('reason',500);
-    assert_entity_visible('return_cases',$id);
-    tx(fn()=>rs8_cancel_apply('return',$id,$reason));
-    next_page('returns',$id);
+    require_role('admin');throw new RuntimeException('Use the Return document to request cancellation or stock void in Supervisor Approvals.');
 }
 function action_audit_create(): void {
     require_role('admin','warehouse_supervisor','admin_officer');
@@ -913,11 +908,7 @@ function action_audit_remove_line(): void {
     jump(url('audit',['id'=>$id]));
 }
 function action_audit_cancel(): void {
-    require_role('admin'); $id=valid_id($_POST['id']??null); $reason=req('cancel_reason',500);
-    assert_entity_visible('audits',$id);
-    tx(fn()=>rs8_cancel_apply('audit',$id,$reason));
-    flash('success','Admin cancellation recorded with reason. No inventory quantity changed.');
-    next_page('audit',$id);
+    require_role('admin');throw new RuntimeException('Use the Audit record to request cancellation or stock void in Supervisor Approvals.');
 }
 function action_audit_count(): void {
     require_role('admin','warehouse_supervisor','admin_officer'); $id=valid_id($_POST['id']??null);
@@ -1009,7 +1000,7 @@ function action_transfer_create(): void {
         return $id;
     });
     flash('success','Physical location/condition transfer posted: '.docno('TRF',$id).'.');
-    jump(url('inventory'));
+    jump(url('transfer',['id'=>$id]));
 }
 function action_attachment_upload(): void {
     require_role('admin','warehouse_supervisor','admin_officer');

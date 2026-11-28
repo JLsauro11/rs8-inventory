@@ -29,6 +29,7 @@ function rs8_notification_entities(): array {
     ];
     if(rs8_adjustments_schema_ready())$out['adjustment']=['from'=>'inventory_adjustments x','location'=>'x.location_id','ref'=>'x.doc_no','owner'=>'x.created_by','page'=>'adjustment','label'=>'Adjustment'];
     if(rs8_intake_schema_ready())$out['product_intake']=['from'=>'product_intake_drafts x','location'=>'x.location_id','ref'=>"COALESCE(NULLIF(x.document_ref,''),CONCAT('Draft #',x.id))",'owner'=>'x.created_by','page'=>'product_requests','label'=>'Product verification'];
+    if(function_exists('rs8_void_schema_ready')&&rs8_void_schema_ready())$out['transfer']=['from'=>'transfers x JOIN bins fb ON fb.id=x.from_bin_id JOIN bins tb ON tb.id=x.to_bin_id','location'=>'fb.location_id','ref'=>'x.transfer_no','owner'=>'x.created_by','page'=>'transfer','label'=>'Stock transfer'];
     return $out;
 }
 function rs8_notification_key(string $identity): string {return hash('sha256','rs8-notification-v699:'.$identity);}
@@ -119,7 +120,7 @@ function rs8_notification_results(array &$out,array $entities,int $uid): void {
         'return'=>['return_authorized'=>'Return authorized','return_physically_received'=>'Return physically received','return_inspected'=>'Return inspected','return_item_receipt_posted'=>'Return approved and posted'],
         'audit'=>['audit_approved_adjusted'=>'Physical count approved','audit_closed'=>'Audit closed'],
         'adjustment'=>['adjustment_posted'=>'Stock adjustment approved and posted','adjustment_rejected'=>'Stock adjustment rejected'],
-        'product_intake'=>['product_intake_supervisor'=>'Product review updated','product_intake_final_approval'=>'Product verification decision'],
+        'product_intake'=>['product_intake_supervisor'=>'Product review updated','product_intake_final_approval'=>'Product verification decision','product_intake_cancelled'=>'Product verification draft cancelled'],
     ];
     foreach($actions as $entity=>$labels){
         if(!isset($entities[$entity]))continue;$e=$entities[$entity];$scope=rs8_notification_scope($e['location']);
@@ -138,7 +139,9 @@ function rs8_notification_cancellations(array &$out,array $entities,int $uid,boo
     if(!rs8_supervisor_schema_ready())return;
     foreach($entities as $kind=>$e){if($kind==='product_intake')continue;
         $scope=rs8_notification_scope('c.location_id').' AND '.rs8_notification_scope($e['location']);
-        $mayReview=$reviewer?($admin&&$kind==='receiving'?'1=1':"c.requested_by<>$uid"):'1=0';
+        if($kind==='transfer')$scope.=' AND '.rs8_notification_scope('tb.location_id');
+        $hasVoidOperation=function_exists('rs8_void_schema_ready')&&rs8_void_schema_ready();
+        $mayReview=$reviewer?($admin&&$kind==='receiving'?($hasVoidOperation?"(c.operation<>'stock_void' OR c.requested_by<>$uid)":'1=1'):"c.requested_by<>$uid"):'1=0';
         $rows=all("SELECT c.id,c.record_id,c.status,c.created_at,c.reason,c.review_note,c.reviewed_at,c.reviewed_by,c.requested_by,x.created_by,{$e['ref']} AS doc,l.name AS warehouse,reviewer.full_name AS actor FROM {$e['from']} JOIN cancellation_requests c ON x.id=c.record_id JOIN locations l ON l.id=c.location_id LEFT JOIN users reviewer ON reviewer.id=c.reviewed_by WHERE c.record_type='$kind' AND $scope AND ((c.status='pending' AND $mayReview) OR (c.status IN ('approved','rejected') AND c.reviewed_at>=DATE_SUB(NOW(),INTERVAL 90 DAY) AND (c.requested_by=$uid OR x.created_by=$uid) AND COALESCE(c.reviewed_by,0)<>$uid))");
         foreach($rows as $r){$id=(int)$r['id'];$record=(int)$r['record_id'];$doc=(string)($r['doc']?:'#'.$record);$warehouse=(string)$r['warehouse'];
             if($r['status']==='pending')rs8_notification_add($out,"cancel:$id:pending",'task','Cancellation awaiting review — '.$doc,(string)$r['reason'],(string)$r['created_at'],url('approvals'). '#cancellation-request-'.$id,$warehouse);
@@ -154,19 +157,40 @@ function rs8_notifications_feed(): array {
     rs8_notification_results($out,$entities,$uid);
     rs8_notification_cancellations($out,$entities,$uid,$reviewer,$admin);
     if(!$out)return [];
-    foreach(all('SELECT notification_key FROM notification_reads WHERE user_id=?',[$uid]) as $r){$key=$r['notification_key'];if(isset($out[$key]))$out[$key]['read']=true;}
+    $dismissReady=function_exists('rs8_notification_dismiss_ready')&&rs8_notification_dismiss_ready();
+    foreach(all('SELECT notification_key'.($dismissReady?',dismissed_at':'').' FROM notification_reads WHERE user_id=?',[$uid]) as $r){$key=$r['notification_key'];if(!empty($r['dismissed_at']))unset($out[$key]);elseif(isset($out[$key]))$out[$key]['read']=true;}
     $out=array_values($out);
     usort($out,static fn($a,$b)=>($a['read']<=>$b['read']) ?: (($b['kind']==='task')<=>($a['kind']==='task')) ?: strcmp($b['created_at'],$a['created_at']) ?: strcmp($b['key'],$a['key']));
     return $out;
 }
+/** Select only keys belonging to the currently authenticated, scoped inbox. */
+function rs8_notification_selected_keys(array $feed,array $requested,bool $all=false): array {
+    $keys=[];
+    foreach($feed as $row)if($all||isset($requested[$row['key']]))$keys[]=$row['key'];
+    return $keys;
+}
 function rs8_notifications_mark(): never {
     needs_auth();
     if(!rs8_notifications_schema_ready())throw new RuntimeException('Notifications require the v6.99 database upgrade.');
-    $mode=req('notification_mode',20);if(!in_array($mode,['read','open','all'],true))throw new RuntimeException('Invalid notification action.');
-    $feed=rs8_notifications_feed();$uid=u_id();$key=$mode==='all'?'':req('notification_key',64);$target=null;$keys=[];
-    foreach($feed as $row){if($mode==='all'||hash_equals($row['key'],$key)){$keys[]=$row['key'];if($mode==='open')$target=$row['link'];}}
-    // Do not trust client-supplied recipient IDs, URLs, or arbitrary notification keys.
-    if($mode!=='all'&&!$keys){flash('warning','This notification has changed or is no longer available.');jump(url('notifications'));}
-    if($keys)tx(static function()use($uid,$keys){foreach($keys as $k)q('INSERT INTO notification_reads(user_id,notification_key) VALUES(?,?) ON DUPLICATE KEY UPDATE read_at=read_at',[$uid,$k]);});
+    $mode=req('notification_mode',20);if(!in_array($mode,['read','open','all','delete','delete_selected'],true))throw new RuntimeException('Invalid notification action.');
+    $deleting=in_array($mode,['delete','delete_selected'],true);
+    if($deleting&&!rs8_notification_dismiss_ready())throw new RuntimeException('Notification deletion requires the v7.01 database upgrade.');
+    $feed=rs8_notifications_feed();$uid=u_id();$target=null;$requested=[];
+    if($mode==='delete_selected'){
+        $raw=$_POST['notification_keys']??[];
+        if(!is_array($raw)||count($raw)>1000)throw new RuntimeException('Invalid notification selection.');
+        foreach($raw as $k){if(!is_string($k)||!preg_match('/^[0-9a-f]{64}$/D',$k))throw new RuntimeException('Invalid notification key.');$requested[$k]=true;}
+        if(!$requested)throw new RuntimeException('Select at least one notification.');
+    }elseif($mode!=='all'){$key=req('notification_key',64);$requested[$key]=true;}
+    $keys=rs8_notification_selected_keys($feed,$requested,$mode==='all');
+    if($mode==='open')foreach($feed as $row)if(isset($requested[$row['key']])){$target=$row['link'];break;}
+    if($mode!=='all'&&!$keys){flash('warning','The selected notification(s) have changed or are no longer available.');jump(url('notifications'));}
+    if($keys)tx(static function()use($uid,$keys,$deleting){
+        foreach($keys as $k){
+            if($deleting)q('INSERT INTO notification_reads(user_id,notification_key,dismissed_at) VALUES(?,?,NOW()) ON DUPLICATE KEY UPDATE dismissed_at=NOW()',[$uid,$k]);
+            else q('INSERT INTO notification_reads(user_id,notification_key) VALUES(?,?) ON DUPLICATE KEY UPDATE read_at=read_at',[$uid,$k]);
+        }
+    });
+    if($deleting)flash('success',count($keys).' notification(s) deleted from your inbox. No transaction or audit history changed.');
     jump($target??url('notifications'));
 }

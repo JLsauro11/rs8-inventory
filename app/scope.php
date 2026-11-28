@@ -181,7 +181,11 @@ function scope_guard_post(string $action): void {
       'adjustment_reject'=>'inventory_adjustments','adjustment_cancel'=>'inventory_adjustments',
       'bin_update'=>'bins','bin_toggle'=>'bins','location_update'=>'locations','location_toggle'=>'locations'
     ];
-    if (isset($entities[$action])) assert_entity_visible($entities[$action],valid_id($_POST['id']??null));
+    if (isset($entities[$action])) {
+        $id=valid_id($_POST['id']??null);$table=$entities[$action];assert_entity_visible($table,$id);
+        $kind=['receivings'=>'receiving','outbounds'=>'outbound','return_cases'=>'return','audits'=>'audit','inventory_adjustments'=>'adjustment'][$table]??null;
+        if($kind!==null && function_exists('rs8_block_pending_cancellation'))rs8_block_pending_cancellation($kind,$id);
+    }
 }
 function scoped_bin_options(?string $type=null,?int $locationId=null): array {
     $sql='SELECT b.id,b.code,b.type,l.name AS location FROM bins b JOIN locations l ON l.id=b.location_id WHERE b.is_active=1 AND l.is_active=1 AND '.scope_condition('b.location_id');

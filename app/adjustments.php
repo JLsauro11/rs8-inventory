@@ -134,10 +134,5 @@ function action_adjustment_reject(): void {
     jump(url('adjustment',['id'=>$id]));
 }
 function action_adjustment_cancel(): void {
-    require_role('admin');rs8_require_adjustments();
-    $id=valid_id($_POST['id']??null);$reason=req('cancel_reason',500);
-    rs8_adjustment_visible($id);
-    tx(fn()=>rs8_cancel_apply('adjustment',$id,$reason));
-    flash('success','Admin cancellation recorded. No stock was changed.');
-    jump(url('adjustment',['id'=>$id]));
+    require_role('admin');throw new RuntimeException('Use the Adjustment record to request cancellation or stock void in Supervisor Approvals.');
 }

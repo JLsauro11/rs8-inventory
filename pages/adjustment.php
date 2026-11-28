@@ -11,7 +11,7 @@ $files=entity_attachments('adjustment',$id);
 <div class="stats-grid rs8-adjustment-stats" style="grid-template-columns:repeat(3,minmax(0,1fr))">
 <div class="stat-card"><div class="stat-label">System stock at request</div><div class="stat-num"><?=number_format((int)$a['system_qty'])?></div><div class="stat-sub">PCS · <?=h($record['bin_type'])?></div></div>
 <div class="stat-card"><div class="stat-label">Actual counted</div><div class="stat-num"><?=number_format((int)$a['actual_qty'])?></div><div class="stat-sub">Verified physical count</div></div>
-<div class="stat-card"><div class="stat-label"><?=((int)$a['qty_change']<0?'Short / OUT':'Over / IN')?> change</div><div class="stat-num <?=((int)$a['qty_change']<0?'negative':'positive')?>"><?=((int)$a['qty_change']>0?'+':'').number_format((int)$a['qty_change'])?></div><div class="stat-sub">PCS · <?=h($a['status']==='posted'?'Posted':'Not yet posted')?></div></div>
+<div class="stat-card"><div class="stat-label"><?=((int)$a['qty_change']<0?'Short / OUT':'Over / IN')?> change</div><div class="stat-num <?=((int)$a['qty_change']<0?'negative':'positive')?>"><?=((int)$a['qty_change']>0?'+':'').number_format((int)$a['qty_change'])?></div><div class="stat-sub">PCS · <?=h($a['status']==='posted'?'Posted':(!empty($a['posted_at'])?'Original posting reversed':'Not yet posted'))?></div></div>
 </div>
 <div class="grid-2 rs8-adjustment-grid">
 <section class="card"><div class="card-head"><div><h3><?=h($a['doc_no'])?> — <?=h($record['name'])?></h3><p>Warehouse count discrepancy and approval evidence</p></div><span class="tag">SHORT / OVER</span></div>
@@ -42,3 +42,6 @@ $files=entity_attachments('adjustment',$id);
 <?=upload_slot('adjustment',$id)?>
 <?php if($a['status']==='posted'):?><section class="card"><h3>Movement history</h3><p class="note">Posted once as a signed Stock Ledger entry; never silently overwrites a quantity.</p><a href="<?=h(url('activity'))?>" class="btn secondary">View Movement History &rarr;</a></section><?php endif;?>
 </div></div>
+
+<?php if($a['status']==='posted'&&can_transact()):?><section class="danger-zone"><h3>Void posted inventory adjustment</h3><?=rs8_stock_void_form('adjustment',$id)?></section><?php endif;?>
+<?=rs8_cancellation_history('adjustment',$id)?>

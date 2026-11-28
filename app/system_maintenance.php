@@ -25,6 +25,7 @@ function rs8_maintenance_migrations(): array {
         'v6_77'=>['version'=>'v6.77','title'=>'Final Three Storage Conditions (Good / For Packaging / Damage)','description'=>'Enable three-condition Receiving, Releasing and Returns; archive zero-stock legacy bins after checking pending workflows. Never alter stock balances or historical ledger.','script'=>'upgrade_v6_77.php','post'=>'v677_confirm','checker'=>'rs8_three_conditions_schema_ready'],
         'v6_79'=>['version'=>'v6.79','title'=>'Eight-Column Excel and Product Categories (Oils / Parts)','description'=>'Add optional Category metadata and auditable For Packaging beginning stock columns. Do not guess categories or change historical stock.','script'=>'upgrade_v6_79.php','post'=>'v679_confirm','checker'=>'rs8_product_category_schema_ready'],
         'v6_99'=>['version'=>'v6.99','title'=>'Personal Workflow Notifications','description'=>'Add only per-user notification read state; pending tasks and committed decisions are derived from existing records. No stock or historical timestamp is changed.','script'=>'upgrade_v6_99.php','post'=>'v699_confirm','checker'=>'rs8_notifications_schema_ready'],
+        'v7_01'=>['version'=>'v7.01','title'=>'Controlled stock voids and notification deletion','description'=>'Add approved compensating stock movements, transfer cancellation and per-user inbox dismissal. No existing stock or history is changed.','script'=>'upgrade_v7_01.php','post'=>'v701_confirm','checker'=>'rs8_v701_schema_ready'],
     ];
 }
 

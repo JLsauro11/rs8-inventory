@@ -13,7 +13,7 @@ if(can_supervise() && rs8_supervisor_schema_ready()) {
 <div class="page-actions"><a class="btn secondary" href="<?=h(url('receivings'))?>">← Back to Receiving</a><button class="btn light" onclick="window.print()">⎙ Print record</button><?php if($pendingReceivingCancellation):?><a class="btn primary" href="<?=h(url('approvals',['cancellation'=>(int)$pendingReceivingCancellation['id']]))?>#cancellation-request-<?=(int)$pendingReceivingCancellation['id']?>">Review pending cancellation #<?=(int)$pendingReceivingCancellation['id']?> →</a><?php endif;?></div>
 <section class="card"><div class="document-head"><div><div class="doc-number"><?=h($r['doc_no'])?></div><div class="ref-line">Document / PO / DR Reference <b><?=h($r['expected_ref'])?></b></div></div><div><?=badge($r['status'])?></div></div>
   <div class="stepper"><?php foreach($steps as $n=>$step):?><div class="step <?=$ix!==false&&$n<$ix?'past':($n===$ix?'current':'' )?>"><?=h($prechecked?($step==='counted'?'Checked / Awaiting approval':'Approved / Posted'):nice_status($step))?></div><?php if($n<count($steps)-1):?><span class="step-arrow">→</span><?php endif;?><?php endforeach;?></div>
-  <div class="meta-grid"><div class="meta-item"><small>Warehouse</small><b><?=h($r['location_id']?(one('SELECT name FROM locations WHERE id=?',[(int)$r['location_id']])['name']??'—'):'Unassigned legacy document')?></b></div><?php if(trim((string)$r['supplier'])!==''):?><div class="meta-item"><small>Supplier Name</small><b><?=h($r['supplier'])?></b></div><?php endif;?><div class="meta-item"><small>Document Date</small><b><?=h($r['expected_date']??'—')?></b></div><div class="meta-item"><small>Internal Item Receipt</small><b><?=($r['status']==='posted'?h(docno('IR',$id)):'Pending posting')?></b></div></div>
+  <div class="meta-grid"><div class="meta-item"><small>Warehouse</small><b><?=h($r['location_id']?(one('SELECT name FROM locations WHERE id=?',[(int)$r['location_id']])['name']??'—'):'Unassigned legacy document')?></b></div><?php if(trim((string)$r['supplier'])!==''):?><div class="meta-item"><small>Supplier Name</small><b><?=h($r['supplier'])?></b></div><?php endif;?><div class="meta-item"><small>Document Date</small><b><?=h($r['expected_date']??'—')?></b></div><div class="meta-item"><small>Internal Item Receipt</small><b><?=(!empty($r['posted_at'])?h(docno('IR',$id)):'Pending posting')?></b></div></div>
   <?php if($r['notes']):?><div class="info-panel">Expected notes: <?=h($r['notes'])?></div><?php endif;?>
 </section>
 <?php if(!$r['location_id'] && is_role('admin') && admin_all_locations()): ?>
@@ -28,7 +28,7 @@ foreach($lines as $line){
 }
 ?>
 <section class="card rs8-v659-review" data-rs8-review-section="receiving">
-  <div class="card-head"><div><div class="eyebrow">PHYSICAL INSPECTION COMPLETED</div><h3>Checked stock · posting review</h3><p>Quantity and bin assignments were captured when the document was created. No second physical count is needed.</p></div><span class="tag"><?=h($r['status']==='posted'?'APPROVED / POSTED':'AWAITING APPROVAL')?></span></div>
+  <div class="card-head"><div><div class="eyebrow">PHYSICAL INSPECTION COMPLETED</div><h3>Checked stock · posting review</h3><p>Quantity and bin assignments were captured when the document was created. No second physical count is needed.</p></div><span class="tag"><?=h($r['status']==='cancelled'?'CANCELLED / VOIDED':($r['status']==='posted'?'APPROVED / POSTED':'AWAITING APPROVAL'))?></span></div>
   <div class="rs8-v659-metrics" role="group" aria-label="Receiving condition totals"><div><span>Good → Available</span><strong><?=number_format($byCondition['available'])?></strong><small>PCS for MAIN / Available bin</small></div><div><span>For Packaging</span><strong><?=number_format($byCondition['for_packaging'])?></strong><small>PCS to packaging bin</small></div><div><span>Damaged</span><strong><?=number_format($byCondition['damaged'])?></strong><small>PCS to damage storage</small></div></div>
   <div class="rs8-v659-filter" role="group" aria-label="Filter checked products"><button type="button" class="rs8-v659-filter-btn is-active" data-rs8-condition-filter="all" aria-pressed="true">All lines</button><button type="button" class="rs8-v659-filter-btn" data-rs8-condition-filter="available" aria-pressed="false">Good</button><button type="button" class="rs8-v659-filter-btn" data-rs8-condition-filter="for_packaging" aria-pressed="false">For Packaging</button><button type="button" class="rs8-v659-filter-btn" data-rs8-condition-filter="damaged" aria-pressed="false">Damaged</button></div>
   <div class="table-wrap"><table class="rs8-v659-review-table"><thead><tr><th>Verified product</th><th>Checked PCS</th><th>Condition</th><th>Assigned destination bin</th><th>Quality note</th></tr></thead><tbody>
@@ -38,7 +38,7 @@ foreach($lines as $line){
   <?php if(can_supervise() && (is_role('admin') || in_visible_location((int)$r['location_id']))):?>
     <?=str_replace('<form ', '<form data-rs8-approval-form="receiving" ', form_open('receiving_post','stack-form'))?><input type="hidden" name="id" value="<?=$id?>"><label class="rs8-v659-confirm"><input type="checkbox" name="confirm_prechecked" value="yes" required><span>I reviewed the physical quantity, item condition, warehouse, and each destination bin. I authorize the Item Receipt posting.</span></label><button type="submit" class="btn primary" disabled>Approve &amp; post verified receiving →</button></form>
   <?php else:?><div class="rs8-v659-awaiting">Admin Officer entries require an Admin or assigned Warehouse Supervisor to approve. Admin and assigned Supervisors may approve existing pending entries, including their own.</div><?php endif;?></div>
-  <?php else:?><div class="rs8-v659-complete">Stock movement is recorded in the inventory ledger. Verified conditions and original scanned attachments remain retained for audit.</div><?php endif;?>
+  <?php else:?><div class="rs8-v659-complete">Original verified conditions, any stock movements and scanned attachments remain retained for audit. See cancellation history for any reversal.</div><?php endif;?>
 </section>
 <?php else:?>
 <?php if($r['location_id'] && in_array($r['status'],['expected','counted'],true)&&is_role('admin','warehouse_supervisor','admin_officer')): ?>
@@ -59,3 +59,6 @@ foreach($lines as $line){
 <div class="danger-zone"><h3>Request receiving cancellation</h3><?=rs8_cancel_form('receiving',$id,'Request cancellation approval →')?></div>
 <?php endif;?>
 <?=upload_slot('receiving',$id)?>
+
+<?php if($r['status']==='posted'&&can_transact()):?><section class="danger-zone"><h3>Void posted Item Receipt</h3><?=rs8_stock_void_form('receiving',$id)?></section><?php endif;?>
+<?=rs8_cancellation_history('receiving',$id)?>

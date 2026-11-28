@@ -155,6 +155,7 @@ function rs8_intake_supervisor_review(): void {
     tx(function()use($id,$decision,$note){
         $line=one('SELECT * FROM product_intake_lines WHERE id=? FOR UPDATE',[$id])??throw new RuntimeException('Request item missing.');
         $d=rs8_intake_draft((int)$line['draft_id'],true);
+        if(in_array($d['status'],['cancelled','completed'],true))throw new RuntimeException('This draft is closed.');
         if((int)$d['created_by']===u_id())throw new RuntimeException('Separation of duties: cannot supervise your own requested product.');
         $requester=one('SELECT role FROM users WHERE id=?',[(int)$d['created_by']]);
         if(($requester['role']??'')==='admin_officer')throw new RuntimeException('Admin Officer requests use the single Supervisor or Admin final verification action. Reload the request and choose Match, Approve or Reject.');
@@ -279,6 +280,7 @@ function rs8_intake_revise(): void {
     tx(function()use($id,$newName,$qty,$unit,$factor){
         $line=one('SELECT * FROM product_intake_lines WHERE id=? FOR UPDATE',[$id])??throw new RuntimeException('Item missing.');
         $d=rs8_intake_draft((int)$line['draft_id'],true);
+        if(in_array($d['status'],['cancelled','completed'],true))throw new RuntimeException('This draft is closed.');
         if((int)$d['created_by']!==u_id())throw new RuntimeException('Only the original requester can revise the submitted line.');
         if($line['status']!=='rejected')throw new RuntimeException('Only rejected requests can be revised.');
         $route=rs8_intake_has_supervisor((int)$d['location_id'])?'pending_supervisor':'pending_admin';
@@ -313,4 +315,19 @@ function rs8_intake_complete(int $id,string $direction,int $recordId): void {
     if((int)$d['created_by']!==u_id()&&!is_role('admin'))throw new RuntimeException('Only the requester/Admin can finalize this draft.');
     q("UPDATE product_intake_drafts SET status='completed',active_sha=NULL,active_ref_key=NULL,completed_record_id=?,updated_at=NOW() WHERE id=?",[$recordId,$id]);
     audit_event('product_intake_completed','product_intake',$id,'Converted to '.$direction.' #'.$recordId.' using normal transaction checks; stock posting remains separate');
+}
+
+function rs8_intake_cancel_draft(): void {
+    require_role('admin','warehouse_supervisor','admin_officer');rs8_intake_require();
+    $id=valid_id($_POST['id']??null);$reason=req('cancel_reason',500);
+    if(strlen(trim($reason))<8)throw new RuntimeException('Explain cancellation in at least eight characters.');
+    tx(function()use($id,$reason){
+        $d=rs8_intake_draft($id,true);
+        if((int)$d['created_by']!==u_id()&&!can_supervise())throw new RuntimeException('Only the requester or an authorized Supervisor/Admin may cancel this draft.');
+        if(!in_array($d['status'],['pending_supervisor','pending_admin','needs_revision','ready'],true))throw new RuntimeException('A completed or already cancelled draft cannot be cancelled. Void the resulting transaction instead.');
+        q("UPDATE product_intake_drafts SET status='cancelled',active_sha=NULL,active_ref_key=NULL,updated_at=NOW() WHERE id=?",[$id]);
+        audit_event('product_intake_cancelled','product_intake',$id,'Unposted draft cancelled; original scan and independently approved product master entries retained; no stock change. '.$reason);
+    });
+    flash('success','Unposted product verification draft cancelled. Stock and approved catalog items were not changed.');
+    jump(url('product_requests',['id'=>$id]));
 }

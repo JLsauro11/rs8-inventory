@@ -86,7 +86,7 @@ function rs8_export_spec(string $type,array $input): array {
         $allowed=array_map('intval',array_column(warehouse_options(),'id'));
         if(in_array($warehouse,$allowed,true)){$parts[]='l.id=?';$params[]=$warehouse;}
     }
-    $types=['receipt','dispatch','return_restock','return_packaging','return_damaged','audit_adjust','transfer_in','transfer_out','opening_balance','opening_reversal','adjust_short','adjust_over'];
+    $types=['receipt','dispatch','return_restock','return_packaging','return_damaged','audit_adjust','transfer_in','transfer_out','opening_balance','opening_reversal','adjust_short','adjust_over','void_reversal'];
     $movementType=(string)($input['movement_type']??'');
     if(in_array($movementType,$types,true)){$parts[]='m.movement_type=?';$params[]=$movementType;}
     $binType=rs8_ledger_bin_type($input);

@@ -4,9 +4,9 @@ declare(strict_types=1);
  * For legacy/manual movements, a stored operational reference is used only when no scanned document is attached.
  */
 function rs8_ledger_official_reference_sql(string $m='m'): string {
-    return "COALESCE(NULLIF((SELECT rd.document_ref FROM receipt_documents rd WHERE rd.record_id={$m}.source_id AND rd.direction=CASE WHEN {$m}.source_type='receiving' THEN 'receiving' WHEN {$m}.source_type='outbound' THEN 'outbound' ELSE '' END ORDER BY rd.id DESC LIMIT 1),''),".
+    return "CASE WHEN {$m}.movement_type='void_reversal' THEN {$m}.reference_no ELSE COALESCE(NULLIF((SELECT rd.document_ref FROM receipt_documents rd WHERE rd.record_id={$m}.source_id AND rd.direction=CASE WHEN {$m}.source_type='receiving' THEN 'receiving' WHEN {$m}.source_type='outbound' THEN 'outbound' ELSE '' END ORDER BY rd.id DESC LIMIT 1),''),".
         "NULLIF(CASE WHEN {$m}.source_type='receiving' THEN (SELECT r.expected_ref FROM receivings r WHERE r.id={$m}.source_id LIMIT 1) ".
-        "WHEN {$m}.source_type='outbound' THEN (SELECT o.request_ref FROM outbounds o WHERE o.id={$m}.source_id LIMIT 1) ELSE NULL END,''),{$m}.reference_no)";
+        "WHEN {$m}.source_type='outbound' THEN (SELECT o.request_ref FROM outbounds o WHERE o.id={$m}.source_id LIMIT 1) ELSE NULL END,''),{$m}.reference_no) END";
 }
 /** A running physical balance for the SAME product and SAME physical bin at the precise posted movement.
  * Keeps immutable history: never substitutes today's balance for an older posting.

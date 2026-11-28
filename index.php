@@ -36,6 +36,8 @@ try {
         'login'=>['Login','Sign in','login'],
         'dashboard'=>['Operations Overview','Live warehouse activity, stock and exceptions','dashboard'],
         'inventory'=>['Current Inventory','Stock balances, reservations, quality conditions and transfers','inventory'],
+        'transfers'=>['Stock Transfers','Posted warehouse / condition transfers and void history','transfers'],
+        'transfer'=>['Transfer Document','Original transfer, quantities and reversal approval','transfer'],
                 'receivings'=>['Receiving','Expected deliveries, physical count and Item Receipt','receivings'],
         'receiving'=>['Receiving Document','Actual check and posted Item Receipt','receiving'],
         'releasings'=>['Releasing','Request, approve, pick, check, dispatch and POD','releasings'],

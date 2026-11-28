@@ -110,6 +110,7 @@ function rs8_reset_schema_and_counts(): array {
             $max[$table]=[(string)$x['total'],(string)$x['product_sum'],(string)$x['bin_sum']];
         } elseif ($table==='notification_reads') {
             $max[$table]=(string)scalar("SELECT COALESCE(MAX(read_at),'') FROM notification_reads");
+            if(function_exists('rs8_notification_dismiss_ready')&&rs8_notification_dismiss_ready())$max[$table]=[$max[$table],(string)scalar("SELECT COALESCE(MAX(dismissed_at),'') FROM notification_reads")];
         } else $max[$table]=(string)scalar('SELECT COALESCE(MAX(id),0) FROM `'.$table.'`');
     }
     // Include schema metadata so a modified table/relationship invalidates the preview.

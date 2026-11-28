@@ -23,8 +23,9 @@ $masterOpts=product_options();
 $requesterData=one('SELECT role FROM users WHERE id=?',[(int)$d['created_by']]);
 $requesterRole=(string)($requesterData['role']??'');
 $hasAssignedSupervisor=rs8_intake_has_supervisor((int)$d['location_id']);
-$canSup=can_supervise()&&(int)$d['created_by']!==u_id();
-$canAdm=is_role('admin');
+$draftOpen=!in_array($d['status'],['cancelled','completed'],true);
+$canSup=$draftOpen&&can_supervise()&&(int)$d['created_by']!==u_id();
+$canAdm=$draftOpen&&is_role('admin');
 $canResume=$d['status']==='ready'&&((int)$d['created_by']===u_id()||is_role('admin'))&&can_transact();
 ?>
 <section class="card rs8-intake-detail" id="product-request-detail">
@@ -34,6 +35,7 @@ $canResume=$d['status']==='ready'&&((int)$d['created_by']===u_id()||is_role('adm
  <div class="info-panel">The source document, original scanned item names and draft details are retained. Approval only creates/matches a product; it does not receive, reserve or release any physical stock. The original requester must still verify quantities and complete normal warehouse checkpoints.</div>
  <div class="action-row"><a href="<?=h('intake_document.php?id='.(int)$d['id'])?>" target="_blank" rel="noopener" class="btn secondary">View uploaded source</a><?php if($canResume): ?><a class="btn primary" href="<?=h(url($d['direction']==='receiving'?'receivings':'releasings',['resume_draft'=>(int)$d['id']]))?>">Resume saved <?=h($d['direction']==='receiving'?'Receiving':'Releasing')?> &rarr;</a><?php endif;?></div>
  <?php if($d['status']==='needs_revision'): ?><p class="alert warning">At least one line was rejected. The original requester can revise the proposed product name below, then resubmit the same saved draft. It will go to Admin directly if no Supervisor is assigned.</p><?php endif;?>
+ <?php if($draftOpen&&can_transact()&&((int)$d['created_by']===u_id()||can_supervise())):?><div class="danger-zone"><h3>Cancel saved product verification draft</h3><p class="note">This does not change stock or delete approved product master records.</p><?=form_open('product_intake_cancel','stack-form')?><input type="hidden" name="id" value="<?=(int)$d['id']?>"><label class="field"><span>Reason</span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="2"></textarea></label><button class="btn danger" type="submit">Cancel draft</button></form></div><?php endif;?>
  <div class="rs8-intake-list">
  <?php foreach($lines as $line): ?>
  <article class="rs8-intake-line">
@@ -41,7 +43,7 @@ $canResume=$d['status']==='ready'&&((int)$d['created_by']===u_id()||is_role('adm
   <div class="rs8-intake-attributes"><div><small>Shipped / Invoice Qty</small><strong><?=h($line['source_qty']??'Not recognized')?></strong></div><div><small>Document Unit</small><strong><?=h(strtoupper($line['unit']??'Unverified'))?></strong></div><div><small>PCS / Box</small><strong><?=h($line['pcs_per_box']??'Unverified')?></strong></div><div><small>Resolved Product</small><strong><?=h($line['resolved_name']??'Unrecognized Product')?></strong></div></div>
   <?php if($line['supervisor_note']):?><p class="note">Supervisor: <?=h($line['supervisor_note'])?></p><?php endif;?><?php if($line['admin_note']):?><p class="note">Admin: <?=h($line['admin_note'])?></p><?php endif;?>
   <?php
-      $canSupervisorFinal=rs8_intake_supervisor_can_finalize($d,$line,$requesterRole);
+      $canSupervisorFinal=$draftOpen&&rs8_intake_supervisor_can_finalize($d,$line,$requesterRole);
       $canFinalApprove=$canAdm||$canSupervisorFinal;
   ?>
   <?php if($line['status']==='pending_supervisor'&&$canSup&&!is_role('admin')&&!$canSupervisorFinal): ?>
@@ -76,8 +78,8 @@ $canResume=$d['status']==='ready'&&((int)$d['created_by']===u_id()||is_role('adm
    <div class="rs8-intake-actions"><button class="btn secondary" name="decision" value="match">Match existing</button><button class="btn primary" name="decision" value="create">Approve &amp; register zero-stock product</button><button class="btn light" name="decision" value="reject">Reject / request correction</button></div>
    </form>
   <?php endif;?>
-  <?php if(in_array($line['status'],['pending_supervisor','pending_admin'],true)&&!$canFinalApprove&&!($line['status']==='pending_supervisor'&&$canSup&&!is_role('admin'))): ?><p class="note">Pending an assigned Supervisor or Admin verification. Admin Officers cannot approve their own request; a Supervisor can only approve within their assigned warehouse.</p><?php endif;?>
-  <?php if($line['status']==='rejected'&&(int)$d['created_by']===u_id()): ?>
+  <?php if($draftOpen&&in_array($line['status'],['pending_supervisor','pending_admin'],true)&&!$canFinalApprove&&!($line['status']==='pending_supervisor'&&$canSup&&!is_role('admin'))): ?><p class="note">Pending an assigned Supervisor or Admin verification. Admin Officers cannot approve their own request; a Supervisor can only approve within their assigned warehouse.</p><?php endif;?>
+  <?php if($draftOpen&&$line['status']==='rejected'&&(int)$d['created_by']===u_id()): ?>
    <?=form_open('product_intake_revise','rs8-intake-review-form')?><input type="hidden" name="line_id" value="<?=(int)$line['id']?>"><input type="hidden" name="draft_id" value="<?=(int)$d['id']?>"><div class="rs8-intake-fields"><label class="field"><span>Corrected proposed product name</span><input name="proposed_name" maxlength="240" required value="<?=h($line['proposed_name'])?>"></label><label class="field"><span>Verified Shipped / Invoice Qty</span><input type="number" min="1" step="1" name="source_qty" value="<?=h($line['source_qty'])?>" placeholder="Leave blank if unreadable"></label><label class="field"><span>Source unit</span><select name="unit"><option value="">Unverified</option><option value="box" <?=$line['unit']==='box'?'selected':''?>>BOX</option><option value="pcs" <?=$line['unit']==='pcs'?'selected':''?>>PCS</option></select></label><label class="field"><span>Verified PCS per Box</span><input type="number" min="1" max="99999" step="1" name="pcs_per_box" value="<?=h($line['pcs_per_box'])?>"></label></div><button class="btn primary">Resubmit corrected item for review</button></form>
   <?php endif;?>
  </article>

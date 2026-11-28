@@ -279,7 +279,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   product_id INT UNSIGNED NOT NULL,
   bin_id INT UNSIGNED NOT NULL,
   qty_change INT NOT NULL,
-  movement_type ENUM('receipt','dispatch','return_restock','return_packaging','return_damaged','audit_adjust','transfer_in','transfer_out','opening_balance','opening_reversal','adjust_short','adjust_over') NOT NULL,
+  movement_type ENUM('receipt','dispatch','return_restock','return_packaging','return_damaged','audit_adjust','transfer_in','transfer_out','opening_balance','opening_reversal','adjust_short','adjust_over','void_reversal') NOT NULL,
   source_type VARCHAR(32) NOT NULL,
   source_id INT UNSIGNED NOT NULL,
   source_line_id INT UNSIGNED NULL,
@@ -411,12 +411,14 @@ CREATE TABLE IF NOT EXISTS receipt_documents (
 -- v6.14: supervisor approval queue; only pending requests occupy active_key.
 CREATE TABLE IF NOT EXISTS cancellation_requests (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  record_type ENUM('receiving','outbound','return','audit','adjustment') NOT NULL,
+  record_type ENUM('receiving','outbound','return','audit','adjustment','transfer') NOT NULL,
   record_id INT UNSIGNED NOT NULL,
   location_id INT UNSIGNED NOT NULL,
   reason VARCHAR(500) NOT NULL,
   status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
   active_key VARCHAR(80) NULL,
+  operation ENUM('legacy','stock_void') NOT NULL DEFAULT 'legacy',
+  requested_status VARCHAR(24) NULL,
   requested_by INT UNSIGNED NOT NULL,
   reviewed_by INT UNSIGNED NULL,
   review_note VARCHAR(500) NULL,
@@ -490,6 +492,7 @@ CREATE TABLE IF NOT EXISTS notification_reads (
     user_id INT UNSIGNED NOT NULL,
     notification_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     read_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    dismissed_at DATETIME NULL DEFAULT NULL,
     PRIMARY KEY(user_id,notification_key),
     CONSTRAINT fk_notification_reader FOREIGN KEY(user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
