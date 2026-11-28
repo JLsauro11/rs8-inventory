@@ -62,7 +62,7 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
     $focusStock=$stockVoid&&$reviewable&&(int)$cf['cancellation']===(int)$c['id'];
     $showReview=$reviewable&&(!$stockVoid||$focusStock);
 ?>
-<article class="rs8-cancellation-row<?=$showReview?' rs8-cancel-reviewable':''?><?=$ownAdmin?' rs8-admin-self-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">
+<article class="rs8-cancellation-row<?=$showReview?' rs8-cancel-reviewable':''?><?=$focusStock?' rs8-void-focused-review':''?><?=$ownAdmin?' rs8-admin-self-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">
     <div class="rs8-cancellation-main">
         <div class="rs8-cancellation-title">
             <strong><?=h($catalog[$c['record_type']]['label']??$c['record_type'])?> #<?=(int)$c['record_id']?></strong>
@@ -77,7 +77,7 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
         <?php endif;?>
         <a href="<?=h(url($catalog[$c['record_type']]['page'],['id'=>(int)$c['record_id']]))?>" class="btn secondary rs8-cancel-open">Open original record &rarr;</a>
         <?php if($isPending&&$stockVoid):?>
-            <div class="rs8-cancel-notice"><strong>Stock reversal check</strong><p>Review actual quantities and correction references. A different document reversal is not an automatic block. Use record-only only when the original erroneous posting is already fully corrected.</p><?php if($reviewable&&!$focusStock):?><a class="btn primary small-btn" href="<?=h(url('approvals',['cancellation'=>(int)$c['id']]))?>#cancellation-request-<?=(int)$c['id']?>">Review &amp; reconcile →</a><?php endif;?></div>
+            <div class="rs8-cancel-notice"><strong>Stock reversal check</strong><p>Review the original verified records and correction references. Separate approved voids do not automatically require a recount. Record-only requires proof that the erroneous posting was fully corrected.</p><?php if($reviewable&&!$focusStock):?><a class="btn primary small-btn" href="<?=h(url('approvals',['cancellation'=>(int)$c['id']]))?>#cancellation-request-<?=(int)$c['id']?>">Review &amp; reconcile →</a><?php endif;?></div>
         <?php endif;?>
         <?php if($reviewable&&$ownAdmin):?>
             <div class="rs8-cancel-notice"><strong>Existing Admin request</strong><p>You may review this earlier pending request. Your decision and evidence are recorded.</p></div>
@@ -90,10 +90,10 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
         <div class="rs8-cancel-panel-heading"><h4>Review decision</h4><small>One decision per request</small></div>
         <?=str_replace('<form ', '<form data-confirm="Submit this review decision? The selected action will be recorded in the audit trail." ', form_open('cancellation_review','stack-form rs8-cancel-review-form'))?>
             <input type="hidden" name="id" value="<?=(int)$c['id']?>">
-            <label class="field"><span>Review remarks (required)</span><textarea name="review_note" minlength="8" maxlength="<?=$stockVoid?450:500?>" required rows="3" placeholder="Enter approval rationale or rejection reason"></textarea></label>
+            <label class="field"><span>Review remarks / supporting evidence (required)</span><textarea name="review_note" minlength="8" maxlength="<?=$stockVoid?450:500?>" required rows="3" placeholder="Explain the erroneous or duplicate posting and reference the supporting record, or enter the rejection reason."></textarea></label>
             <?php if($stockVoid):?>
                 <?=rs8_void_preview_form((string)$c['record_type'],(int)$c['record_id'])?>
-                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I verified actual stock, original documents and correction evidence for all affected bins. The selected resolution is correct and does not duplicate a correction.</span></label>
+                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I reviewed the original checked quantities and supporting records. This posting is erroneous, duplicate or physically undone. For reversal, no prior correction already offsets it and legitimate stock is not reversed. For record-only, the exact existing corrections have been verified. Any required physical counts are actual counts.</span></label>
             <?php endif;?>
             <div class="rs8-review-buttons">
                 <button class="btn danger" type="submit" name="decision" value="reject">Reject request</button>

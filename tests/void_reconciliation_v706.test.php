@@ -21,7 +21,7 @@ check706($record['results'][0]['target']===23006&&$record['mode']==='record_only
 blocked706(fn()=>rs8_void_reconcile([$corrected],['void_mode'=>'record_only','void_count'=>['p1_b2'=>'23006'],'void_evidence'=>['p1_b2'=>'1475,1476']]),'Record-only needs explicit confirmation.');
 blocked706(fn()=>rs8_void_reconcile([$corrected],['void_mode'=>'record_only','confirm_record_only'=>'yes','void_count'=>['p1_b2'=>'23006'],'void_evidence'=>['p1_b2'=>'1475']]),'Partial evidence must fail.');
 blocked706(fn()=>rs8_void_reconcile([line706([correction706(1475,-1200,'adjust_short',1,1)])],['void_mode'=>'record_only','confirm_record_only'=>'yes','void_count'=>['p1_b2'=>'23006'],'void_evidence'=>['p1_b2'=>'1475']]),'Previously claimed evidence must fail.');
-blocked706(fn()=>rs8_void_reconcile([$line,line706([],5000,-100,0,3)],['void_mode'=>'reverse','void_count'=>['p1_b2'=>'21806']]),'All bins require physical counts when any conflict exists.');
+check706(count(rs8_void_reconcile([$line,line706([],5000,-100,0,3)],['void_mode'=>'reverse','void_count'=>['p1_b2'=>'21806']])['results'])===2,'Only affected unresolved lines require a recount.');
 blocked706(fn()=>rs8_void_reconcile([line706([],100,-120)],[]),'Negative stock must fail.');
 blocked706(fn()=>rs8_void_reconcile([line706([],150,-120,40)],[]),'Reserved stock must be protected.');
 check706(rs8_void_reconcile([line706([],1000,-120)],[])['results'][0]['target']===880,'No conflict preserves standard reversal.');

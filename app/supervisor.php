@@ -82,7 +82,7 @@ function action_cancellation_request(): void {
     $reason=req('cancel_reason',500);if(strlen($reason)<8)throw new RuntimeException('Explain the cancellation in at least eight characters.');
     $operation=(string)($_POST['cancel_operation']??'legacy');
     if(!in_array($operation,['legacy','stock_void'],true))throw new RuntimeException('Invalid cancellation operation.');
-    if($operation==='stock_void' && ($_POST['confirm_stock_void']??'')!=='yes')throw new RuntimeException('Verify physical stock and confirm the exact reversal first.');
+    if($operation==='stock_void' && ($_POST['confirm_stock_void']??'')!=='yes')throw new RuntimeException('Review the supporting documents and confirm the correct void resolution first.');
     $location=rs8_cancel_location($kind,$id);
     $autoApprove=rs8_can_review_cancellation();
     tx(function()use($kind,$id,$reason,$location,$operation,$autoApprove){
@@ -97,7 +97,7 @@ function action_cancellation_request(): void {
         if($requestId<1)throw new RuntimeException('Could not identify the cancellation request.');
         audit_event('cancellation_requested',$kind,$id,($autoApprove?'Admin submission (automatic approval requested)':'Pending Admin review').' ('.$operation.'); warehouse #'.$location.'; '.$reason);
         if($autoApprove){
-            // The Admin has supplied the reason and, for stock void, the explicit physical verification.
+            // The Admin has supplied the reason and explicitly verified the stock void basis.
             // Keep the request, ledger updates, status and audit events in one transaction.
             $resolution=$operation==='stock_void'?$_POST:[];
             rs8_cancel_apply($kind,$id,$reason,$operation,$requestId,$resolution);
@@ -127,7 +127,7 @@ function action_cancellation_review(): void {
         if($decision==='approve'){
             $row=rs8_cancel_lock_and_validate((string)$item['record_type'],(int)$item['record_id'],$operation);
             if(!empty($item['requested_status']) && rs8_void_status((string)$item['record_type'],$row)!==$item['requested_status'])throw new RuntimeException('Transaction status changed after request. Reject it and submit a fresh request.');
-            if($operation==='stock_void' && ($_POST['confirm_stock_void_review']??'')!=='yes')throw new RuntimeException('Verify actual physical quantities and confirm the stock reversal.');
+            if($operation==='stock_void' && ($_POST['confirm_stock_void_review']??'')!=='yes')throw new RuntimeException('Review the supporting documents and confirm the correct void resolution.');
             $resolution=$operation==='stock_void'?$_POST:[];
             rs8_cancel_apply((string)$item['record_type'],(int)$item['record_id'],(string)$item['reason'],$operation,$id,$resolution);
             if($operation==='stock_void')$note=rs8_void_resolution_note(rs8_void_resolution_mode($resolution),$note);

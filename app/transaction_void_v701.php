@@ -120,9 +120,7 @@ function rs8_void_apply(string $kind,array $row,string $reason,int $requestId,ar
     foreach($result['results'] as $r){
         $m=$r['line'];
         if(!$recordOnly)move_stock($m['product_id'],$m['bin_id'],$m['qty_change'],'void_reversal',$kind,$id,null,$ref,'Original '.$kind.' #'.$id.'; approved correction: '.$reason);
-        if($result['conflicts']){
-            audit_event('void_reconciliation_v706',$kind,$id,'Request #'.$requestId.'; mode='.$result['mode'].'; product='.$m['product_id'].'; bin='.$m['bin_id'].'; stock='.$m['stock'].'; reversal='.$m['qty_change'].'; verified='.$r['actual'].'; resulting='.$r['target'].'; latest reviewed movement='.$m['latest']);
-        }
+        audit_event('void_reconciliation_v707',$kind,$id,'Request #'.$requestId.'; mode='.$result['mode'].'; basis='.$r['basis'].'; product='.$m['product_id'].'; bin='.$m['bin_id'].'; stock='.$m['stock'].'; reversal='.$m['qty_change'].'; actual_count='.($r['actual']===null?'not required':$r['actual']).'; resulting='.$r['target'].'; latest reviewed movement='.$m['latest']);
         foreach($r['evidence'] as $mid) audit_event('void_record_evidence_v706',$kind,$id,'movement='.$mid.'; request='.$requestId.'; product='.$m['product_id'].'; bin='.$m['bin_id'].'; confirmed offset for original document.');
     }
     switch($kind){
@@ -143,11 +141,11 @@ function rs8_stock_void_form(string $kind,int $id): string {
     if($pending)return '<div class="alert warning">Cancellation / void pending Admin review. <a href="'.h(url('approvals',['cancellation'=>(int)$pending['id']])).'#cancellation-request-'.(int)$pending['id'].'">'.(is_role('admin')?'Open review':'View request status').' &rarr;</a></div>';
     $out=form_open('cancellation_request','stack-form');
     $out.='<input type="hidden" name="record_type" value="'.h($kind).'"><input type="hidden" name="id" value="'.$id.'"><input type="hidden" name="cancel_operation" value="stock_void">';
-    $out.='<p class="note">Use only for an erroneous stock posting. '.(is_role('admin')?'Admin submission approves and applies the reversal immediately after validation.':'Only an Admin can approve the reversal.').' A stock reversal appends the opposite quantities in the original bins; record-only leaves stock unchanged when verified. Insufficient stock, reservations, active counts and linked returns can block reversal. Later corrections require a verified reconciliation. No original record is deleted. Do not use stock void if a dispatched shipment remains outside the warehouse.</p>';
+    $out.='<p class="note">Use only for an erroneous stock posting. '.(is_role('admin')?'Admin submission approves and applies the reversal immediately after validation.':'Only an Admin can approve the reversal.').' A stock reversal appends the opposite quantities in the original bins; record-only leaves stock unchanged when verified. Insufficient stock, reservations, active counts and linked returns can block reversal. Separate approved voids may use existing verified records. Unresolved corrections require physical verification. No original record is deleted. Do not use stock void if a dispatched shipment remains outside the warehouse.</p>';
     $out.='<label class="field"><span>Reason and verified evidence (required)</span><textarea name="cancel_reason" minlength="8" maxlength="500" rows="3" required></textarea></label>';
     $out.=rs8_void_preview_form($kind,$id);
-    $out.='<label class="rs8-self-approval-check"><input type="checkbox" name="confirm_stock_void" value="yes" required><span>I verified physical quantities, original documents and all related stock corrections. The requested resolution is correct and will not duplicate a stock correction.</span></label>';
-    return $out.'<button type="submit" class="btn danger">'.(is_role('admin')?'Approve selected void resolution':'Request stock void &amp; reversal').' &rarr;</button></form>';
+    $out.='<label class="rs8-self-approval-check"><input type="checkbox" name="confirm_stock_void" value="yes" required data-void-confirm><span>I reviewed the original verified quantities and supporting documents. The posting is erroneous, duplicated or physically undone. For reversal, I confirmed that it is not a legitimate stock movement and no prior correction already offsets it. For record-only, I verified the exact existing corrections. Any required counts are actual verified counts.</span></label>';
+    return $out.'<button type="submit" class="btn danger"'.(is_role('admin')?' data-void-approve':'').'>'.(is_role('admin')?'Approve selected void resolution':'Request stock void &amp; reversal').' &rarr;</button></form>';
 }
 function rs8_cancellation_history(string $kind,int $id): string {
     if(!rs8_supervisor_schema_ready())return '';
