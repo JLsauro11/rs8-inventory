@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.03
+# RS8 Inventory Control v7.04
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -28,3 +28,6 @@ For v7.02 mobile/desktop regression checks, see `HOSTINGER_UPDATE_v7_02.md`. The
 
 ## v7.03 — Cancellation request queue
 The Supervisor Approvals cancellation section now supports Collapse/Expand, server-side search and warehouse-scoped filtering, and 10/25/50 requests per page. Existing notification links open the exact request. No additional database migration is required. See `HOSTINGER_UPDATE_v7_03.md`.
+
+## v7.04 — Prechecked approval disclosure
+Prechecked Receiving & Releasing approvals now use the shared responsive Collapse/Expand control and start collapsed, with the pending count visible. The mobile section navigator and direct section anchors can expand the list. No additional database migration is required.

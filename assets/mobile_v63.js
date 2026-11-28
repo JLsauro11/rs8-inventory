@@ -294,9 +294,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!card.id)card.id='rs8-table-section-'+(listSections.length+1);
     const meaningfulRows=table
       ? Array.from(table.querySelectorAll('tbody > tr')).filter(row=>!row.querySelector('td.empty,td[colspan]')&&!row.classList.contains('table-empty-row'))
-      : Array.from(cardList.children).filter(row=>row.classList.contains('rs8-cancellation-row'));
+      : Array.from(cardList.children).filter(row=>row.matches('.rs8-cancellation-row,.rs8-v659-queue-item'));
     const recordCount=cardList?Math.max(0,Number(card.dataset.rs8RecordCount)||0):meaningfulRows.length;
-    const section={card,body,toggle,label,meaningfulRows,recordCount,manual:false};
+    const section={card,body,toggle,label,meaningfulRows,recordCount,defaultCollapsed:card.dataset.rs8DefaultCollapsed==='true',manual:false};
     function updateDisclosure(collapsed){
       card.classList.toggle('rs8-section-collapsed',collapsed);
       body.hidden=collapsed;
@@ -311,10 +311,11 @@ document.addEventListener('DOMContentLoaded', () => {
     listSections.push(section);
   });
   if(listSections.length){
-    const initiallyOpen=listSections.findIndex(section=>section.recordCount>0);
-    listSections.forEach((section,i)=>section.setCollapsed(narrow.matches&&(initiallyOpen<0 || i!==initiallyOpen)));
+    const initiallyOpen=listSections.findIndex(section=>section.recordCount>0&&!section.defaultCollapsed);
+    const initiallyCollapsed=(section,i)=>section.defaultCollapsed||(narrow.matches&&(initiallyOpen<0||i!==initiallyOpen));
+    listSections.forEach((section,i)=>section.setCollapsed(initiallyCollapsed(section,i)));
     narrow.addEventListener('change',()=>listSections.forEach((section,i)=>{
-      if(!section.manual)section.setCollapsed(narrow.matches&&(initiallyOpen<0 || i!==initiallyOpen));
+      if(!section.manual)section.setCollapsed(initiallyCollapsed(section,i));
     }));
     // Links to named tables expand before bringing the chosen section into view.
     function expandByHash(){
@@ -322,7 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try { hash=decodeURIComponent(location.hash.slice(1)); } catch (_) { return; }
       if(!hash)return;
       const section=listSections.find(s=>s.card.id===hash||s.body.querySelector('#'+CSS.escape(hash)));
-      if(section){section.expand();return;}
+      if(section){section.manual=true;section.expand();return;}
       // Older workflow links used only a hash. Resolve them server-side when
       // their record is not on the current page; never bypass warehouse scope.
       const match=/^cancellation-request-([1-9]\d{0,9})$/.exec(hash);
@@ -362,6 +363,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'Warehouses & stock bins':'Stock bins',
         'Expected deliveries & receipts':'Deliveries',
         'Transaction cancellation / DR void approvals':'Cancellation requests',
+        'Prechecked Receiving & Releasing approvals':'Receiving / Releasing',
         'Product master list':'Product list',
         'User accounts & warehouse access':'Users'
       })[section.label] || (section.label.length>27 ? section.label.slice(0,26)+'…' : section.label);
