@@ -1,0 +1,27 @@
+/* RS8 6.56: Searchable Product / large-data selectors in forms and modals */
+.rs8-lookup{position:relative;min-width:0;width:100%;}
+.rs8-lookup .rs8-lookup-native{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;opacity:0!important;pointer-events:none!important;z-index:-1!important;margin:0!important;padding:0!important;}
+.rs8-lookup-trigger{appearance:none;box-sizing:border-box;width:100%;min-height:43px;display:flex;align-items:center;gap:9px;justify-content:space-between;text-align:left;background:#fff;color:#263d59;border:1px solid #cfdce8;border-radius:9px;padding:9px 12px;font:inherit;font-size:12px;line-height:1.45;cursor:pointer;box-shadow:none;}
+.rs8-lookup-trigger:hover{border-color:#91abc6;background:#f8fbff;}
+.rs8-lookup-trigger:focus-visible{outline:3px solid #93b6e9;outline-offset:2px;}
+.rs8-lookup-trigger.is-placeholder{color:#62758d;}
+.rs8-lookup-trigger:disabled{cursor:not-allowed;background:#edf2f7;color:#98a5b6;}
+.rs8-lookup-value{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;}
+.rs8-lookup-arrow{flex:0 0 auto;font-size:20px;color:#496987;line-height:1;}
+.rs8-lookup-panel{box-sizing:border-box;position:fixed;z-index:2147483000;inset:auto;margin:0;max-width:calc(100vw - 16px);display:flex;flex-direction:column;gap:7px;overflow:hidden;background:#fff;border:1px solid #aabed3;box-shadow:0 14px 46px #152e4850;border-radius:12px;padding:10px;color:#263d59;font-family:inherit;}
+.rs8-lookup-panel[hidden]{display:none!important;}
+.rs8-lookup-panel[data-rs8-fallback]{display:flex!important;}
+.rs8-lookup-search{box-sizing:border-box;flex:0 0 auto;display:block;width:100%;min-height:42px;padding:10px 12px!important;border:1px solid #9eb7d0!important;border-radius:8px!important;font:inherit!important;font-size:14px!important;background:#f8fafc!important;color:#1a314b!important;}
+.rs8-lookup-search:focus{outline:2px solid #92b9eb;outline-offset:1px;}
+.rs8-lookup-summary{flex:0 0 auto;font-size:11px;color:#6b8096;padding:0 3px;}
+.rs8-lookup-options{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;min-height:0;max-height:260px;}
+.rs8-lookup-option{appearance:none;display:block;width:100%;box-sizing:border-box;border:0;background:#fff;color:#253c58;text-align:left;cursor:pointer;font:inherit;font-size:12px;line-height:1.5;padding:10px 11px;border-radius:7px;white-space:normal;overflow-wrap:anywhere;}
+.rs8-lookup-option:hover,.rs8-lookup-option:focus-visible{background:#eaf2ff;color:#14365a;outline:none;}
+.rs8-lookup-option.is-selected{background:#e6f0fd;color:#1156a2;font-weight:700;}
+.rs8-lookup-empty{margin:0;padding:15px 8px;color:#687e95;font-size:12px;}
+@media(max-width:600px){
+ .rs8-lookup-trigger{min-height:45px;font-size:13px;}
+ .rs8-lookup-panel{max-width:calc(100vw - 12px);border-radius:12px;padding:9px;}
+ .rs8-lookup-option{min-height:42px;padding:11px 9px;font-size:13px;}
+ .rs8-lookup-search{font-size:16px!important;}
+}

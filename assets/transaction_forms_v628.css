@@ -1,0 +1,91 @@
+/* RS8 v6.28 - clear blocking reasons, consistent document forms and ledgers. */
+.rs8-submit-readiness{
+  font-size:11px;line-height:1.55;color:#855521;background:#fff9ed;
+  border:1px solid #efdbb5;border-radius:10px;padding:9px 12px;margin:12px 0 0;
+}
+.rs8-submit-readiness[hidden]{display:none!important}
+.rs8-submit-readiness.is-ready{display:none!important}
+.rs8-releasing-entry .rs8-release-common{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin-bottom:14px}
+.rs8-releasing-entry .rs8-release-common .field{min-width:0;margin:0}
+.rs8-releasing-entry .rs8-release-common .field:first-child{grid-column:1/-1}
+.rs8-releasing-entry [data-rs8-release-panel][hidden],
+.rs8-releasing-entry [data-rs8-release-upload-lines][hidden]{display:none!important}
+.rs8-releasing-entry [data-rs8-release-panel]{min-width:0}
+.rs8-releasing-entry .rs8-receipt-widget{margin-bottom:14px}
+.rs8-releasing-entry .rs8-release-upload-lines{background:#f8fafc;padding:12px;border:1px solid #e0e8f1;border-radius:12px;margin:12px 0}
+.rs8-releasing-entry .rs8-release-upload-lines .section-label{margin:0 0 5px}
+.rs8-releasing-entry .rs8-release-upload-lines p.note{margin:0 0 10px}
+.rs8-releasing-entry .item-line{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px;
+  padding:12px;min-width:0;
+}
+.rs8-releasing-entry .item-line>.field{min-width:0}
+.rs8-releasing-entry .item-line>.field:first-child{grid-column:1/-1}
+.rs8-releasing-entry .item-line>.field:nth-child(3){grid-column:1/-1}
+.rs8-releasing-entry .item-line>.line-remove{grid-column:2;justify-self:end}
+.rs8-releasing-entry .rs8-entry-actions .rs8-release-submit{flex:1;min-width:0;white-space:normal;line-height:1.35;min-height:44px}
+.rs8-releasing-entry .rs8-release-submit:disabled{background:#ccd5df!important;border-color:#ccd5df!important;color:#65758a!important;opacity:1!important;box-shadow:none!important}
+.rs8-releasing-entry .rs8-reset-entry{background:#fff;border:1px solid #cedaea;color:#4c5e78;border-radius:10px;padding:9px 12px;font-weight:800;white-space:nowrap}
+.rs8-release-note{margin-top:0}
+.rs8-releasing-entry .rs8-manual-attestation{margin:14px 0}
+.rs8-releasing-entry .rs8-review-apply{margin-top:12px}
+/* The details arrow has a defined width and even right inset on every viewport. */
+.rs8-receipt-widget .rs8-scan-details>summary{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto 18px;
+  align-items:center;gap:10px;padding:11px 14px!important;
+}
+.rs8-receipt-widget .rs8-scan-details>summary span{margin:0!important;min-width:0;text-align:right}
+.rs8-receipt-widget .rs8-scan-details>summary:after{
+  content:''!important;display:block;width:16px;height:16px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4.25 6 3.75 3.75L11.75 6' stroke='%236b7e95' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:center;background-size:16px 16px;
+  transform:none;
+}
+.rs8-receipt-widget .rs8-scan-details[open]>summary:after{transform:rotate(180deg)}
+/* Ledgers use explicit headings and right-placed actions, not squeezed mixed labels. */
+.rs8-document-page{grid-template-columns:minmax(0,1fr) minmax(255px,350px);gap:18px}
+.rs8-document-page>*,.rs8-document-page .card{min-width:0}
+.rs8-document-page .rs8-document-ledger{min-width:810px;table-layout:auto}
+.rs8-document-ledger th{white-space:nowrap;padding:12px 10px;vertical-align:middle}
+.rs8-document-ledger td{padding:13px 10px;vertical-align:middle;overflow-wrap:normal;word-break:normal}
+.rs8-document-ledger td:first-child{font-variant-numeric:tabular-nums;min-width:115px}
+.rs8-document-ledger td:nth-child(2){min-width:145px;overflow-wrap:anywhere}
+.rs8-document-ledger .actions-head{min-width:82px;text-align:right}
+.rs8-document-ledger .actions-cell{min-width:82px;text-align:right}
+.rs8-document-ledger .rs8-row-actions{justify-content:flex-end}
+.rs8-document-page .rs8-table-filters{gap:9px}
+.rs8-filter-date-range{display:flex;align-items:end;gap:8px;flex:1 1 255px;min-width:0;flex-wrap:wrap}
+.rs8-filter-date-range label{display:flex;flex-direction:column;gap:4px;flex:1 1 112px;min-width:105px}
+.rs8-filter-date-range label span{font-size:10px;color:#65778e;font-weight:750}
+.rs8-filter-date-range input,.rs8-filter-date-range select{
+  width:100%;height:40px;border:1px solid #dbe3ed;border-radius:9px;
+  background:#fff;color:#283a50;font-size:12px;padding:7px 10px;
+}
+.rs8-filter-date-range .rs8-filter-basis{flex:1 1 150px}
+@media(max-width:1550px){.rs8-document-page{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:670px){
+  .rs8-document-page .rs8-document-ledger.mobile-cards{min-width:0}
+  .rs8-document-page .rs8-document-ledger.mobile-cards tr td{min-width:0!important}
+  .rs8-filter-date-range{flex:1 1 100%}
+  .rs8-filter-date-range label{flex:1 1 115px}
+  .rs8-releasing-entry .rs8-release-common{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:390px){.rs8-receipt-widget .rs8-scan-details>summary{gap:5px;padding:9px 11px!important}.rs8-receipt-widget .rs8-scan-details>summary span{font-size:9px}}
+
+.rs8-ledger-head-actions{display:flex;gap:9px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.rs8-ledger-head-actions .btn{min-height:34px;font-size:11px;padding:8px 10px}
+.rs8-document-page>.card .card-head{align-items:flex-start}
+@media(max-width:480px){.rs8-document-page>.card .card-head{flex-wrap:wrap}.rs8-ledger-head-actions{width:100%;justify-content:flex-start}}
+
+/* v6.66: OCR review is authoritative; only source-bin selection remains visible. */
+.rs8-releasing-entry [data-rs8-release-panel="upload"] #outbound-lines .item-line > .field:first-child,
+.rs8-releasing-entry [data-rs8-release-panel="upload"] #outbound-lines .item-line > .field:nth-child(2),
+.rs8-releasing-entry [data-rs8-release-panel="upload"] #outbound-lines .item-line > .line-remove,
+.rs8-releasing-entry [data-rs8-release-panel="upload"] #outbound-lines .item-line > [data-rs8-quality-fields]{display:none!important}
+.rs8-releasing-entry [data-rs8-release-panel="upload"] #outbound-lines .item-line{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.rs8-releasing-entry [data-rs8-release-panel="upload"] #outbound-lines .item-line > .field:nth-child(3){width:100%;margin:0}
+
+/* v6.68: Uploaded release allocations are an internal POST payload only.
+   The original OCR item card now owns the physical source-bin selection. */
+.rs8-releasing-entry [data-rs8-release-panel="upload"] #outbound-lines,
+.rs8-releasing-entry #outbound-lines[data-rs8-upload-verified-lines]{display:none!important}

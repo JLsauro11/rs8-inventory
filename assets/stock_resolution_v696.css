@@ -1,0 +1,25 @@
+/* v6.96: Request-scoped, accessible Fix Stock workflow navigation. */
+.rs8-stock-resolution-workflow{scroll-margin-top:106px;border-color:#e7c58f}
+.rs8-stock-resolution-steps{align-items:stretch;row-gap:9px}
+.rs8-stock-resolution-steps .rs8-stock-return{flex:0 0 auto}
+.rs8-stock-resolution-steps .rs8-stock-step{background:#f6f8fc;color:#394b63;border:1px solid #d9e2ef;
+  min-height:40px;white-space:normal;text-align:center;transition:color .15s,background .15s,border-color .15s,box-shadow .15s}
+.rs8-stock-resolution-steps .rs8-stock-step:hover{background:#edf2f9;border-color:#adbdd1}
+.rs8-stock-resolution-steps .rs8-stock-step.is-active,
+.rs8-stock-resolution-steps .rs8-stock-step[aria-current="step"]{background:linear-gradient(100deg,#cf3143,#b72739);color:white;
+  border-color:#bf293a;box-shadow:0 5px 13px rgba(174,39,54,.22)}
+.rs8-stock-resolution-steps .rs8-stock-step.is-active:hover{background:#b9293c;filter:none}
+.rs8-stock-resolution-steps .rs8-stock-step:focus-visible{outline:3px solid #638dc2;outline-offset:2px}
+.rs8-stock-step-hint{color:#69788d;font-size:11px;margin:11px 0 0;line-height:1.55}
+.rs8-stock-source-highlight{background:#fff8e9!important;box-shadow:inset 3px 0 #dbab51}
+.rs8-stock-source-highlight td{border-bottom-color:#e9d6b5}
+.rs8-stock-source-hint{display:block;color:#986013;font-size:10px;font-weight:850;margin-top:4px}
+[data-rs8-stock-bin-card]{scroll-margin-top:116px}
+.rs8-stock-resolution-steps .rs8-stock-step[aria-current="step"]::before{content:"●";font-size:10px;line-height:1}
+@media(max-width:780px){.rs8-stock-resolution-steps{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .rs8-stock-resolution-steps .rs8-stock-return{grid-column:1/-1;width:100%;min-width:0}
+ .rs8-stock-resolution-steps .rs8-stock-step{min-width:0;width:100%!important;font-size:11px;padding:9px 6px}
+ .rs8-stock-resolution-workflow .card-head{align-items:flex-start;flex-wrap:wrap}}
+@media(max-width:420px){.rs8-stock-resolution-steps{grid-template-columns:minmax(0,1fr)}
+ .rs8-stock-resolution-steps .rs8-stock-return{grid-column:auto}}
+@media print{.rs8-stock-resolution-steps{display:none!important}}

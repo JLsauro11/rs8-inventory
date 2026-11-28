@@ -1,0 +1,28 @@
+/* RS8 v6.73: in-card table controls, standalone full report print. */
+.rs8-report-card-head{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center!important;column-gap:13px;row-gap:10px;overflow:visible}
+.rs8-report-card-head>:first-child{min-width:0;grid-column:1;grid-row:1}
+.rs8-report-card-head>.rs8-card-table-actions{grid-column:2;grid-row:1;justify-self:end;min-width:0}
+.rs8-report-card-head>.rs8-section-toggle{grid-column:3;grid-row:1;justify-self:end;margin:0!important}
+.rs8-card-table-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.rs8-card-table-actions .btn,.rs8-card-table-actions .rs8-export-menu>summary{min-height:38px;white-space:nowrap}
+.rs8-card-table-actions .rs8-export-options{min-width:180px}
+.rs8-card-table-actions .rs8-print-button{display:inline-flex}
+.rs8-stocks-card-legend{margin:0 0 13px}
+.rs8-card-table-actions .rs8-transfer-desktop-action{display:inline-flex!important}
+.rs8-auto-warehouse-field{display:none!important}
+@media screen and (max-width:1140px){
+  .rs8-report-card-head{grid-template-columns:minmax(0,1fr) auto!important}
+  .rs8-report-card-head>:first-child{grid-column:1/-1;grid-row:1}
+  .rs8-report-card-head>.rs8-card-table-actions{grid-column:1;grid-row:2;justify-self:start;justify-content:flex-start}
+  .rs8-report-card-head>.rs8-section-toggle{grid-column:2;grid-row:2;justify-self:end}
+}
+@media screen and (max-width:620px){
+  .rs8-report-card-head{gap:9px!important}
+  .rs8-card-table-actions{gap:6px;max-width:100%;flex-wrap:wrap}
+  .rs8-card-table-actions .btn,.rs8-card-table-actions .rs8-export-menu>summary{min-height:39px;padding:9px 10px;font-size:11px}
+  .rs8-card-table-actions .rs8-report-actions{min-width:0}
+  .rs8-report-card-head>.rs8-section-toggle{min-width:90px;margin:0!important}
+}
+@media print{
+  .rs8-card-table-actions,.rs8-stocks-card-legend{display:none!important}
+}

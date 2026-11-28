@@ -1,0 +1,6 @@
+/* v6.78: flat yellow For Packaging labels, same border-free badge treatment as Good and Damage. */
+.pill.rs8-packaging-badge{background:#ffe066!important;border:0!important;color:#604800!important;font-weight:800}
+.rs8-v659-condition.is-for_packaging{background:#ffe066!important;color:#604800!important;border-color:#e1bb24!important}
+.rs8-quality-chip.is-for_packaging,.rs8-v661-condition-btn.is-for_packaging{background:#fff3ab!important;color:#6c4c00!important;border-color:#e1bb24!important}
+.rs8-quality-chip.is-for_packaging.is-active,.rs8-v662-stepper.is-for_packaging .rs8-v662-count-badge{background:#ffe066!important;color:#604800!important;border-color:#e1bb24!important}
+.rs8-v661-quality-totals .is-for_packaging{background:#fff1a1!important;color:#604800!important;border:1px solid #e1bb24!important}

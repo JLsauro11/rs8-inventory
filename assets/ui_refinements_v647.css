@@ -1,0 +1,87 @@
+/* v6.47 - compact, accessible verification checkboxes on all screen sizes. */
+label.opening-attestation,
+label.rs8-reset-check,
+label.location-check,
+label.bulk-existing-check {
+  display:grid!important;
+  grid-template-columns:18px minmax(0,1fr)!important;
+  gap:11px!important;
+  align-items:start!important;
+  justify-content:initial!important;
+  width:100%;min-width:0;max-width:100%;
+  box-sizing:border-box;
+}
+label.opening-attestation > input[type="checkbox"],
+label.rs8-reset-check > input[type="checkbox"],
+label.location-check > input[type="checkbox"],
+label.bulk-existing-check > input[type="checkbox"] {
+  appearance:auto;-webkit-appearance:checkbox;
+  display:block!important;
+  width:18px!important;min-width:18px!important;max-width:18px!important;
+  height:18px!important;min-height:18px!important;max-height:18px!important;
+  margin:2px 0 0!important;padding:0!important;
+  flex:0 0 18px!important;align-self:start;
+  accent-color:#c63346;
+}
+label.opening-attestation > span,
+label.rs8-reset-check > span,
+label.location-check > span,
+label.bulk-existing-check > span {
+  display:block;min-width:0;max-width:100%;
+  overflow-wrap:break-word;word-break:normal;
+  white-space:normal;line-height:1.55;
+}
+/* Existing-product checkbox selects an optional FIRST stock count only.
+   It is not needed when editing product details. */
+.rs8-dialog-form label.edit-stock-option {padding:12px 14px!important;margin-top:8px!important}
+
+/* v6.47 - responsive document-date fallback. Editable only after OCR date failure. */
+.rs8-receipt-widget .rs8-receiving-doc-date .rs8-manual-document-date[hidden]{display:none!important}
+.rs8-receipt-widget .rs8-receiving-doc-date input.rs8-manual-document-date:not([hidden]){
+  display:block;width:100%!important;max-width:100%!important;min-width:0;
+  min-height:46px!important;height:46px;box-sizing:border-box;
+  font-size:16px!important;padding:10px 12px;
+  border:1px solid #c79649;border-radius:9px;background:#fff;color:#253247;
+}
+.rs8-receipt-widget .rs8-receiving-doc-date input.rs8-manual-document-date:focus-visible{
+  outline:2px solid #bd6b33;outline-offset:2px;
+}
+.rs8-receipt-widget .rs8-receiving-doc-date [data-rs8-upload-document-date-display][hidden]{display:none!important}
+.rs8-receipt-widget .rs8-receiving-doc-date .rs8-time-date-confirm{margin-top:11px}
+
+/* v6.47 - table collapse should shrink the card, not stretch to a taller neighbor. */
+.grid-2.rs8-disclosure-layout,.grid-3.rs8-disclosure-layout{align-items:start!important;align-content:start!important}
+.rs8-disclosure-card.rs8-section-collapsed{align-self:start!important;height:auto!important;min-height:0!important}
+.rs8-disclosure-card.rs8-section-collapsed>.card-head{margin-bottom:0!important}
+.rs8-disclosure-card.rs8-section-collapsed>.rs8-section-body,
+.rs8-disclosure-card.rs8-section-collapsed>.rs8-section-body[hidden]{display:none!important}
+@media screen and (max-width:720px){
+  label.opening-attestation,label.rs8-reset-check,label.location-check,label.bulk-existing-check{grid-template-columns:18px minmax(0,1fr)!important}
+  .rs8-disclosure-card.rs8-section-collapsed{padding-bottom:15px!important}
+}
+@media print{
+  .rs8-disclosure-card.rs8-section-collapsed>.rs8-section-body{display:block!important}
+}
+
+/* Keep bulk confirmation title/details stacked as originally designed. */
+label.bulk-existing-check>span{display:flex;flex-direction:column;gap:5px}
+label.edit-stock-option>span strong{display:block;font-size:12px;font-weight:800;line-height:1.4}
+label.edit-stock-option>span small{display:block;margin-top:5px;font-size:11px;color:#806947;line-height:1.5}
+
+/* v6.52: Safari does not render the native date picker consistently inside
+   the nested modal. Manual fallback is an explicit MM/DD/YYYY text control;
+   date values are still normalized to ISO by the JS/server validation. */
+.rs8-receipt-widget .rs8-receiving-doc-date input.rs8-manual-document-date:not([hidden]){
+  display:block!important;box-sizing:border-box!important;
+  appearance:none!important;-webkit-appearance:none!important;
+  width:100%!important;max-width:100%!important;min-width:0!important;
+  height:46px!important;min-height:46px!important;max-height:46px!important;
+  line-height:24px!important;padding:10px 12px!important;
+  font-size:16px!important;font-variant-numeric:tabular-nums;
+  background:#fff!important;color:#253247!important;-webkit-text-fill-color:#253247!important;
+  border:1px solid #c79649!important;border-radius:9px!important;
+  text-align:left!important;white-space:nowrap;
+}
+.rs8-receipt-widget .rs8-receiving-doc-date input.rs8-manual-document-date::placeholder{
+  color:#8592a4!important;opacity:1!important;-webkit-text-fill-color:#8592a4!important;
+}

@@ -1,0 +1,18 @@
+/* RS8 v6.26: clear entry & mutually exclusive Receiving modes. */
+.rs8-entry-utility-row{display:flex;justify-content:flex-end;margin:0 0 9px}
+.rs8-entry-utility-row .btn{min-height:34px;padding:7px 13px;border:1px solid #d6e0eb;background:#fff;color:#52657c;font-size:11px;font-weight:800;border-radius:9px}
+.rs8-entry-utility-row .btn:hover{background:#f4f7fc;border-color:#a7b9ce}
+.rs8-receiving-mode-tabs button:disabled{cursor:not-allowed;opacity:.49;background:#e6eaf0;border:1px dashed #c7d0de;box-shadow:none}
+.rs8-receiving-mode-tabs button[aria-selected="true"]{opacity:1;border-style:solid}
+.rs8-mode-lock-hint{margin:-6px 0 11px;color:#61748b;font-size:10px;line-height:1.5}
+@media(max-width:530px){.rs8-entry-utility-row .btn{min-height:38px}}
+
+/* v6.27 - actions live at the bottom of EACH input method. */
+.rs8-entry-actions{display:flex;align-items:stretch;gap:10px;margin-top:15px;width:100%}
+.rs8-entry-actions .rs8-receiving-submit{flex:1 1 auto;width:auto;margin:0;min-width:0;min-height:44px}
+.rs8-entry-actions .rs8-reset-entry{flex:0 0 auto;min-height:44px;border:1px solid #cddae8;background:#fff;color:#465b74;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:800}
+.rs8-entry-actions .rs8-reset-entry:hover{background:#f5f7fb}
+.rs8-entry-actions .rs8-receiving-submit:disabled{background:#cdd5df!important;border-color:#cdd5df!important;box-shadow:none!important;color:#66758a!important;cursor:not-allowed!important;opacity:1!important}
+.rs8-entry-actions .rs8-receiving-submit:not(:disabled){cursor:pointer}
+.rs8-manual-attestation{margin-top:14px}
+@media(max-width:530px){.rs8-entry-actions{gap:8px}.rs8-entry-actions .rs8-reset-entry{padding:8px 10px;font-size:11px}.rs8-entry-actions .rs8-receiving-submit{font-size:11px;line-height:1.35;padding:9px 8px}}

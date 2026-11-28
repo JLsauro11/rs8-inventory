@@ -1,0 +1,21 @@
+.rs8-reset-hero{display:flex;align-items:flex-start;gap:18px;background:#202c42;color:#fff;border:1px solid #35465e}
+.rs8-reset-hero h2{margin:5px 0 7px;color:#fff;font-size:clamp(1.17rem,2vw,1.6rem)}
+.rs8-reset-hero p{max-width:72ch;margin:0;color:#dae1ec;line-height:1.6}
+.rs8-reset-hero .eyebrow{color:#ff9d99}
+.rs8-reset-hero-icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:#b72a3b;color:#fff;flex:none;font-size:26px;font-weight:800}
+.rs8-reset-grid{margin:18px 0}
+.rs8-reset-grid .card{min-width:0}
+.rs8-reset-grid .card-head{margin-bottom:12px}
+.rs8-reset-counter{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:11px 0;border-bottom:1px solid #e8edf5}
+.rs8-reset-counter span{font-size:.88rem;color:#53617a;min-width:0}
+.rs8-reset-counter strong{font-size:1rem;font-variant-numeric:tabular-nums}
+.rs8-reset-keep .tag{color:#197050;background:#e9f7ef}
+.rs8-reset-remove .tag,.rs8-reset-steps .tag{color:#ad2539;background:#fff0f1}
+.rs8-reset-form{margin-top:18px;max-width:720px}
+.rs8-reset-check{display:flex;align-items:flex-start;gap:10px;border:1px solid #e5e9f1;border-radius:11px;padding:12px 14px;font-size:.9rem;line-height:1.55;cursor:pointer}
+.rs8-reset-check input{margin-top:5px;flex:none;accent-color:#c82e43;width:17px;height:17px}
+.rs8-reset-action-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.rs8-reset-action-row .btn.danger{background:#d53346;border-color:#d53346;color:#fff}
+.rs8-reset-action-row .btn.danger:hover{background:#ac2637;border-color:#ac2637}
+.rs8-reset-action-row .btn.danger:disabled{opacity:.42;cursor:not-allowed}
+@media(max-width:720px){.rs8-reset-hero{padding:18px 15px}.rs8-reset-hero-icon{width:36px;height:36px}.rs8-reset-grid{display:grid;grid-template-columns:minmax(0,1fr)}.rs8-reset-counter{gap:6px}.rs8-reset-form{max-width:none}.rs8-reset-action-row{display:grid;grid-template-columns:minmax(0,1fr)}.rs8-reset-action-row .btn{width:100%;text-align:center;justify-content:center}}

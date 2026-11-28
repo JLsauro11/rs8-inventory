@@ -1,0 +1,44 @@
+/* Two exclusive ways to encode a Receiving request. */
+.rs8-receiving-entry{padding:0;margin:12px 0 0;min-width:0}
+.rs8-receiving-mode-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;background:#f2f5f9;padding:6px;border:1px solid #dce4ec;border-radius:14px;margin:0 0 16px}
+.rs8-receiving-mode-tabs button{border:1px solid transparent;border-radius:10px;background:transparent;color:#51647e;font-size:12px;font-weight:750;min-height:52px;padding:11px;cursor:pointer;text-align:center;line-height:1.4}
+.rs8-receiving-mode-tabs button[aria-selected="true"]{background:#fff;border-color:#cbd9e6;color:#bf2c40;box-shadow:0 4px 14px #172b4612}
+.rs8-receiving-entry [data-rs8-receiving-panel][hidden]{display:none!important}
+.rs8-receiving-panel{border:1px solid #e1e7ef;background:#fff;border-radius:12px;padding:15px;min-width:0}
+.rs8-receiving-panel .rs8-receipt-widget{margin:0 0 14px}
+.rs8-entry-kicker{text-transform:uppercase;font-size:10px;font-weight:900;letter-spacing:.075em;color:#c52e42;margin-bottom:6px}
+.rs8-entry-heading{font-size:15px;line-height:1.4;font-weight:850;margin:0 0 5px;color:#1a2940}
+.rs8-entry-explain{font-size:11px;line-height:1.65;color:#72829a;margin:0 0 14px}
+.rs8-receiving-doc-date{border-top:1px solid #dbe5ee;padding-top:12px;margin-top:12px}
+.rs8-receiving-doc-date input{width:100%;max-width:100%;box-sizing:border-box;min-height:40px}
+.rs8-receiving-doc-date .rs8-date-extract-hint{font-size:10px;color:#60748b;line-height:1.5;margin-top:5px;display:block}
+.rs8-receiving-doc-date .rs8-date-extract-hint.is-review{color:#ac5d20}
+.rs8-receiving-manual-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.rs8-receiving-manual-grid>.field{min-width:0;margin:0}
+.rs8-receiving-manual-grid>.field input{width:100%;box-sizing:border-box}
+.rs8-receiving-manual-grid>.field:first-child{grid-column:1/-1}
+.rs8-receiving-panel .section-label{margin-top:19px}
+.rs8-receiving-submit{width:100%;margin-top:14px;min-height:43px}
+.rs8-upload-lines-feedback{font-size:11px;border:1px solid #a9d7ba;border-radius:10px;background:#eaf9f0;padding:12px;color:#185e3d;line-height:1.6;margin-top:12px}
+.rs8-receiving-panel label.field>span{line-height:1.4}
+.rs8-receiving-entry .item-line .field{min-width:0}
+@media(max-width:530px){.rs8-receiving-panel{padding:12px}.rs8-receiving-mode-tabs button{font-size:11px;padding:8px 5px}.rs8-receiving-manual-grid{grid-template-columns:1fr}.rs8-receiving-manual-grid>.field:first-child{grid-column:auto}}
+
+/* v6.24: non-editable source metadata; no fake clickable dropdown/calendar controls. */
+.rs8-receipt-widget .rs8-detected-field{display:flex;align-items:center;width:100%;min-height:43px;box-sizing:border-box;padding:10px 13px;border:1px solid #cddce8;border-radius:9px;background:#f0f5fa;color:#213c56;font-size:12px;font-weight:750;line-height:1.4;overflow-wrap:anywhere;cursor:default;user-select:text}
+.rs8-receipt-widget .rs8-detected-field.is-pending{color:#71839a;font-weight:600;background:#f6f8fb;border-style:dashed}
+.rs8-receipt-widget .rs8-detection-hint{display:block;font-size:10px;line-height:1.55;color:#637a90}
+.rs8-receipt-widget .rs8-detection-hint.is-review{color:#a26432}
+/* Uniform insets for the SELECT arrows on Receiving and Releasing. */
+.rs8-inline-action-card form select,
+.rs8-dialog-form select,
+.rs8-receiving-entry select,
+.rs8-receipt-widget select{
+  -webkit-appearance:none!important;appearance:none!important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' viewBox='0 0 16 16'%3E%3Cpath d='m3.5 6 4.5 4 4.5-4' stroke='%23556b82' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;
+  background-repeat:no-repeat!important;background-size:16px 16px!important;
+  background-position:right 16px center!important;
+  padding-right:45px!important;
+  text-overflow:ellipsis;
+}
+.rs8-inline-action-card form select:disabled,.rs8-dialog-form select:disabled,.rs8-receipt-widget select:disabled{background-color:#f3f6fa!important}

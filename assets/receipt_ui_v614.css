@@ -1,0 +1,97 @@
+/* v6.14 — composed document capture, normalized with Receiving/Releasing forms */
+.rs8-receipt-widget{padding:19px!important;background:#f8fafc!important;border:1px solid #dbe5ef!important;border-radius:14px!important;min-width:0;overflow:hidden}
+.rs8-receipt-widget [hidden]{display:none!important}
+.rs8-receipt-heading{align-items:flex-start!important;gap:14px;margin-bottom:19px!important}
+.rs8-receipt-heading-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+.rs8-receipt-heading-copy>strong{font-size:16px!important;letter-spacing:-.025em;color:#14233a}
+.rs8-receipt-heading-copy>small{max-width:500px;font-size:12px!important;line-height:1.55;color:#6d7f96!important;margin-top:2px!important}
+.rs8-receipt-kicker{font-size:9px;font-weight:900;color:#c42d3c;letter-spacing:.11em}
+.rs8-receipt-head-tag{flex-shrink:0;align-self:flex-start;font-size:9px;font-weight:850;letter-spacing:.03em;background:#eaf0f6;color:#586e88;padding:6px 9px;border-radius:7px;white-space:nowrap}
+.rs8-receipt-source-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:12px;margin-bottom:13px;align-items:start}
+.rs8-receipt-source-grid>.field{min-width:0;margin:0;display:flex;flex-direction:column;gap:6px}
+.rs8-receipt-source-grid .field>span{font-size:10px;letter-spacing:.02em;font-weight:800;color:#53637a}
+.rs8-receipt-source-grid input,.rs8-receipt-source-grid select{min-height:43px!important;height:43px;box-sizing:border-box;font-size:12px;background:#fff!important;border:1px solid #d6e0ea!important;border-radius:9px!important;padding:10px 12px!important}
+.rs8-receipt-source-grid input:focus,.rs8-receipt-source-grid select:focus{outline:2px solid #a9c8e7;outline-offset:1px}
+.rs8-receipt-source-grid input[data-rs8-receipt-ref]{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.012em;font-size:12px}
+.rs8-reference-hint{font-size:10px!important;line-height:1.45;display:block;color:#477d6c!important;margin:0!important}
+.rs8-reference-hint.rs8-reference-review{color:#a35e23!important}
+.rs8-file-pickers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:13px}
+.rs8-upload-tile{position:relative;display:flex;align-items:center;gap:9px;min-width:0;min-height:91px;padding:13px 12px;border:1px dashed #b6c7d9;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.rs8-upload-tile:hover,.rs8-upload-tile:focus-within{border-color:#cc3144;background:#fff9f9;box-shadow:0 0 0 3px #e0355011}
+.rs8-upload-tile.is-selected{background:#f1f8f5;border-color:#88bb9c;border-style:solid}
+.rs8-upload-tile>input[type=file]{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden;opacity:0;left:10px;top:10px;padding:0!important;border:0!important}
+.rs8-upload-icon{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#fce8eb;color:#bc3042;font-size:19px;font-weight:800}
+.rs8-camera-icon{background:#e8f0fa;color:#3a628f}
+.rs8-upload-copy{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.rs8-upload-copy>strong{font-size:11px;line-height:1.25;color:#1b2c44;font-weight:850}
+.rs8-upload-copy>small{font-size:10px;line-height:1.4;color:#6c8097;overflow-wrap:anywhere}
+.rs8-upload-action{flex:none;border:1px solid #dee5ed;background:#f8fafc;padding:7px 8px;border-radius:8px;color:#304967;font-size:10px;font-weight:850}
+.rs8-receipt-help{font-size:10px;color:#748297;line-height:1.6;margin:11px 0 12px}
+.rs8-receipt-help code{background:#eef3f8;color:#375069;padding:2px 4px;border-radius:4px;font-size:10px}
+.rs8-receipt-ocr-buttons{display:flex!important;gap:8px!important;margin:13px 0!important;align-items:stretch}
+.rs8-receipt-ocr-buttons .btn{font-size:10px!important;line-height:1.35;white-space:normal;min-height:37px;padding:10px 12px!important;flex:1 1 auto}
+.rs8-receipt-text-details{border:1px solid #d9e3ed;border-radius:9px;background:#fff;margin-top:7px;overflow:hidden}
+.rs8-receipt-text-details>summary{list-style:none;padding:12px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:11px;font-weight:850;color:#253b55}
+.rs8-receipt-text-details>summary::after{content:'▾';font-size:13px;color:#8495aa}
+.rs8-receipt-text-details[open]>summary::after{content:'▴'}
+.rs8-receipt-text-details>summary>span{color:#8495aa;font-size:10px;font-weight:650}
+.rs8-receipt-text-details>summary::-webkit-details-marker{display:none}
+.rs8-receipt-text-details>.field{padding:0 13px 13px;margin:0}
+.rs8-receipt-text-details .field>span{font-size:10px}
+.rs8-receipt-text-details textarea{box-sizing:border-box;max-width:100%;min-height:118px!important;font-size:12px;line-height:1.6}
+.rs8-receipt-status{background:#eaf2f9!important;color:#315674;line-height:1.55;font-size:11px!important;padding:11px 13px!important;margin:13px 0 0!important;min-height:40px;box-sizing:border-box}
+.rs8-receipt-status.rs8-receipt-error{background:#fff0ec!important;color:#a2413d!important}
+.rs8-receipt-review{margin-top:13px!important}
+.rs8-review-head>strong{font-size:13px;color:#1a314a}
+.rs8-review-row{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:11px!important;border-color:#dce5ee!important;background:#fff!important;padding:13px!important;align-items:end}
+.rs8-review-row .rs8-review-index,.rs8-review-row .field:first-of-type{grid-column:1/-1}
+.rs8-review-row .field{min-width:0!important}
+.rs8-review-row .field span{font-size:10px}
+.rs8-review-row .field input,.rs8-review-row .field select{min-width:0;max-width:100%;width:100%;font-size:11px}
+.rs8-review-row .rs8-review-result{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:9px;padding:10px 11px;border-radius:9px;background:#f1f6fb}
+.rs8-review-result strong{font-size:13px!important;color:#234767}
+.rs8-review-quick-map{grid-column:1/-1!important}
+.rs8-review-row [data-rs8-remove-review]{grid-column:1/-1;justify-self:end}
+.rs8-review-apply{margin-top:12px!important}
+.rs8-review-apply>.btn{white-space:normal;text-align:center}
+.rs8-receipt-widget .opening-attestation{font-size:11px;line-height:1.5}
+.rs8-approval-hero>.card-head{align-items:flex-start}
+.rs8-approval-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.rs8-approval-counts>div{background:#f5f7fb;border:1px solid #e3eaf1;border-radius:11px;padding:14px;min-width:0}
+.rs8-approval-counts strong{font-size:24px;font-weight:900;color:#243a55;display:block}
+.rs8-approval-counts span{font-size:11px;color:#64768f;line-height:1.5}
+.rs8-approval-columns>.card{min-width:0}
+.rs8-cancellation-list{display:grid;gap:14px}
+.rs8-cancellation-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;padding:15px;border:1px solid #e3e9f0;border-radius:12px;background:#fbfcfe}
+.rs8-cancellation-main{min-width:0}
+.rs8-cancellation-title{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:6px}
+.rs8-cancellation-title strong{font-size:13px;color:#1f334e}
+.rs8-cancellation-main p{margin:13px 0;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.rs8-cancellation-decisions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rs8-cancellation-decisions form{border:1px solid #e0e5ed;border-radius:9px;padding:11px;background:#fff;margin:0;min-width:0}
+.rs8-cancellation-decisions form .btn{width:100%;white-space:normal;font-size:11px;padding:9px}
+@media(max-width:850px){.rs8-cancellation-row{grid-template-columns:1fr}}
+@media(max-width:680px){.rs8-receipt-widget{padding:14px!important}.rs8-file-pickers{grid-template-columns:1fr}.rs8-upload-tile{min-height:74px}.rs8-receipt-heading{flex-direction:column}.rs8-approval-counts{grid-template-columns:1fr}.rs8-cancellation-decisions{grid-template-columns:1fr}}
+@media(max-width:490px){.rs8-receipt-source-grid{grid-template-columns:1fr!important}.rs8-receipt-ocr-buttons{flex-direction:column}.rs8-receipt-ocr-buttons>.btn{width:100%}.rs8-review-row{grid-template-columns:1fr!important}.rs8-review-row .field{grid-column:1/-1!important}.rs8-upload-action{min-width:57px;text-align:center}}
+@media print{.rs8-receipt-widget .rs8-upload-tile,.rs8-receipt-widget .rs8-receipt-ocr-buttons,.rs8-cancellation-decisions{display:none!important}}
+@media(min-width:1050px){.rs8-role-permissions{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:721px) and (max-width:1049px){.rs8-role-permissions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Receipt confirmation is a compact checkbox, never a full-width form input. */
+.rs8-receipt-widget .opening-attestation{display:flex!important;align-items:flex-start!important;gap:11px!important;padding:12px!important;margin-top:13px;background:#fff9ed;border:1px solid #f5dcab;border-radius:10px;min-width:0;box-sizing:border-box}
+.rs8-receipt-widget .opening-attestation input[type="checkbox"]{width:17px!important;min-width:17px!important;max-width:17px!important;height:17px!important;min-height:17px!important;margin:2px 0 0!important;padding:0!important;flex:0 0 17px!important;accent-color:#be2d40}
+.rs8-receipt-widget .opening-attestation span{display:block;min-width:0;flex:1 1 0;overflow-wrap:anywhere;color:#745b36;line-height:1.6}
+/* Keep primary capture/verification actions legible inside the inherited modal styling. */
+.rs8-receipt-widget .rs8-receipt-ocr-buttons .btn.primary,
+.rs8-receipt-widget .rs8-review-apply .btn.primary{background:#cf3041!important;color:#fff!important;border-color:#cf3041!important;box-shadow:0 2px 5px rgba(207,48,65,.10)}
+.rs8-receipt-widget .rs8-receipt-ocr-buttons .btn.primary:disabled,
+.rs8-receipt-widget .rs8-review-apply .btn.primary:disabled{opacity:.45!important}
+
+/* v6.70: One shared OCR row result; Releasing bin requirements are separate. */
+.rs8-review-row .rs8-review-result{min-width:0}
+.rs8-review-row .rs8-review-result strong{min-width:0;flex:0 1 auto}
+.rs8-review-row .rs8-review-result small{min-width:0;text-align:right;overflow-wrap:anywhere}
+.rs8-review-source-bin-feedback{margin:11px 0 12px;padding:11px 13px;border-radius:10px;font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.rs8-review-source-bin-feedback[hidden]{display:none!important}
+.rs8-review-source-bin-feedback.is-warning{color:#865618;background:#fff8e8;border:1px solid #ebcf99}
+.rs8-review-source-bin-feedback.is-ready{color:#245a50;background:#edf8f4;border:1px solid #bde1d3}
+@media(max-width:500px){.rs8-review-row .rs8-review-result{flex-wrap:wrap;align-items:baseline}.rs8-review-row .rs8-review-result small{text-align:left}}

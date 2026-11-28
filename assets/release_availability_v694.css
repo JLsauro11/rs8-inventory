@@ -1,0 +1,29 @@
+/* v6.95 - Per-line stock availability and mandatory non-destructive stock resolution. */
+.rs8-release-stock-summary{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:14px 0 17px;padding:13px 15px;border:1px solid #cce7d9;border-radius:12px;background:#f2faf6;color:#235b44}
+.rs8-release-stock-summary.has-shortage{border-color:#f0d1a7;background:#fffaf0;color:#8e5415}
+.rs8-release-stock-summary strong{font-size:13px;font-weight:850}
+.rs8-release-stock-summary p{margin:4px 0 0;font-size:11px;line-height:1.6;color:#5f7183}
+.rs8-release-stock-summary .btn{flex:none}
+.rs8-v659-review-table .rs8-release-stock-number,
+.rs8-release-stock-number{min-width:145px;white-space:normal}
+.rs8-release-stock-number strong{display:block;font-size:14px;color:#186247;font-weight:900;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rs8-release-stock-number small,.rs8-release-stock-status small{display:block;margin-top:5px;font-size:10px;color:#728098;white-space:normal;line-height:1.4}
+.rs8-release-stock-status{min-width:155px}
+.rs8-release-stock-status .pill{font-size:10px}
+.rs8-release-stock-action{min-width:170px}
+.rs8-release-stock-note{display:block;max-width:210px;color:#8a6670;font-size:10px;line-height:1.5}
+.rs8-release-stock-blocker{margin-top:15px}
+@media(max-width:850px){.rs8-release-stock-summary{align-items:flex-start;flex-direction:column}.rs8-release-stock-summary .btn{align-self:flex-start}}
+@media print{.rs8-release-stock-summary .btn,.rs8-release-stock-action,.rs8-release-stock-blocker{display:none!important}}
+.rs8-release-cancel-link{display:block;margin-top:6px;color:#c03849;font-weight:800;text-decoration:underline}
+
+.rs8-release-fix-stock{display:inline-flex;align-items:center;justify-content:center;min-height:36px;white-space:nowrap;text-decoration:none;border-color:#d8b879;color:#765317;background:#fff6e5}
+.rs8-release-fix-stock:hover{background:#ffedc7}
+.rs8-release-stock-action .rs8-release-stock-note{margin-top:7px}
+.rs8-release-stock-ok{color:#19714c;font-size:11px;font-weight:800}
+.rs8-stock-resolution-guide{scroll-margin-top:110px;border:1px solid #e9c788}
+.rs8-stock-resolution-guide .alert{margin:13px 0}
+.rs8-stock-resolution-guide .action-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.rs8-stock-resolution-guide .note{margin-top:12px;line-height:1.65}
+#rs8-transfer-panel{scroll-margin-top:110px}
+@media(max-width:650px){.rs8-stock-resolution-guide .action-row .btn{width:100%;text-align:center}.rs8-release-fix-stock{white-space:normal}}
