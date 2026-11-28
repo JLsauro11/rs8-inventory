@@ -29,14 +29,17 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
 <?php foreach($pendingPrecheckedRelease as $item):?><article class="rs8-v659-queue-item"><div><strong><?=h($item['doc_no'])?> · Releasing</strong><small><?=h($item['warehouse'])?> · <?=h($item['submitter'])?></small><small>Stock OUT / quality transfer on approved handover · <?=h($item['request_ref']?:'No document reference')?></small></div><a class="btn secondary small-btn" href="<?=h(url('releasing',['id'=>(int)$item['id']]))?>"><?= $canApprove?'Review & approve':'View pending'?> →</a></article><?php endforeach;?>
 <?php if(!$pendingPrecheckedReceive&&!$pendingPrecheckedRelease):?><p class="empty">No prechecked inventory documents are waiting for approval.</p><?php endif;?></div></section>
 <?php endif;?>
-<section class="card rs8-cancellation-queue" id="cancellation-requests" data-rs8-card-list="rs8-cancellation-list" data-rs8-record-count="<?=$cq['total']?>"><div class="card-head"><div><h3>Transaction cancellation / DR void approvals</h3><p>Only Admin can approve or reject cancellation and void requests across all warehouses. Admin submissions auto-approve after validation. Supervisors may view requests in their assigned warehouses. Posted stock voids require physical verification and create compensating ledger movements. DR-only voids do not change stock.</p></div><span class="tag"><?=$pendingChangeCount?> PENDING</span></div>
+<section class="card rs8-cancellation-queue" id="cancellation-requests" data-rs8-card-list="rs8-cancellation-list" data-rs8-record-count="<?=$cq['total']?>"><div class="card-head"><div><h3>Transaction cancellation / DR void approvals</h3><p>Admin-only decisions. Stock voids reverse verified postings; DR-only voids leave stock unchanged.</p></div><span class="tag"><?=$pendingChangeCount?> PENDING</span></div>
+<?php if(!$cf['cancellation']):?>
+<nav class="rs8-cq-status-tabs" aria-label="Cancellation status"><?php foreach([''=>'All','pending'=>'Pending','approved'=>'Approved','rejected'=>'Rejected'] as $v=>$label):?><a href="<?=h(rs8_cq_link($cf,['cq_status'=>$v,'cq_page'=>1,'cancellation'=>0]))?>" class="<?=$cf['cq_status']===$v?'is-active':''?>" <?=$cf['cq_status']===$v?'aria-current="page"':''?>><span><?=h($label)?></span><strong><?=number_format($v===''?array_sum($cq['counts']):$cq['counts'][$v])?></strong></a><?php endforeach;?></nav>
 <form action="index.php#cancellation-requests" method="get" class="rs8-cq-filters" role="search" aria-label="Filter cancellation requests">
     <input type="hidden" name="page" value="approvals">
     <label class="field rs8-cq-search"><span>Search requests</span><input type="search" name="cq_search" maxlength="160" placeholder="Request ID, document reference, person, reason..." value="<?=h($cf['cq_search'])?>"></label>
-    <div class="rs8-cq-filter-grid">
-        <label class="field"><span>Status</span><select name="cq_status">
+    <div class="rs8-cq-quick-filters"><label class="field"><span>Status</span><select name="cq_status">
             <option value="">All statuses</option><?php foreach(['pending'=>'Pending','approved'=>'Approved','rejected'=>'Rejected'] as $v=>$label):?><option value="<?=h($v)?>" <?=$cf['cq_status']===$v?'selected':''?>><?=h($label)?> (<?=number_format($cq['counts'][$v])?>)</option><?php endforeach;?>
         </select></label>
+        <div class="rs8-cq-filter-actions"><button type="submit" class="btn primary">Apply filters</button><a class="btn secondary" href="<?=h(url('approvals').'#cancellation-requests')?>">Clear</a></div></div>
+    <details class="rs8-cq-advanced" <?=($cf['cq_type']!==''||$cf['cq_warehouse']||$cf['cq_operation']!==''||$cf['cq_from']!==''||$cf['cq_to']!==''||$cf['cq_basis']!=='submitted'||$cf['cq_sort']!=='pending'||$cf['cq_size']!==10)?'open':''?>><summary>More filters</summary><div class="rs8-cq-filter-grid">
         <label class="field"><span>Transaction type</span><select name="cq_type"><option value="">All transaction types</option><?php foreach($catalog as $v=>$cat):?><option value="<?=h($v)?>" <?=$cf['cq_type']===$v?'selected':''?>><?=h($cat['label'])?></option><?php endforeach;?></select></label>
         <label class="field"><span>Warehouse</span><select name="cq_warehouse"><option value="0">All authorized warehouses</option><?php foreach($cq['warehouses'] as $v=>$label):?><option value="<?=(int)$v?>" <?=$cf['cq_warehouse']===(int)$v?'selected':''?>><?=h($label)?></option><?php endforeach;?></select></label>
         <?php if($cq['void_ready']):?><label class="field"><span>Request action</span><select name="cq_operation"><option value="">All actions</option><option value="stock_void" <?=$cf['cq_operation']==='stock_void'?'selected':''?>>Stock void / reversal</option><option value="legacy" <?=$cf['cq_operation']==='legacy'?'selected':''?>>Cancellation / document void</option></select></label><?php endif;?>
@@ -47,9 +50,10 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
     </div>
     <div class="rs8-cq-filter-footer">
         <label class="field rs8-cq-page-size"><span>Requests per page</span><select name="cq_size"><?php foreach([10,25,50] as $size):?><option value="<?=$size?>" <?=$cf['cq_size']===$size?'selected':''?>><?=$size?></option><?php endforeach;?></select></label>
-        <div class="rs8-cq-filter-actions"><button type="submit" class="btn primary">Apply filters</button><a class="btn secondary" href="<?=h(url('approvals').'#cancellation-requests')?>">Clear filters</a></div>
-    </div>
+        <button type="submit" class="btn secondary">Apply advanced filters</button>
+    </div></details>
 </form>
+<?php endif;?>
 <?php if($cf['cancellation']):?><div class="rs8-cq-focused"><span>Opened request #<?=$cf['cancellation']?> directly.</span><a class="table-link" href="<?=h(url('approvals').'#cancellation-requests')?>">Back to all requests &rarr;</a></div><?php endif;?>
 <div class="rs8-cq-count" role="status"><strong>Showing <?=number_format($cq['first'])?>–<?=number_format($cq['last'])?> of <?=number_format($cq['total'])?> matching requests</strong><span><?=number_format(array_sum($cq['counts']))?> total · <?=number_format($pendingChangeCount)?> pending</span></div>
 <div class="rs8-cancellation-list">
@@ -59,41 +63,39 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
     $stockVoid=($c['operation']??'legacy')==='stock_void';
     $ownAdmin=$sameUser&&$canCancelApprove;
     $reviewable=$isPending&&$canCancelApprove;
-    $focusStock=$stockVoid&&$reviewable&&(int)$cf['cancellation']===(int)$c['id'];
-    $showReview=$reviewable&&(!$stockVoid||$focusStock);
+    $focused=(int)$cf['cancellation']===(int)$c['id'];
+    $focusStock=$stockVoid&&$reviewable&&$focused;
+    $showReview=$reviewable&&$focused;
 ?>
-<article class="rs8-cancellation-row<?=$showReview?' rs8-cancel-reviewable':''?><?=$focusStock?' rs8-void-focused-review':''?><?=$ownAdmin?' rs8-admin-self-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">
+<article class="rs8-cancellation-row rs8-cq-compact<?=$showReview?' rs8-cancel-reviewable rs8-void-focused-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">
     <div class="rs8-cancellation-main">
-        <div class="rs8-cancellation-title">
-            <strong><?=h($catalog[$c['record_type']]['label']??$c['record_type'])?> #<?=(int)$c['record_id']?></strong>
-            <?=badge($c['status'])?>
-            <?=$stockVoid?'<span class="pill danger">'.(rs8_void_record_only($c)?'Record-only void':'Stock void / reversal').'</span>':''?>
+      <div class="rs8-cq-card-top">
+        <div class="rs8-cq-card-ident">
+          <div class="rs8-cancellation-title"><strong><?=h($catalog[$c['record_type']]['label']??$c['record_type'])?> #<?=(int)$c['record_id']?></strong><?=badge($c['status'])?><span class="pill neutral"><?=h($stockVoid?(rs8_void_record_only($c)?'Record-only void':'Stock reversal'):'Cancellation / DR-only void')?></span></div>
+          <div class="rs8-cancel-meta"><span>Request #<?=(int)$c['id']?></span><span><?=h($c['warehouse'])?></span><span><?=h($c['requester'])?></span><span><?=fmt_date($c['created_at'])?></span></div>
+          <?php if(!empty($c['source_refs'])):?><div class="rs8-cq-refs"><?=h($c['source_refs'])?></div><?php endif;?>
         </div>
-        <div class="rs8-cancel-meta"><span>Request #<?=(int)$c['id']?></span><span><?=h($c['warehouse'])?></span><span>Submitted by <?=h($c['requester'])?></span><span><?=fmt_date($c['created_at'])?></span></div>
-        <?php if(!empty($c['source_refs'])):?><div class="rs8-cq-source"><small>Document references</small><span><?=h($c['source_refs'])?></span></div><?php endif;?>
+        <div class="rs8-cq-card-actions">
+          <a href="<?=h(url($catalog[$c['record_type']]['page'],['id'=>(int)$c['record_id']]))?>" class="btn secondary rs8-cancel-open">Original record</a>
+          <?php if($reviewable&&!$focused):?><a class="btn primary" href="<?=h(url('approvals',['cancellation'=>(int)$c['id']]))?>#cancellation-request-<?=(int)$c['id']?>">Review request &rarr;</a><?php elseif(!$focused):?><a class="btn secondary" href="<?=h(url('approvals',['cancellation'=>(int)$c['id']]))?>#cancellation-request-<?=(int)$c['id']?>">Details</a><?php endif;?>
+        </div>
+      </div>
+      <details class="rs8-cq-request-details" <?=$focused?'open':''?>><summary><span>Reason &amp; decision</span><?php if(!$focused):?><small><?=h(preg_replace('/\s+/u',' ',(string)$c['reason'])??(string)$c['reason'])?></small><?php endif;?></summary>
         <div class="rs8-cancel-reason"><small>Cancellation reason</small><p><?=nl2br(h($c['reason']))?></p></div>
-        <?php if($c['review_note']):?>
-            <div class="rs8-cancel-result"><small>Decision by <?=h($c['reviewer_name']??'—')?> · <?=fmt_date($c['reviewed_at']??null)?></small><p><?=nl2br(h($c['review_note']))?></p></div>
-        <?php endif;?>
-        <a href="<?=h(url($catalog[$c['record_type']]['page'],['id'=>(int)$c['record_id']]))?>" class="btn secondary rs8-cancel-open">Open original record &rarr;</a>
-        <?php if($isPending&&$stockVoid):?>
-            <div class="rs8-cancel-notice"><strong>Stock reversal check</strong><p>Review the original verified records and correction references. Separate approved voids do not automatically require a recount. Record-only requires proof that the erroneous posting was fully corrected.</p><?php if($reviewable&&!$focusStock):?><a class="btn primary small-btn" href="<?=h(url('approvals',['cancellation'=>(int)$c['id']]))?>#cancellation-request-<?=(int)$c['id']?>">Review &amp; reconcile →</a><?php endif;?></div>
-        <?php endif;?>
-        <?php if($reviewable&&$ownAdmin):?>
-            <div class="rs8-cancel-notice"><strong>Existing Admin request</strong><p>You may review this earlier pending request. Your decision and evidence are recorded.</p></div>
-        <?php elseif($isPending&&!$reviewable):?>
-            <div class="rs8-cancel-notice"><strong>Awaiting Admin review</strong><p>Only Admin may approve or reject this request.</p></div>
-        <?php endif;?>
+        <?php if($c['review_note']):?><div class="rs8-cancel-result"><small>Decision by <?=h($c['reviewer_name']??'—')?> · <?=fmt_date($c['reviewed_at']??null)?></small><p><?=nl2br(h($c['review_note']))?></p></div><?php endif;?>
+        <?php if($stockVoid&&$c['status']==='approved'):?><p class="note"><?=h(docno('VOID',(int)$c['id']))?> · <?=rs8_void_record_only($c)?'Stock unchanged (existing correction)':'Compensating ledger movements'?></p><?php endif;?>
+        <?php if($isPending&&!$reviewable):?><p class="note">Awaiting Admin review.</p><?php endif;?>
+      </details>
     </div>
     <?php if($showReview):?>
     <div class="rs8-cancel-review-panel">
         <div class="rs8-cancel-panel-heading"><h4>Review decision</h4><small>One decision per request</small></div>
         <?=str_replace('<form ', '<form data-confirm="Submit this review decision? The selected action will be recorded in the audit trail." ', form_open('cancellation_review','stack-form rs8-cancel-review-form'))?>
             <input type="hidden" name="id" value="<?=(int)$c['id']?>">
-            <label class="field"><span>Review remarks / supporting evidence (required)</span><textarea name="review_note" minlength="8" maxlength="<?=$stockVoid?450:500?>" required rows="3" placeholder="Explain the erroneous or duplicate posting and reference the supporting record, or enter the rejection reason."></textarea></label>
+            <label class="field"><span>Review remarks / evidence (required)</span><textarea name="review_note" minlength="8" maxlength="<?=$stockVoid?450:500?>" required rows="3" placeholder="Explain the erroneous or duplicate posting and reference the supporting record, or enter the rejection reason."></textarea></label>
             <?php if($stockVoid):?>
                 <?=rs8_void_preview_form((string)$c['record_type'],(int)$c['record_id'])?>
-                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I reviewed the original checked quantities and supporting records. This posting is erroneous, duplicate or physically undone. For reversal, no prior correction already offsets it and legitimate stock is not reversed. For record-only, the exact existing corrections have been verified. Any required physical counts are actual counts.</span></label>
+                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I verified the erroneous posting and supporting records, checked for prior corrections and confirmed the selected stock effect. Any required counts are actual physical counts.</span></label>
             <?php endif;?>
             <div class="rs8-review-buttons">
                 <button class="btn danger" type="submit" name="decision" value="reject">Reject request</button>

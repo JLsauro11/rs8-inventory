@@ -62,3 +62,14 @@ function rs8_replacement_link(string $direction,array $row): string {
     catch(Throwable $e){return '';}
     return '<a class="btn secondary" href="'.h(url($direction==='receiving'?'receivings':'releasings',['replace_record'=>(int)$row['id']])).'">Create corrected replacement &rarr;</a>';
 }
+
+function rs8_receipt_revision_links(string $direction,int $recordId): string {
+    if(!rs8_replacement_schema_ready())return '';
+    $row=one("SELECT d.id,d.supersedes_id,prev.record_id AS original_id,n.record_id AS replacement_id FROM receipt_documents d LEFT JOIN receipt_documents prev ON prev.id=d.supersedes_id AND prev.direction=d.direction AND prev.location_id=d.location_id LEFT JOIN receipt_documents n ON n.supersedes_id=d.id AND n.direction=d.direction AND n.location_id=d.location_id WHERE d.direction=? AND d.record_id=? LIMIT 1",[$direction,$recordId]);
+    if(!$row||(!$row['original_id']&&!$row['replacement_id']))return '';
+    $page=$direction==='receiving'?'receiving':'releasing';
+    $out='<div class="info-panel"><strong>Document revision history</strong>';
+    if($row['original_id'])$out.='<p>Corrected replacement of <a class="table-link" href="'.h(url($page,['id'=>(int)$row['original_id']])).'">transaction #'.(int)$row['original_id'].'</a>.</p>';
+    if($row['replacement_id'])$out.='<p>Replaced by <a class="table-link" href="'.h(url($page,['id'=>(int)$row['replacement_id']])).'">transaction #'.(int)$row['replacement_id'].'</a>. Original posting and evidence retained.</p>';
+    return $out.'</div>';
+}

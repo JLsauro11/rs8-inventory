@@ -41,3 +41,53 @@
  .rs8-cq-filter-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media print{.rs8-cq-filters,.rs8-cq-pager,.rs8-cq-focused{display:none!important}}
+
+/* v7.08 compact approval desk */
+.rs8-cancellation-queue{width:100%;max-width:none;min-width:0}
+.rs8-cancellation-queue .rs8-cq-status-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.rs8-cq-status-tabs>a{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:10px 12px;min-height:46px;border:1px solid #dce4ed;border-radius:9px;color:#344761;background:#fff;font-size:13px;min-width:0}
+.rs8-cq-status-tabs>a.is-active{border-color:#c72d43;box-shadow:inset 0 0 0 1px #c72d43;color:#a82035;background:#fff6f7}
+.rs8-cq-status-tabs strong{font-size:16px;font-variant-numeric:tabular-nums}
+.rs8-cancellation-queue .rs8-cq-filters{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px;padding:12px}
+.rs8-cq-quick-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.rs8-cq-quick-filters .rs8-cq-filter-actions{flex-wrap:nowrap}
+.rs8-cq-advanced{grid-column:1/-1;border-top:1px solid #dce4ed;padding-top:9px;min-width:0}
+.rs8-cq-advanced summary,.rs8-cq-request-details summary,.rs8-integrity-check summary,.rs8-replacement-field summary{cursor:pointer;font-size:13px;font-weight:650;color:#344761;min-height:32px}
+.rs8-cq-advanced[open] summary{margin-bottom:8px}
+.rs8-cq-advanced .rs8-cq-filter-footer{margin-top:9px;border:0;padding-top:0}
+.rs8-cancellation-queue .rs8-cq-compact{display:block;padding:14px;border:1px solid #dce4ed;border-radius:10px;background:#fff;margin:0 0 9px;min-width:0}
+.rs8-cq-card-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.rs8-cq-card-ident{min-width:0}
+.rs8-cq-card-top .rs8-cancellation-title{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 5px}
+.rs8-cq-card-top .rs8-cancellation-title strong{font-size:14px}
+.rs8-cq-refs{font-size:12px;color:#40536c;font-weight:650;margin-top:5px;overflow-wrap:anywhere}
+.rs8-cq-card-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.rs8-cq-card-actions .btn{min-height:44px;white-space:normal;text-align:center}
+.rs8-cq-request-details{margin-top:9px;padding-top:7px;border-top:1px solid #edf0f4;min-width:0}
+.rs8-cq-request-details summary{min-width:0;overflow-wrap:anywhere}
+.rs8-cq-request-details summary small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;color:#607189;margin-top:2px}
+.rs8-cq-request-details[open] summary small{display:none}
+.rs8-cq-compact .rs8-cancel-reason,.rs8-cq-compact .rs8-cancel-result{margin:7px 0}
+.rs8-cq-compact .rs8-cancel-review-panel{margin-top:12px;max-width:none;width:100%}
+.rs8-cq-compact .rs8-cancel-review-form{max-width:none;width:100%}
+.rs8-cq-compact .rs8-review-buttons{width:100%;max-width:520px;margin-left:auto}
+.rs8-cq-status-tabs a:focus-visible,.rs8-cq-request-details summary:focus-visible,.rs8-cq-advanced summary:focus-visible{outline:2px solid #c72d43;outline-offset:2px}
+.rs8-integrity-check,.rs8-replacement-field{border:1px solid #dce4ed;border-radius:9px;padding:12px;margin:8px 0;min-width:0;overflow-wrap:anywhere}
+.rs8-integrity-check summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rs8-integrity-check .table-wrap{max-width:100%;overflow-x:auto}
+.rs8-replacement-field input{width:100%;max-width:100%}
+@media(max-width:1000px){.rs8-cancellation-queue .rs8-cq-filters{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){
+ .rs8-cancellation-queue .rs8-cq-status-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rs8-cq-card-top{grid-template-columns:minmax(0,1fr);gap:9px}
+ .rs8-cq-card-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .rs8-cq-card-actions .btn:only-child{grid-column:1/-1}
+ .rs8-cq-card-actions .btn,.rs8-cq-quick-filters .btn{width:100%;min-height:44px;min-width:0;font-size:13px}
+ .rs8-cq-quick-filters{grid-template-columns:minmax(0,1fr)}
+ .rs8-cq-quick-filters .rs8-cq-filter-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rs8-cq-request-details summary,.rs8-cq-advanced summary{min-height:44px}
+ .rs8-cq-compact .rs8-review-buttons{max-width:none}
+ .rs8-cancellation-queue .rs8-cq-compact{padding:11px}
+}
+@media(max-width:390px){.rs8-cq-card-actions{grid-template-columns:minmax(0,1fr)}}
+@media print{.rs8-cq-status-tabs,.rs8-cq-card-actions{display:none!important}}

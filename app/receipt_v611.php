@@ -215,7 +215,7 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
             'direction'=>$direction,'location'=>$location,'original'=>$d['document_name'],'stored'=>$filename,
             'sha'=>$d['document_sha'],'mime'=>$d['document_mime'],'size'=>(int)$d['document_size'],
             'review'=>json_encode($review,JSON_THROW_ON_ERROR),'intake_id'=>$draftId,
-             'replacement_record_id'=>rs8_replacement_requested($savedForm['replacement_record_id']??null)?:rs8_replacement_requested($_POST['replacement_record_id']??null),
+             'replacement_record_id'=>!empty($savedForm['replacement_record_id'])?rs8_replacement_requested($savedForm['replacement_record_id']):rs8_replacement_requested($_POST['replacement_record_id']??null),
             'date_source'=>$dateSource];
     }
     $upload=$_FILES['receipt_file']??null;

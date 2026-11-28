@@ -136,7 +136,7 @@ function action_cancellation_review(): void {
         audit_event('cancellation_'.$decision,(string)$item['record_type'],(int)$item['record_id'],'Cancellation request #'.$id.' reviewed by Admin'.($ownRequest?' (ADMIN OWN REQUEST)':'').'; '.$note);
     });
     flash('success',$decision==='approve'?'Approved and applied. The selected resolution and any stock movements are recorded; record-only and DR-only voids do not change stock.':'Cancellation rejected. Original transaction remains unchanged.');
-    jump(url('approvals'));
+    jump(url('approvals').'#cancellation-requests');
 }
 function rs8_cancel_form(string $kind,int $id,string $label='Submit cancellation for approval'): string {
     if(!can_transact())return '';
