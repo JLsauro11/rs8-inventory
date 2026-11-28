@@ -49,11 +49,11 @@ function rs8_cancel_lock_and_validate(string $kind,int $id,string $operation='le
     return $row;
 }
 /** Call ONLY inside tx() after Admin authorization and scope validation. */
-function rs8_cancel_apply(string $kind,int $id,string $reason,string $operation='legacy',int $requestId=0): void {
+function rs8_cancel_apply(string $kind,int $id,string $reason,string $operation='legacy',int $requestId=0,array $resolution=[]): void {
     require_role('admin');
     if(strlen(trim($reason))<8 || strlen($reason)>500)throw new RuntimeException('A cancellation reason of 8–500 characters is required.');
     $row=rs8_cancel_lock_and_validate($kind,$id,$operation);
-    if($operation==='stock_void'){rs8_void_apply($kind,$row,$reason,$requestId);return;}
+    if($operation==='stock_void'){rs8_void_apply($kind,$row,$reason,$requestId,$resolution);return;}
     if($kind==='receiving') {
         q("UPDATE receivings SET status='cancelled' WHERE id=?",[$id]);
         audit_event('receiving_cancelled','receiving',$id,'Approved unposted cancellation; no stock movement. Reason: '.$reason);
@@ -99,8 +99,10 @@ function action_cancellation_request(): void {
         if($autoApprove){
             // The Admin has supplied the reason and, for stock void, the explicit physical verification.
             // Keep the request, ledger updates, status and audit events in one transaction.
-            rs8_cancel_apply($kind,$id,$reason,$operation,$requestId);
+            $resolution=$operation==='stock_void'?$_POST:[];
+            rs8_cancel_apply($kind,$id,$reason,$operation,$requestId,$resolution);
             $note='Automatically approved by Admin at submission.';
+            if($operation==='stock_void')$note=rs8_void_resolution_note(rs8_void_resolution_mode($resolution),$note);
             q("UPDATE cancellation_requests SET status='approved',active_key=NULL,reviewed_by=?,review_note=?,reviewed_at=NOW() WHERE id=?",[u_id(),$note,$requestId]);
             audit_event('cancellation_approve',$kind,$id,'Cancellation request #'.$requestId.' automatically approved by Admin (requester and reviewer).');
         }
@@ -126,12 +128,14 @@ function action_cancellation_review(): void {
             $row=rs8_cancel_lock_and_validate((string)$item['record_type'],(int)$item['record_id'],$operation);
             if(!empty($item['requested_status']) && rs8_void_status((string)$item['record_type'],$row)!==$item['requested_status'])throw new RuntimeException('Transaction status changed after request. Reject it and submit a fresh request.');
             if($operation==='stock_void' && ($_POST['confirm_stock_void_review']??'')!=='yes')throw new RuntimeException('Verify actual physical quantities and confirm the stock reversal.');
-            rs8_cancel_apply((string)$item['record_type'],(int)$item['record_id'],(string)$item['reason'],$operation,$id);
+            $resolution=$operation==='stock_void'?$_POST:[];
+            rs8_cancel_apply((string)$item['record_type'],(int)$item['record_id'],(string)$item['reason'],$operation,$id,$resolution);
+            if($operation==='stock_void')$note=rs8_void_resolution_note(rs8_void_resolution_mode($resolution),$note);
         }
         q("UPDATE cancellation_requests SET status=?,active_key=NULL,reviewed_by=?,review_note=?,reviewed_at=NOW() WHERE id=?",[$decision==='approve'?'approved':'rejected',u_id(),$note,$id]);
         audit_event('cancellation_'.$decision,(string)$item['record_type'],(int)$item['record_id'],'Cancellation request #'.$id.' reviewed by Admin'.($ownRequest?' (ADMIN OWN REQUEST)':'').'; '.$note);
     });
-    flash('success',$decision==='approve'?'Approved and applied. Verified stock reversals are recorded in the ledger; a document-only void does not restore stock.':'Cancellation rejected. Original transaction remains unchanged.');
+    flash('success',$decision==='approve'?'Approved and applied. The selected resolution and any stock movements are recorded; record-only and DR-only voids do not change stock.':'Cancellation rejected. Original transaction remains unchanged.');
     jump(url('approvals'));
 }
 function rs8_cancel_form(string $kind,int $id,string $label='Submit cancellation for approval'): string {

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/void_reconciliation_v706.php';
 
 /** Posted corrections append compensating stock movements; original postings are immutable. */
 function rs8_void_schema_ready(): bool {
@@ -33,6 +34,8 @@ function rs8_void_validate_posted(string $kind,array $row): void {
     rs8_cancel_location($kind,$id);
     if($kind==='outbound' && one("SELECT id FROM return_cases WHERE outbound_id=? AND status<>'cancelled' LIMIT 1",[$id]))throw new RuntimeException('A non-cancelled return is linked to this release. Resolve the return first; use a fresh verified correction if goods have already been returned.');
     if(one("SELECT id FROM stock_movements WHERE source_type=? AND source_id=? AND movement_type='void_reversal' LIMIT 1",[$kind,$id]))throw new RuntimeException('Stock was already reversed for this transaction.');
+    // A posted correction already relied upon by a record-only void must not be reversed separately.
+    if(in_array($kind,['audit','adjustment'],true)&&one("SELECT m.id FROM stock_movements m JOIN activity_log e ON e.action='void_record_evidence_v706' AND e.details LIKE CONCAT('movement=',m.id,';%') WHERE m.source_type=? AND m.source_id=? LIMIT 1",[$kind,$id]))throw new RuntimeException('This correction is supporting an approved record-only void. It cannot be voided separately; reconcile any new discrepancy with a fresh verified physical adjustment.');
 }
 /** Validate direction and aggregate by product/bin, optionally retaining movement type for reconciliation. */
 function rs8_void_group_movements(string $kind,array $rows,bool $byType=false): array {
@@ -100,27 +103,28 @@ function rs8_void_plan(string $kind,array $row): array {
     return $plan;
 }
 /** Only invoked inside the authorized review transaction and application write lock. */
-function rs8_void_apply(string $kind,array $row,string $reason,int $requestId): void {
+function rs8_void_apply(string $kind,array $row,string $reason,int $requestId,array $resolution=[]): void {
     if($requestId<1||!is_role('admin'))throw new RuntimeException('Admin authorization is required for stock reversal.');
-    $id=(int)$row['id'];$plan=rs8_void_plan($kind,$row);
-    $last=(int)scalar('SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE source_type=? AND source_id=?',[$kind,$id]);
-    foreach($plan as $m){
-        $pid=$m['product_id'];$bin=$m['bin_id'];$delta=$m['qty_change'];
-        one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
-        $stock=lock_stock($pid,$bin);$b=assert_bin($bin);
-        if($stock+$delta<0||($delta<0&&$b['type']==='available'&&$stock+$delta<reservation($pid,$bin)))throw new RuntimeException('Void blocked: insufficient unreserved stock in '.bin_label($bin).'. Verify physical stock and linked transactions first.');
-        $exclude=$kind==='audit'?$id:0;
+    $id=(int)$row['id'];$snapshot=rs8_void_snapshot($kind,$row,true);
+    $token=$resolution['void_preview_token']??'';
+    if(!is_string($token)||!hash_equals($snapshot['token'],$token))throw new RuntimeException('Stock preview changed or is missing. Reload the document or focused approval and verify the latest quantities before proceeding.');
+    $result=rs8_void_reconcile($snapshot['lines'],$resolution);
+    $recordOnly=$result['mode']==='record_only';
+    foreach($snapshot['lines'] as $m){
+        $pid=$m['product_id'];$bin=$m['bin_id'];$exclude=$kind==='audit'?$id:0;
         if(one("SELECT id FROM audits WHERE bin_id=? AND id<>? AND status IN ('counting','investigating','pending_approval','approved') LIMIT 1",[$bin,$exclude]))throw new RuntimeException('Void blocked by an active physical audit. Complete or cancel the other count first.');
         if(rs8_adjustments_schema_ready()&&one("SELECT id FROM inventory_adjustments WHERE product_id=? AND bin_id=? AND status IN ('draft','pending_approval') LIMIT 1",[$pid,$bin]))throw new RuntimeException('Void blocked by an open stock adjustment for this item and bin.');
-        $later=one("SELECT id,movement_type,reference_no,created_at FROM stock_movements WHERE product_id=? AND bin_id=? AND id>? AND movement_type IN ('audit_adjust','adjust_short','adjust_over','opening_reversal','void_reversal') ORDER BY id ASC LIMIT 1",[$pid,$bin,$last]);
-        if($later){
-            $product=one('SELECT sku,name FROM products WHERE id=?',[$pid]);
-            $label=$product?trim((string)$product['sku'].' - '.(string)$product['name']):'Product #'.$pid;
-            throw new RuntimeException('Stock void blocked: '.$label.' in '.bin_label($bin).' has a later correction ('.str_replace('_',' ',(string)$later['movement_type']).', ref '.(string)$later['reference_no'].', movement #'.(int)$later['id'].', '.(string)$later['created_at'].'). Check Movement History and reconcile the physical count. If the stock was already corrected, do not reverse it again. Reject an existing pending void if needed; use a fresh verified adjustment only if a variance remains.');
-        }
     }
+    // Every line passed before any movement/status/evidence write. Transaction rollback is handled by the caller.
     $ref=docno('VOID',$requestId);
-    foreach($plan as $m)move_stock($m['product_id'],$m['bin_id'],$m['qty_change'],'void_reversal',$kind,$id,null,$ref,'Original '.$kind.' #'.$id.'; approved correction: '.$reason);
+    foreach($result['results'] as $r){
+        $m=$r['line'];
+        if(!$recordOnly)move_stock($m['product_id'],$m['bin_id'],$m['qty_change'],'void_reversal',$kind,$id,null,$ref,'Original '.$kind.' #'.$id.'; approved correction: '.$reason);
+        if($result['conflicts']){
+            audit_event('void_reconciliation_v706',$kind,$id,'Request #'.$requestId.'; mode='.$result['mode'].'; product='.$m['product_id'].'; bin='.$m['bin_id'].'; stock='.$m['stock'].'; reversal='.$m['qty_change'].'; verified='.$r['actual'].'; resulting='.$r['target'].'; latest reviewed movement='.$m['latest']);
+        }
+        foreach($r['evidence'] as $mid) audit_event('void_record_evidence_v706',$kind,$id,'movement='.$mid.'; request='.$requestId.'; product='.$m['product_id'].'; bin='.$m['bin_id'].'; confirmed offset for original document.');
+    }
     switch($kind){
         case 'receiving':q("UPDATE receivings SET status='cancelled' WHERE id=?",[$id]);break;
         case 'outbound':q("UPDATE outbounds SET status='cancelled',dr_voided=1,dr_void_reason=?,dr_voided_by=?,dr_voided_at=NOW() WHERE id=?",[$reason,u_id(),$id]);break;
@@ -130,7 +134,7 @@ function rs8_void_apply(string $kind,array $row,string $reason,int $requestId): 
         case 'transfer':break; // Approved cancellation row records terminal status.
         default:throw new RuntimeException('Invalid stock reversal.');
     }
-    audit_event('transaction_stock_voided',$kind,$id,$ref.'; '.count($plan).' compensating bin movement(s); original history retained. Reason: '.$reason);
+    audit_event($recordOnly?'transaction_record_voided':'transaction_stock_voided',$kind,$id,$ref.'; '.($recordOnly?'Record only; verified existing corrections; no new stock movement':count($snapshot['lines']).' compensating bin movement(s)').'; original history retained. Reason: '.$reason);
 }
 function rs8_stock_void_form(string $kind,int $id): string {
     if(!can_transact())return '';
@@ -139,10 +143,11 @@ function rs8_stock_void_form(string $kind,int $id): string {
     if($pending)return '<div class="alert warning">Cancellation / void pending Admin review. <a href="'.h(url('approvals',['cancellation'=>(int)$pending['id']])).'#cancellation-request-'.(int)$pending['id'].'">'.(is_role('admin')?'Open review':'View request status').' &rarr;</a></div>';
     $out=form_open('cancellation_request','stack-form');
     $out.='<input type="hidden" name="record_type" value="'.h($kind).'"><input type="hidden" name="id" value="'.$id.'"><input type="hidden" name="cancel_operation" value="stock_void">';
-    $out.='<p class="note">Use only for an erroneous stock posting. '.(is_role('admin')?'Admin submission approves and applies the reversal immediately after validation.':'Only an Admin can approve the reversal.').' Approval appends the opposite quantities in the original bins. Insufficient stock, reservations, active counts, later corrections and linked returns may block reversal. No original record is deleted. Do not use stock void if a dispatched shipment remains outside the warehouse.</p>';
+    $out.='<p class="note">Use only for an erroneous stock posting. '.(is_role('admin')?'Admin submission approves and applies the reversal immediately after validation.':'Only an Admin can approve the reversal.').' A stock reversal appends the opposite quantities in the original bins; record-only leaves stock unchanged when verified. Insufficient stock, reservations, active counts and linked returns can block reversal. Later corrections require a verified reconciliation. No original record is deleted. Do not use stock void if a dispatched shipment remains outside the warehouse.</p>';
     $out.='<label class="field"><span>Reason and verified evidence (required)</span><textarea name="cancel_reason" minlength="8" maxlength="500" rows="3" required></textarea></label>';
-    $out.='<label class="rs8-self-approval-check"><input type="checkbox" name="confirm_stock_void" value="yes" required><span>I verified actual physical quantities and bins. Reversing the original posting reflects correct inventory; no separate return or adjustment has already corrected it.</span></label>';
-    return $out.'<button type="submit" class="btn danger">'.(is_role('admin')?'Approve and reverse stock now':'Request stock void &amp; reversal').' &rarr;</button></form>';
+    $out.=rs8_void_preview_form($kind,$id);
+    $out.='<label class="rs8-self-approval-check"><input type="checkbox" name="confirm_stock_void" value="yes" required><span>I verified physical quantities, original documents and all related stock corrections. The requested resolution is correct and will not duplicate a stock correction.</span></label>';
+    return $out.'<button type="submit" class="btn danger">'.(is_role('admin')?'Approve selected void resolution':'Request stock void &amp; reversal').' &rarr;</button></form>';
 }
 function rs8_cancellation_history(string $kind,int $id): string {
     if(!rs8_supervisor_schema_ready())return '';
@@ -151,9 +156,9 @@ function rs8_cancellation_history(string $kind,int $id): string {
     $html='<section class="card rs8-cancel-history"><h3>Cancellation / void history</h3>';
     foreach($rows as $r){
         $stock=($r['operation']??'legacy')==='stock_void';
-        $html.='<div class="list-pill"><div><b>'.h($stock?'Stock void '.docno('VOID',(int)$r['id']):'Cancellation / document void #'.(int)$r['id']).'</b> '.badge($r['status']).'<div class="ref-line">'.h($r['requester']).' &middot; '.fmt_date($r['created_at']).'</div><p>'.nl2br(h($r['reason'])).'</p>';
+        $html.='<div class="list-pill"><div><b>'.h($stock?(rs8_void_record_only($r)?'Record-only void ':'Stock void ').docno('VOID',(int)$r['id']):'Cancellation / document void #'.(int)$r['id']).'</b> '.badge($r['status']).'<div class="ref-line">'.h($r['requester']).' &middot; '.fmt_date($r['created_at']).'</div><p>'.nl2br(h($r['reason'])).'</p>';
         if($r['status']!=='pending')$html.='<div class="ref-line">Reviewed by '.h($r['reviewer']??'—').' &middot; '.fmt_date($r['reviewed_at']).' &middot; '.h($r['review_note']??'').'</div>';
-        if($stock&&$r['status']==='approved')$html.='<p class="note">Stock void approved. Original posting and compensating entries remain in the stock ledger.</p>';
+        if($stock&&$r['status']==='approved')$html.='<p class="note">'.(rs8_void_record_only($r)?'Record-only void approved. Existing verified corrections are retained; no new stock movement was posted.':'Stock void approved. Original posting and compensating entries remain in the stock ledger.').'</p>';
         $html.='</div></div>';
     }
     return $html.'</section>';

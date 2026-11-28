@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.05
+# RS8 Inventory Control v7.06
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -34,3 +34,6 @@ Prechecked Receiving & Releasing approvals now use the shared responsive Collaps
 
 ## v7.05 — Admin-only cancellation and void approvals
 Admin submissions approve and apply atomically if validation succeeds. Supervisors and Admin Officers can request cancellation/void within their authorized warehouses but cannot approve or reject. Existing pending requests (including those submitted by the current Admin) remain available to Admin for review. Stock reversal checks remain active for every role. Later-correction errors now identify the product, bin and conflicting movement reference. No new migration or reset is required beyond existing pending upgrades. Verify on a test database before deploying to production.
+
+## v7.06 — Verified stock void reconciliation
+A later correction in the same product/bin is no longer an unconditional rejection. Admin opens the focused request, reviews the original and later source IDs, and enters physical counts for every affected line if a conflict exists. Normal reversal requires the physical count to equal the projected post-reversal balance. Record-only void is available only when the current balance matches physical count and still-posted audit/adjustment movements exactly offset the original posting per product/bin; those movements cannot be reused as evidence or later voided separately. Different-document void reversals are not accepted as record-only evidence. Admin must verify the actual linkage from supporting documents, not just equal quantities. Approval records the resolution, counts, evidence and actor in existing cancellation and audit records; no schema change is required. Preview tokens bind live quantities, reservations, later movements and the document, with a locked recheck. Negative/reserved stock, duplicate source reversal, open count/adjustment, linked returns and ledger consistency protections remain. Existing pending requests can be resolved in place; no live stock changes occur on deployment. Run php tests/void_reconciliation_v706.test.php plus v7.05/v7.01 tests and verify both modes, rollback, permissions, stale previews and mobile layout on a test database before production.
