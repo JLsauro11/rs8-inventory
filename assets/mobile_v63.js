@@ -263,7 +263,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if(card.closest('dialog,[hidden]')) return;
     const table=Array.from(card.querySelectorAll('.table-wrap table')).find(candidate=>
       candidate.closest('section.card')===card && !candidate.closest('form,dialog'));
-    if(!table)return;
+    const cardList=card.dataset.rs8CardList
+      ? Array.from(card.children).find(el=>el.classList.contains(card.dataset.rs8CardList))
+      : null;
+    if(!table&&!cardList)return;
     let head=Array.from(card.children).find(el=>el.classList?.contains('card-head'));
     if(!head){
       const heading=Array.from(card.children).find(el=>/^H[234]$/.test(el.tagName));
@@ -289,9 +292,11 @@ document.addEventListener('DOMContentLoaded', () => {
     card.classList.add('rs8-disclosure-card');
     card.closest('.grid-2,.grid-3')?.classList.add('rs8-disclosure-layout');
     if(!card.id)card.id='rs8-table-section-'+(listSections.length+1);
-    const meaningfulRows=Array.from(table.querySelectorAll('tbody > tr')).filter(row=>
-      !row.querySelector('td.empty,td[colspan]') && !row.classList.contains('table-empty-row'));
-    const section={card,body,toggle,label,meaningfulRows,manual:false};
+    const meaningfulRows=table
+      ? Array.from(table.querySelectorAll('tbody > tr')).filter(row=>!row.querySelector('td.empty,td[colspan]')&&!row.classList.contains('table-empty-row'))
+      : Array.from(cardList.children).filter(row=>row.classList.contains('rs8-cancellation-row'));
+    const recordCount=cardList?Math.max(0,Number(card.dataset.rs8RecordCount)||0):meaningfulRows.length;
+    const section={card,body,toggle,label,meaningfulRows,recordCount,manual:false};
     function updateDisclosure(collapsed){
       card.classList.toggle('rs8-section-collapsed',collapsed);
       body.hidden=collapsed;
@@ -306,20 +311,38 @@ document.addEventListener('DOMContentLoaded', () => {
     listSections.push(section);
   });
   if(listSections.length){
-    const initiallyOpen=listSections.findIndex(section=>section.meaningfulRows.length>0);
+    const initiallyOpen=listSections.findIndex(section=>section.recordCount>0);
     listSections.forEach((section,i)=>section.setCollapsed(narrow.matches&&(initiallyOpen<0 || i!==initiallyOpen)));
     narrow.addEventListener('change',()=>listSections.forEach((section,i)=>{
       if(!section.manual)section.setCollapsed(narrow.matches&&(initiallyOpen<0 || i!==initiallyOpen));
     }));
     // Links to named tables expand before bringing the chosen section into view.
     function expandByHash(){
-      const hash=decodeURIComponent(location.hash.slice(1));
+      let hash;
+      try { hash=decodeURIComponent(location.hash.slice(1)); } catch (_) { return; }
       if(!hash)return;
       const section=listSections.find(s=>s.card.id===hash||s.body.querySelector('#'+CSS.escape(hash)));
-      if(section)section.expand();
+      if(section){section.expand();return;}
+      // Older workflow links used only a hash. Resolve them server-side when
+      // their record is not on the current page; never bypass warehouse scope.
+      const match=/^cancellation-request-([1-9]\d{0,9})$/.exec(hash);
+      if(match&&document.getElementById('cancellation-requests')){
+        const target=new URL(location.href);
+        if(target.searchParams.get('cancellation')===match[1]){
+          const queue=listSections.find(s=>s.card.id==='cancellation-requests');
+          if(queue){queue.expand();queue.card.scrollIntoView({block:'start'});}
+          return;
+        }
+        for(const key of Array.from(target.searchParams.keys()))if(key.startsWith('cq_'))target.searchParams.delete(key);
+        target.searchParams.set('cancellation',match[1]);
+        location.replace(target.href);
+      }
     }
     if(location.hash)expandByHash();
     window.addEventListener('hashchange',expandByHash);
+    document.querySelectorAll('a[href="#cancellation-requests"]').forEach(link=>{
+      link.addEventListener('click',()=>listSections.find(s=>s.card.id==='cancellation-requests')?.expand());
+    });
   }
   if(listSections.length>1){
     const nav=document.createElement('nav');nav.className='rs8-section-jump';
@@ -329,7 +352,7 @@ document.addEventListener('DOMContentLoaded', () => {
     listSections.forEach(section=>{
       const button=document.createElement('button');button.type='button';
       button.className='rs8-jump-chip';
-      const count=section.meaningfulRows.length;
+      const count=section.recordCount;
       const shortLabel=({
         'Append-only physical stock movement ledger':'Stock movements',
         'User action history':'User actions',
@@ -338,6 +361,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'Registered warehouses':'Warehouses',
         'Warehouses & stock bins':'Stock bins',
         'Expected deliveries & receipts':'Deliveries',
+        'Transaction cancellation / DR void approvals':'Cancellation requests',
         'Product master list':'Product list',
         'User accounts & warehouse access':'Users'
       })[section.label] || (section.label.length>27 ? section.label.slice(0,26)+'…' : section.label);

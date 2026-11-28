@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.02
+# RS8 Inventory Control v7.03
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -25,3 +25,6 @@ Run `php VERIFY_PROJECT.php` to check packaged source integrity and hosting requ
 Run `php tests/transaction_void_v701.test.php` and `php tests/notifications_delete_v701.test.php` for v7.01 pure-function checks. Verify actual MySQL and browser workflows against a test database before production use.
 
 For v7.02 mobile/desktop regression checks, see `HOSTINGER_UPDATE_v7_02.md`. The existing v7.01 server-side stock and notification permissions are unchanged.
+
+## v7.03 — Cancellation request queue
+The Supervisor Approvals cancellation section now supports Collapse/Expand, server-side search and warehouse-scoped filtering, and 10/25/50 requests per page. Existing notification links open the exact request. No additional database migration is required. See `HOSTINGER_UPDATE_v7_03.md`.

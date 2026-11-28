@@ -131,7 +131,7 @@ function rs8_stock_void_form(string $kind,int $id): string {
     if(!can_transact())return '';
     if(!rs8_void_schema_ready())return '<p class="alert warning">Posted-transaction voids require the v7.01 Database Upgrade in System Maintenance.</p>';
     $pending=one("SELECT id FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='pending' LIMIT 1",[$kind,$id]);
-    if($pending)return '<div class="alert warning">Cancellation / void review pending. <a href="'.h(url('approvals')).'#cancellation-request-'.(int)$pending['id'].'">Open review &rarr;</a></div>';
+    if($pending)return '<div class="alert warning">Cancellation / void review pending. <a href="'.h(url('approvals',['cancellation'=>(int)$pending['id']])).'#cancellation-request-'.(int)$pending['id'].'">Open review &rarr;</a></div>';
     $out=form_open('cancellation_request','stack-form');
     $out.='<input type="hidden" name="record_type" value="'.h($kind).'"><input type="hidden" name="id" value="'.$id.'"><input type="hidden" name="cancel_operation" value="stock_void">';
     $out.='<p class="note">Use only for an erroneous stock posting. Approval appends the opposite quantities in the original bins. Insufficient stock, reservations, active counts, later corrections and linked returns may block reversal. No original record is deleted. Do not use stock void if a dispatched shipment remains outside the warehouse.</p>';
