@@ -143,7 +143,7 @@ function rs8_cancellation_history(string $kind,int $id): string {
     if(!rs8_supervisor_schema_ready())return '';
     $rows=all("SELECT c.*,u.full_name AS requester,reviewer.full_name AS reviewer FROM cancellation_requests c JOIN users u ON u.id=c.requested_by LEFT JOIN users reviewer ON reviewer.id=c.reviewed_by WHERE c.record_type=? AND c.record_id=? ORDER BY c.id DESC",[$kind,$id]);
     if(!$rows)return '';
-    $html='<section class="card"><h3>Cancellation / void history</h3>';
+    $html='<section class="card rs8-cancel-history"><h3>Cancellation / void history</h3>';
     foreach($rows as $r){
         $stock=($r['operation']??'legacy')==='stock_void';
         $html.='<div class="list-pill"><div><b>'.h($stock?'Stock void '.docno('VOID',(int)$r['id']):'Cancellation / document void #'.(int)$r['id']).'</b> '.badge($r['status']).'<div class="ref-line">'.h($r['requester']).' &middot; '.fmt_date($r['created_at']).'</div><p>'.nl2br(h($r['reason'])).'</p>';

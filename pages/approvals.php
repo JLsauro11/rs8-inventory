@@ -26,12 +26,56 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
 <?php if(!$pendingPrecheckedReceive&&!$pendingPrecheckedRelease):?><p class="empty">No prechecked inventory documents are waiting for approval.</p><?php endif;?></div></section>
 <?php endif;?>
 <section class="card rs8-cancellation-queue" id="cancellation-requests"><div class="card-head"><div><h3>Transaction cancellation / DR void approvals</h3><p>Only one authorized Supervisor or Admin approval is needed. Admin reviews any warehouse; a Supervisor reviews assigned warehouses only. Posted stock voids require independent physical verification and create compensating ledger movements. DR-only voids do not change stock.</p></div><span class="tag"><?=count($pendingChanges)?> PENDING</span></div>
-<div class="rs8-cancellation-list"><?php foreach($changes as $c):$sameUser=(int)$c['requested_by']===u_id();$isPending=$c['status']==='pending';$stockVoid=($c['operation']??'legacy')==='stock_void';$ownAdminReceiving=$sameUser&&is_role('admin')&&$c['record_type']==='receiving'&&!$stockVoid;?>
-<article class="rs8-cancellation-row <?=$ownAdminReceiving?'rs8-admin-self-review':''?>" id="cancellation-request-<?=(int)$c['id']?>"><div class="rs8-cancellation-main"><div class="rs8-cancellation-title"><strong><?=h($catalog[$c['record_type']]['label']??$c['record_type'])?> #<?=(int)$c['record_id']?></strong><?=badge($c['status'])?><?=$stockVoid?'<span class="pill danger">Stock void / reversal</span>':''?></div><div class="ref-line"><?=h($c['warehouse'])?> · Submitted by <?=h($c['requester'])?> · <?=fmt_date($c['created_at'])?></div><p><?=nl2br(h($c['reason']))?></p><?php if($c['review_note']):?><div class="ref-line">Decision by <?=h($c['reviewer_name']??'—')?>: <?=h($c['review_note'])?></div><?php endif;?><a href="<?=h(url($catalog[$c['record_type']]['page'],['id'=>(int)$c['record_id']]))?>" class="table-link">Open original record →</a></div>
-<?php if($isPending&&$stockVoid):?><p class="note">Review the original record and actual quantities. If inventory was already corrected or goods remain with the customer, reject the stock void.</p><?php endif;?><?php if($isPending&&$canApprove&&(!$sameUser||$ownAdminReceiving)):?><?php if($ownAdminReceiving):?><p class="rs8-admin-override-note">Admin exception: you requested this unposted receiving cancellation. Confirm self-review explicitly and record why it is justified. This action is separately logged.</p><?php endif;?><div class="rs8-cancellation-decisions">
-<?=form_open('cancellation_review','stack-form')?><input type="hidden" name="id" value="<?=(int)$c['id']?>"><input type="hidden" name="decision" value="approve"><label class="field"><span>Approval rationale</span><textarea name="review_note" minlength="<?=$ownAdminReceiving?20:8?>" maxlength="500" required rows="2" placeholder="<?= $ownAdminReceiving ? 'State checks and supporting evidence (20+ characters)' : 'Describe the documents you verified' ?>"></textarea></label><?php if($ownAdminReceiving):?><label class="rs8-self-approval-check"><input type="checkbox" name="admin_self_review" value="yes" required><span>I understand this Admin self-review exception will be recorded in the audit log.</span></label><?php endif;?><?php if($stockVoid):?><label class="rs8-self-approval-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" required><span>I independently verified actual stock and bins, original posting, supporting evidence and absence of duplicate correction. I authorize the exact stock reversal.</span></label><?php endif;?><button class="btn primary" type="submit"><?=$stockVoid?'Approve stock void &amp; reversal':'Approve cancellation'?></button></form>
-<?=form_open('cancellation_review','stack-form')?><input type="hidden" name="id" value="<?=(int)$c['id']?>"><input type="hidden" name="decision" value="reject"><label class="field"><span>Rejection reason</span><textarea name="review_note" minlength="<?=$ownAdminReceiving?20:8?>" maxlength="500" required rows="2" placeholder="<?= $ownAdminReceiving ? 'State checks and supporting evidence (20+ characters)' : 'Explain why this cannot be cancelled' ?>"></textarea></label><?php if($ownAdminReceiving):?><label class="rs8-self-approval-check"><input type="checkbox" name="admin_self_review" value="yes" required><span>I understand this Admin self-review exception will be recorded in the audit log.</span></label><?php endif;?><button class="btn danger" type="submit">Reject request</button></form>
-</div><?php elseif($isPending && $sameUser):?><p class="note">Awaiting another authorized Supervisor/Admin. Supervisor self-approval and Admin self-approval for non-receiving requests are not allowed.</p><?php endif;?></article>
+<div class="rs8-cancellation-list">
+<?php foreach($changes as $c):
+    $sameUser=(int)$c['requested_by']===u_id();
+    $isPending=$c['status']==='pending';
+    $stockVoid=($c['operation']??'legacy')==='stock_void';
+    $ownAdminReceiving=$sameUser&&is_role('admin')&&$c['record_type']==='receiving'&&!$stockVoid;
+    $reviewable=$isPending&&$canApprove&&(!$sameUser||$ownAdminReceiving);
+?>
+<article class="rs8-cancellation-row<?=$reviewable?' rs8-cancel-reviewable':''?><?=$ownAdminReceiving?' rs8-admin-self-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">
+    <div class="rs8-cancellation-main">
+        <div class="rs8-cancellation-title">
+            <strong><?=h($catalog[$c['record_type']]['label']??$c['record_type'])?> #<?=(int)$c['record_id']?></strong>
+            <?=badge($c['status'])?>
+            <?=$stockVoid?'<span class="pill danger">Stock void / reversal</span>':''?>
+        </div>
+        <div class="rs8-cancel-meta"><span><?=h($c['warehouse'])?></span><span>Submitted by <?=h($c['requester'])?></span><span><?=fmt_date($c['created_at'])?></span></div>
+        <div class="rs8-cancel-reason"><small>Cancellation reason</small><p><?=nl2br(h($c['reason']))?></p></div>
+        <?php if($c['review_note']):?>
+            <div class="rs8-cancel-result"><small>Decision by <?=h($c['reviewer_name']??'—')?> · <?=fmt_date($c['reviewed_at']??null)?></small><p><?=nl2br(h($c['review_note']))?></p></div>
+        <?php endif;?>
+        <a href="<?=h(url($catalog[$c['record_type']]['page'],['id'=>(int)$c['record_id']]))?>" class="btn secondary rs8-cancel-open">Open original record &rarr;</a>
+        <?php if($isPending&&$stockVoid):?>
+            <div class="rs8-cancel-notice"><strong>Stock reversal check</strong><p>Review the original posting and actual quantities. Reject the void if stock was already corrected or goods remain with the customer.</p></div>
+        <?php endif;?>
+        <?php if($reviewable&&$ownAdminReceiving):?>
+            <div class="rs8-cancel-notice"><strong>Admin self-review exception</strong><p>Record the independent checks or evidence. This exception is separately logged.</p></div>
+        <?php elseif($isPending&&!$reviewable):?>
+            <div class="rs8-cancel-notice"><strong>Awaiting authorized review</strong><p><?=$sameUser?'Another authorized Supervisor/Admin must review this request.':'Only a Supervisor or Admin may approve or reject this request.'?></p></div>
+        <?php endif;?>
+    </div>
+    <?php if($reviewable):?>
+    <div class="rs8-cancel-review-panel">
+        <div class="rs8-cancel-panel-heading"><h4>Review decision</h4><small>One decision per request</small></div>
+        <?=str_replace('<form ', '<form data-confirm="Submit this review decision? The selected action will be recorded in the audit trail." ', form_open('cancellation_review','stack-form rs8-cancel-review-form'))?>
+            <input type="hidden" name="id" value="<?=(int)$c['id']?>">
+            <label class="field"><span>Review remarks (required)</span><textarea name="review_note" minlength="<?=$ownAdminReceiving?20:8?>" maxlength="500" required rows="3" placeholder="<?=$ownAdminReceiving?'Explain the independent checks and evidence (20+ characters)':'Enter approval rationale or rejection reason'?>"></textarea></label>
+            <?php if($ownAdminReceiving):?>
+                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="admin_self_review" value="yes" required><span>I understand this Admin self-review exception will be recorded in the audit log.</span></label>
+            <?php endif;?>
+            <?php if($stockVoid):?>
+                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I independently verified actual stock and bins, original posting, supporting evidence and absence of duplicate correction. I authorize the exact reversal.</span></label>
+            <?php endif;?>
+            <div class="rs8-review-buttons">
+                <button class="btn danger" type="submit" name="decision" value="reject">Reject request</button>
+                <button class="btn primary" type="submit" name="decision" value="approve" data-rs8-review-approve><?=$stockVoid?'Approve stock void':'Approve cancellation'?></button>
+            </div>
+        </form>
+    </div>
+    <?php endif;?>
+</article>
 <?php endforeach;?><?php if(!$changes):?><p class="empty"><?=is_role('admin')?'No cancellation requests across any warehouse.':'No cancellation requests in your assigned warehouse(s).'?></p><?php endif;?></div></section>
 
 <div class="grid-2 rs8-approval-columns"><section class="card"><div class="card-head"><h3>Inventory Adjustment approvals</h3><span class="tag">STOCK IN / OUT</span></div><div class="table-wrap"><table><thead><tr><th>Reference / Product</th><th>Variance</th><th>Requested by</th><th>Review</th></tr></thead><tbody><?php foreach($adj as $item):?><tr><td><b><?=h($item['doc_no'])?></b><div class="ref-line"><?=h($item['product_name'])?></div><div class="ref-line"><?=h($item['warehouse'])?></div></td><td class="num"><?=((int)$item['qty_change']>0?'+':'').number_format((int)$item['qty_change'])?> PCS</td><td><?=h($item['requester'])?></td><td><a class="btn light small-btn" href="<?=h(url('adjustment',['id'=>(int)$item['id']]))?>"><?=($canApprove && (int)$item['created_by']!==u_id())?'Review':'View'?> →</a></td></tr><?php endforeach;?><?php if(!$adj):?><tr><td colspan="4" class="empty">No pending adjustments.</td></tr><?php endif;?></tbody></table></div></section>

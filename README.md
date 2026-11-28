@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.01
+# RS8 Inventory Control v7.02
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -11,7 +11,7 @@ Keep this internal company project in a private repository. Source code, busines
 - PHP 8.1+ with PDO MySQL, Zip, SimpleXML and Fileinfo; MySQL and Apache-compatible hosting are expected by the original package.
 - On a new local installation, copy `config.example.php` to `config.php` and configure the database and a private installation key. Never commit the populated configuration.
 - For an existing Hostinger deployment, back up the live database, existing `config.php`, and `storage/` separately. Keep those files in place. Do not replace or reset the live database, and do not enable deployment that deletes these local files.
-- v7.01 adds controlled stock voids and personal notification deletion. Complete earlier pending upgrades, then run v7.01 in System Maintenance. See `HOSTINGER_UPDATE_v7_01.md` for deployment and verification. The historical deployment notes refer to the original full ZIP; this source-only package intentionally omits its private snapshot.
+- v7.02 refines the desktop/mobile approval and notification UI and shared responsive layouts. No new database migration is required beyond v7.01, which added controlled stock voids and personal notification deletion. Complete earlier pending upgrades, then run v7.01 in System Maintenance. See `HOSTINGER_UPDATE_v7_01.md` for deployment and verification. The historical deployment notes refer to the original full ZIP; this source-only package intentionally omits its private snapshot.
 - `schema.sql` and migration scripts are provided for authorized setup/maintenance, not to reset an existing installation.
 
 ## GitHub import
@@ -23,3 +23,5 @@ This source snapshot omits live `config.php`, uploaded documents and imported Ex
 Run `php VERIFY_PROJECT.php` to check packaged source integrity and hosting requirements. Missing live configuration or PHP extensions in a local environment do not mean the original production server has the same issue. Run `node tests/invoice_pdf_product_pages_v700.test.js` for the v7.00 offline invoice-parser regression test. Live deployment and live database behavior must be verified separately.
 
 Run `php tests/transaction_void_v701.test.php` and `php tests/notifications_delete_v701.test.php` for v7.01 pure-function checks. Verify actual MySQL and browser workflows against a test database before production use.
+
+For v7.02 mobile/desktop regression checks, see `HOSTINGER_UPDATE_v7_02.md`. The existing v7.01 server-side stock and notification permissions are unchanged.

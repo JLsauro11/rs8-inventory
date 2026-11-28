@@ -94,26 +94,32 @@ document.addEventListener('DOMContentLoaded', () => {
       // Generic rows keep actions; Products keeps actions inside an explicit Manage disclosure.
       const core = new Set([0]);
       const tableId = table.id;
-      const priorityColumns = {
-        'rs8-movements': [0,1,3,5],                 // timestamp, movement, item name, qty delta
-        'rs8-user-events': [0,1,2],                 // timestamp, user, action
-        'stock-table': [0,4,8],                    // item description, available to release, status
-        'rs8-release-stock-review': [0,1,2,3,8], // pending checked, available, stock status and action
-        'rs8-release-lines': [0,2,3,4,8],        // legacy pending: requested vs available and shortage
-        'rs8-inbound': [0,4,5]                     // document, status, open
+      // Match headers, not hard-coded indexes: selection and pending-stock
+      // columns vary with role, workflow and status.
+      const priorityHeaders = {
+        'rs8-movements': ['date / time','movement','item description','qty change (pcs) / final balance'],
+        'rs8-user-events': ['when','user','action'],
+        'stock-table': ['item description','available to release','stock status'],
+        'rs8-release-stock-review': ['verified product','checked pcs','available pcs','stock check','actions'],
+        'rs8-release-lines': ['product','requested','available pcs','stock check','physically shipped','actions'],
+        'rs8-inbound': ['document','official reference','status','open'],
+        'rs8-outbound': ['request / dr','customer name','status','open'],
+        'rs8-notification-list': ['select','notification','read status','action'],
+        'rs8-transfer-history': ['reference','item','qty (pcs)','status','action']
       };
-      if(tableId==='rs8-products'){
-        ['item description','physical stock'].forEach(name=>{
-          const index=headers.findIndex(header=>header===name);
-          if(index>=0)core.add(index);
-        });
-      } else if (priorityColumns[tableId]) priorityColumns[tableId].forEach(i=>core.add(i));
-      else {
-        if(cells[0]?.querySelector('input[type=checkbox]')) core.add(1);
-        const highlighted = headers.findIndex(h=>/^(stock status|status|available to release|physical stock|variance|qty|total stock)$/.test(h));
-        if(highlighted>=0)core.add(highlighted);
-        const action = headers.findIndex(h=>/^(actions?|open|manage)$/.test(h));
-        if(action>=0) core.add(action);
+      const priorities = tableId==='rs8-products'
+        ? ['item description','physical stock']
+        : priorityHeaders[tableId] || [];
+      priorities.forEach(name=>{
+        const index=headers.indexOf(name);
+        if(index>=0 && index<cells.length)core.add(index);
+      });
+      if(tableId!=='rs8-products'){
+        if(cells[0]?.querySelector('input[type=checkbox]')&&cells.length>1)core.add(1);
+        const highlighted=headers.findIndex(h=>/^(stock status|status|available to release|physical stock|variance|qty|total stock)$/.test(h));
+        if(highlighted>=0 && highlighted<cells.length)core.add(highlighted);
+        const action=headers.findIndex(h=>/^(actions?|open|manage)$/.test(h));
+        if(action>=0 && action<cells.length)core.add(action);
         else if(cells[cells.length-1]?.querySelector('a.btn,button.btn'))core.add(cells.length-1);
       }
       if(core.size>=cells.length-1)return;

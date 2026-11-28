@@ -3,11 +3,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!form) return;
     const choices = [...document.querySelectorAll('[data-notice-choice]')];
     const count = document.querySelector('[data-notice-count]');
+    const clear = document.querySelector('[data-notice-clear]');
     const update = () => {
         const selected = choices.filter(box => box.checked).length;
         if (count) count.textContent = selected + ' selected';
         const submit = form.querySelector('button[type="submit"]');
         if (submit) submit.disabled = selected === 0 || selected > 990;
+        if (clear) clear.disabled = selected === 0;
         if (count && selected > 990) count.textContent += ' (select at most 990 per batch)';
     };
     choices.forEach(box => box.addEventListener('change', update));
