@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><title>RS8 Approval Single Prompt Regression v6.91</title></head>
+<body>
+<h1>Approval single-confirmation regression</h1>
+<pre id="results">RUNNING</pre>
+<form id="receiving" action="#" data-rs8-approval-form="receiving"><input name="confirm_prechecked" type="checkbox" required><button type="submit" disabled>Approve receiving</button></form>
+<form id="releasing" action="#" data-rs8-approval-form="outbound"><input name="confirm_prechecked" type="checkbox" required><button type="submit" disabled>Approve releasing</button></form>
+<form id="backcompat" action="#" data-rs8-approval-form="outbound" data-confirm="Legacy duplicate prompt"><input name="confirm_prechecked" type="checkbox" required><button type="submit" disabled>Approve releasing</button></form>
+<form id="legacy" action="#" data-confirm="Approve and reserve inventory for this request?"><button type="submit">Approve legacy release</button></form>
+<script>
+  window.__alerts=[];
+  window.__decisions=[];
+  window.__posts=[];
+  window.Swal={fire(options){window.__alerts.push(options.titleText);return Promise.resolve({isConfirmed:window.__decisions.shift()!==false});}};
+</script>
+<script src="../assets/app.js"></script>
+<script src="../assets/entry_feedback_v643.js"></script>
+<script src="../assets/prechecked_v659.js"></script>
+<script>
+window.addEventListener('load',async()=>{
+ const labels=[];
+ const pause=()=>new Promise(resolve=>setTimeout(resolve,100));
+ const forms=['receiving','releasing','backcompat','legacy'];
+ for(const id of forms){
+  const form=document.getElementById(id);
+  form.addEventListener('submit',event=>{if(!event.defaultPrevented){event.preventDefault();window.__posts.push(id);}});
+ }
+ for(const id of forms){
+  const form=document.getElementById(id);
+  const checkbox=form.querySelector('[name="confirm_prechecked"]');
+  if(checkbox){checkbox.checked=true;checkbox.dispatchEvent(new Event('change',{bubbles:true}));}
+  const start=window.__alerts.length;
+  const wasPosted=window.__posts.length;
+  form.requestSubmit(form.querySelector('button[type="submit"]'));
+  await pause();
+  labels.push({form:id,confirmCount:window.__alerts.length-start,postCount:window.__posts.length-wasPosted,dialogs:window.__alerts.slice(start)});
+ }
+ const ok=labels.every(x=>x.confirmCount===1&&x.postCount===1);
+ // A rejected final prompt must not submit; no second dialog is permitted.
+ const form=document.getElementById('releasing');
+ window.__decisions.push(false);
+ const start=window.__alerts.length,posted=window.__posts.length;
+ form.requestSubmit(form.querySelector('button[type="submit"]'));
+ await pause();
+ const rejected={confirmCount:window.__alerts.length-start,postCount:window.__posts.length-posted};
+ const passed=ok&&rejected.confirmCount===1&&rejected.postCount===0;
+ const report={passed,results:labels,rejected};
+ const result=document.getElementById('results');
+ result.textContent=JSON.stringify(report);
+ result.dataset.status=passed?'PASS':'FAIL';
+});
+</script>
+</body></html>

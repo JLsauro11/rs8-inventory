@@ -1,0 +1,24 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+const parser=read('app/opening_balance.php'),review=read('app/product_import_review_v680.php'),handler=read('product_import_review.php');
+const workflow=read('app/product_workflow_v56.php'),ui=read('assets/product_import_review_v680.js'),markup=read('pages/products.php');
+assert.match(parser,/deferDuplicateReview=false/);
+assert.match(parser,/\!\$deferDuplicateReview/);
+assert.match(handler,/opening_parse_excel\(\(string\)\$file\['tmp_name'\], true\)/);
+assert.match(workflow,/opening_parse_excel\(\(string\)\$f\['tmp_name'\], true\)/);
+assert.match(review,/same_workbook/);
+assert.match(review,/other_values/);
+assert.match(review,/rs8_import_review_apply_renames/);
+assert.match(review,/rs8_name_conflict\(\$name,\$catalog\)/);
+assert.match(workflow,/rs8_import_review_apply_renames\(\$parsed,\$reviewDecisions/);
+assert.match(workflow,/audit_event\('product_import_distinct_name'/);
+assert.match(ui,/Uploaded Excel row/);
+assert.match(ui,/createSide\(item\.source/);
+assert.match(ui,/review_names\[/);
+assert.match(ui,/renameInput\.required=enabled/);
+assert.match(ui,/addChoice\('rename'/); // rename choice shown in actual browser
+assert.match(ui,/setTimeout\(\(\) =>/);
+assert.match(markup,/Compare the two descriptions and quantities/);
+console.log('PASS v6.83: Direct import parser defers exact duplicates; side-by-side signed review and verified unique-name choice stay server protected.');

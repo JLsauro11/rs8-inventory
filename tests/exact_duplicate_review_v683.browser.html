@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>RS8 Duplicate Comparison Test</title>
+<link rel="stylesheet" href="../assets/product_import_review_v680.css">
+<dialog id="review-dialog" open style="position:static;width:min(780px,95vw);max-height:94vh;overflow:auto;border:1px solid #ced6e0;border-radius:14px;padding:18px;">
+<form class="rs8-direct-upload" method="post" action="/test-post" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="fake"><input type="hidden" name="action" value="product_bulk_direct">
+<label>Warehouse <select name="location_id"><option value="3">Bulacan Warehouse 1</option></select></label>
+<input type="file" name="inventory_file" required>
+<label><input type="checkbox" name="confirmed" value="yes" checked>I verified the details</label>
+<input type="hidden" name="review_signature" value=""><input type="hidden" name="review_expires" value="">
+<div class="rs8-review-panel" data-rs8-review-panel hidden><h3>Verify possible duplicates</h3><div class="rs8-review-entries" data-rs8-review-entries></div></div>
+<p data-rs8-review-message hidden></p>
+<button data-import-submit type="submit">Validate &amp; Review Excel</button>
+</form>
+</dialog>
+<script src="../assets/product_import_review_v680.js"></script>
+<script>window.__posted=[];document.querySelector('form').addEventListener('submit',event=>{if(event.target.dataset.reviewReady==='1'){event.preventDefault();window.__posted.push([...new FormData(event.target).entries()].map(([k,v])=>[k,typeof v==='string'?v:'FILE']));}});</script>
+</html>

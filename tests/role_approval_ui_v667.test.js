@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+const helpers=read('app/prechecked_v659.php');
+const actions=read('app/actions.php');
+const receiving=read('pages/receiving.php');
+const releasing=read('pages/releasing.php');
+const receivings=read('pages/receivings.php');
+const releasings=read('pages/releasings.php');
+const approvals=read('pages/approvals.php');
+const receiptSource=read('app/receipt_v611.php');
+const qualityJS=read('assets/prechecked_v659.js');
+assert.match(helpers,/function rs8_prechecked_auto_post_allowed\(int \$warehouse\): bool\s*\{[^}]*is_role\('admin','warehouse_supervisor'\)[^}]*assert_location_visible\(\$warehouse\)/,'Auto-post requires Admin or assigned Supervisor');
+assert.match(actions,/function action_receiving_create\(\): void[\s\S]*?rs8_receipt_commit\(\$receipt,\$id\);[\s\S]*?if\(rs8_prechecked_auto_post_allowed\(\$warehouse\)\)\{[\s\S]*?rs8_prechecked_post_receiving_locked\(\$id,true\)/,'Receipt, source and stock post in the same transaction');
+assert.match(actions,/function action_outbound_create\(\): void[\s\S]*?rs8_receipt_commit\(\$receipt,\$id\);[\s\S]*?if\(rs8_prechecked_auto_post_allowed\(\$warehouse\)\)\{[\s\S]*?rs8_prechecked_dispatch_outbound_locked\(\$id,true\)/,'Release and dispatch in same transaction');
+assert.match(actions,/rs8_prechecked_post_receiving_locked\(\$id,false\)/,'Previously pending receipt can still be manually approved');
+assert.match(helpers,/rs8_prechecked_dispatch_outbound_locked\(\$id,false\)/,'Previously pending release can still be manually approved');
+assert.match(helpers,/if\(\$automatic\)\{[\s\S]*?\$doc\['created_by'\]!==u_id\(\)/,'Auto-approval only by creator');
+assert.match(helpers,/assert_location_visible\(\$warehouse\)/,'Warehouse scope is checked on server');
+assert.match(receivings,/<\?=is_role\('admin','warehouse_supervisor'\)/,'Receiving submit reflects direct-post role');
+assert.match(releasings,/<\?=is_role\('admin','warehouse_supervisor'\)/,'Releasing submit reflects direct-dispatch role');
+assert.match(receiving,/can_supervise\(\) && \(is_role\('admin'\) \|\| in_visible_location/,'Receiving old pending self review not hidden');
+assert.match(releasing,/can_supervise\(\) && \(is_role\('admin'\) \|\| in_visible_location/,'Releasing old pending self review not hidden');
+assert.match(approvals,/\$canApprove\?'Review & approve':'View pending'/,'Approvals queue works for creator');
+for(const [name,page] of [['Receiving',receiving],['Releasing',releasing]]){
+ assert.doesNotMatch(page,/Reviewed Invoice \/ Packing Slip source/,'No redundant document-source table in '+name);
+ assert.doesNotMatch(page,/receipt_documents WHERE direction=/,'Raw scanned review not queried solely for duplicate panel: '+name);
+ assert.match(page,/upload_slot\('/,'Supporting attachments still shown for '+name);
+}
+assert.match(receiptSource,/INSERT INTO receipt_documents/,'OCR source audit persisted');
+assert.match(receiptSource,/INSERT INTO attachments/,'Original uploaded source preserved');
+assert.doesNotMatch(qualityJS,/after independent approval/,'Quality hint reflects new posting rules');
+assert.match(actions,/rs8_receipt_abort\(\$receipt\)/,'Upload cleaned up on failed atomic creation');
+console.log('PASS: v6.67 role-scoped direct posting, historical self review, no duplicate source panel, and retained OCR audit and attachments.');

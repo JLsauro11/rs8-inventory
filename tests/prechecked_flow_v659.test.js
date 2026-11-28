@@ -1,0 +1,60 @@
+'use strict';
+const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');const vm=require('node:vm');
+const root=path.resolve(__dirname,'..');const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const script=read('assets/prechecked_v659.js');const context={document:{addEventListener(){}},window:{}};
+vm.runInNewContext(script,context,{filename:'prechecked_v659.js'});
+const validate=context.window.RS8QualityUI.validateRow;
+function row(cond,{location='1',bin='',binLocation='1',binType='for_packaging',note='',good=true,qualityReady=true}={}){
+ const goodMap=good?'{"1":{"ready":true,"label":"MAIN"}}':'{"1":{"ready":false,"label":"Ambiguous"}}';
+ const qualityMap=JSON.stringify({'1':{for_packaging:{id:44,ready:qualityReady,label:'PACK-0001'},damaged:{id:45,ready:qualityReady,label:'DAMAGED'}}});
+ const select={value:bin,selectedOptions:[{disabled:false,dataset:{locationId:binLocation,binType}}]};
+ const reason={value:note};
+ const form={querySelector(selector){
+   if(selector==='[data-rs8-good-bin-map]')return {textContent:goodMap};
+   if(selector==='[data-rs8-quality-bin-map]')return {textContent:qualityMap};
+   if(selector==='select[name="location_id"]')return {value:location};
+   return null;
+ }};
+ return {closest(s){return s==='form'?form:null;},querySelector(selector){
+   if(selector==='[data-rs8-condition]')return {value:cond};
+   if(selector==='select[name="quality_bin_id[]"]')return select;
+   if(selector==='input[name="quality_note[]"]')return reason;
+   return null;
+ }};
+}
+assert.equal(validate(row('good'),'1',true),'','Good received with unique default bin');
+assert.match(validate(row('good',{good:false}),'1',true),/Configure exactly one/);
+assert.equal(validate(row('good',{good:false}),'1',false),'','Release Good does not require receiving destination default');
+assert.match(validate(row('for_packaging'),'1',true),/Automatic FOR PACKAGING bin assignment/);
+assert.match(validate(row('for_packaging',{bin:'44',qualityReady:false,note:'QC'}),'1',true),/No unique active FOR PACKAGING/);
+assert.equal(validate(row('for_packaging',{bin:'44',note:''}),'1',true),'','For Packaging accepted without a reason');
+assert.match(validate(row('damaged',{bin:'45',binType:'for_packaging',note:'Box crushed'}),'1',true),/Damaged bin/);
+assert.match(validate(row('damaged',{bin:'45',binLocation:'2',binType:'damaged',note:'Crushed'}),'1',false),/selected warehouse/);
+assert.equal(validate(row('damaged',{bin:'45',binType:'damaged',note:''}),'1',false),'','Damaged accepted without a reason');
+const actions=read('app/actions.php'),helper=read('app/prechecked_v659.php'),schema=read('schema.sql'),upgrade=read('upgrade_v6_59.php'),receive=read('pages/receivings.php'),release=read('pages/releasings.php');
+assert.match(actions,/function action_receiving_create\(\): void[\s\S]*?rs8_prechecked_posted_dispositions\(count\(\$products\),\$warehouse,true(?:,\$mode==='upload'\?750:250)?\)/);
+assert.match(actions,/function action_outbound_create\(\): void[\s\S]*?rs8_prechecked_posted_dispositions\(count\(\$prods\),\$warehouse,false(?:,\$mode==='upload'\?750:250)?\)/);
+assert.match(actions,/function action_outbound_approve\(\): void[\s\S]*?rs8_prechecked_approve_outbound\(\$id\)/);
+assert.match(helper,/require_role\('admin','warehouse_supervisor'\)/);
+assert.match(helper,/\(int\)\$doc\['created_by'\]!==u_id\(\)/,'Automatic approval must match creator');
+assert.match(helper,/assert_location_visible\(\$warehouse\)/,'Supervisor warehouse scope enforced');
+assert.match(helper,/lock_stock\(\$pid,\$bid\)/);
+assert.match(helper,/reservation\(\$pid,\$bid\)/);
+assert.match(helper,/move_stock\(\$pid,\$source,-\$n,'dispatch'/);
+assert.match(helper,/move_stock\(\$pid,\$source,-\$n,'transfer_out'/);
+assert.match(helper,/move_stock\(\$pid,\(int\)\$dest\['id'\],\$n,'transfer_in'/);
+assert.match(upgrade,/ADD COLUMN workflow_mode ENUM\('legacy','prechecked'\)/);
+assert.match(schema,/quality_note VARCHAR\(500\) NULL/);
+assert.match(receive,/rs8_prechecked_quality_controls\('receiving'\)/);
+assert.match(release,/rs8_prechecked_quality_controls\('outbound'\)/);
+assert.match(release,/name="manual_ref"/);
+assert.match(read('pages/approvals.php'),/prechecked-approvals/);
+const receiveUi=read('assets/receiving_entry_v623.js');
+assert.match(helper,/data-rs8-no-search/,'Auto-assigned bin is not a user-facing searchable selector');
+assert.match(receiveUi,/rs8:receipt-applied[\s\S]*?keepUploadPayloadHidden\(\)/,'v6.65: verified OCR must keep duplicate submitted condition lines hidden');
+assert.match(receiveUi,/rs8:receipt-invalidated[\s\S]*?keepUploadPayloadHidden\(\)/,'Unverified OCR posted fields must remain hidden');
+assert.ok(!receiveUi.includes('uploadLines.hidden=false'),'v6.65: duplicate item cards must not be revealed');
+assert.match(read('pages/receivings.php'),/data-rs8-upload-verified-lines hidden/,'OCR controls are initially hidden');
+assert.match(actions,/function action_outbound_create\(\): void[\s\S]*?strlen\(\$ref\)<3/,'Manual release reference is enforced on server');
+
+console.log('PASS: v6.59 quality checks, reference field, role-scoped authorization, atomic stock movement and upgrade contracts.');

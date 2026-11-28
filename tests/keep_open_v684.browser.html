@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>RS8 Keep Open v6.84</title>
+<link rel="stylesheet" href="../assets/product_import_review_v680.css"><link rel="stylesheet" href="../assets/product_import_keep_open_v684.css">
+<dialog id="review-dialog" open style="position:static;width:min(760px,90vw);max-height:90vh;overflow:auto;border:1px solid #aaa;border-radius:12px;padding:20px">
+<form class="rs8-direct-upload" method="post" action="index.php" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="fake"><input type="hidden" name="action" value="product_bulk_direct">
+<label>Warehouse <select name="location_id"><option value="3">Bulacan Warehouse 1</option></select></label>
+<label>Excel <input type="file" name="inventory_file" required></label>
+<label><input type="checkbox" name="confirmed" value="yes" checked>I verified the details</label>
+<input type="hidden" name="review_signature" value=""><input type="hidden" name="review_expires" value="">
+<div class="rs8-review-panel" data-rs8-review-panel hidden><h3>Verify possible duplicates</h3><div class="rs8-review-entries" data-rs8-review-entries></div></div>
+<p data-rs8-review-message hidden aria-live="polite"></p>
+<button type="button" data-close-dialog>Cancel</button><button data-import-submit type="submit">Validate &amp; Review Excel</button>
+<p data-import-working hidden>Processing Excel. Do not close.</p>
+</form>
+</dialog>
+<script src="../assets/product_import_keep_open_v684.js"></script>
+<script src="../assets/product_import_review_v680.js"></script>
+</html>
