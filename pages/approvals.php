@@ -4,6 +4,7 @@ if(!$ready):?>
 <section class="card"><h3>Supervisor approval desk needs the v6.14 database upgrade</h3><p>For security, the four-role approval workflow does not run until the Admin explicitly completes System Maintenance → Database Upgrades → v6.14. Existing transactions and stock quantities are unchanged.</p><?php if(is_role('admin')):?><a href="<?=h(url('system_maintenance',['tab'=>'upgrades']))?>" class="btn primary">Open Database Upgrades →</a><?php endif;?></section>
 <?php return; endif;
 $canApprove=can_supervise();
+$canCancelApprove=rs8_can_review_cancellation();
 require_once __DIR__.'/../app/cancellation_queue_v703.php';
 $catalog=rs8_cancel_catalog();
 $cq=rs8_cq_load($_GET,$catalog);
@@ -17,10 +18,10 @@ $pendingPrecheckedReceive=$precheckedReady?all("SELECT r.id,r.doc_no,r.expected_
 $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_ref,o.created_by,o.created_at,l.name AS warehouse,u.full_name AS submitter FROM outbounds o JOIN locations l ON l.id=o.location_id JOIN users u ON u.id=o.created_by WHERE o.workflow_mode='prechecked' AND o.status='requested' AND ".approval_scope_condition('o.location_id')." ORDER BY o.created_at ASC"):[];
 
 ?>
-<section class="card rs8-approval-hero"><div class="card-head"><div><div class="eyebrow">INVENTORY GOVERNANCE</div><h3>Supervisor approval desk</h3><p>Admin/Supervisor prechecked Receiving and Releasing entries post directly after verification. Admin Officers need Admin/assigned Supervisor approval; prior pending prechecked records may also be self-approved. Other controlled approvals, including cancellation, retain their existing separation-of-duties rules.</p><p class="note"><?=is_role('admin')?'Admin view: all warehouse requests, regardless of the Inventory Location filter.':'Your approval queue is limited to your assigned warehouse(s).'?></p></div><span class="tag">CONTROLLED</span></div>
+<section class="card rs8-approval-hero"><div class="card-head"><div><div class="eyebrow">INVENTORY GOVERNANCE</div><h3>Supervisor approval desk</h3><p>Admin/Supervisor prechecked Receiving and Releasing entries post directly after verification. Admin Officers need Admin/assigned Supervisor approval; prior pending prechecked records may also be self-approved. Audit and adjustment posting retain their existing review rules. Cancellation and void decisions are Admin-only; Admin submissions auto-approve after validation.</p><p class="note"><?=is_role('admin')?'Admin view: all warehouse requests, regardless of the Inventory Location filter.':'Your approval queue is limited to your assigned warehouse(s).'?></p></div><span class="tag">CONTROLLED</span></div>
 <div class="rs8-approval-counts"><?php if($precheckedReady):?><div><strong><?=count($pendingPrecheckedReceive)+count($pendingPrecheckedRelease)?></strong><span>Prechecked inventory documents pending</span></div><?php endif;?><div><strong><?=count($adj)?></strong><span>Adjustments awaiting review</span></div><div><strong><?=count($audits)?></strong><span>Audit counts awaiting review</span></div><div><strong><?=$pendingChangeCount?></strong><span>Cancellation requests</span></div></div>
 <div class="rs8-approval-jump"><a class="btn secondary" href="#cancellation-requests">View cancellation requests (<?=$pendingChangeCount?> pending) &darr;</a></div>
-<?php if(!$canApprove):?><p class="alert warning">Read-only monitoring. Admin Officers may submit transaction and cancellation requests, but Supervisor/Admin approval is required before sensitive changes take effect.</p><?php endif;?></section>
+<?php if(!$canApprove):?><p class="alert warning">Read-only approval monitoring. Admin Officers may submit requests. Cancellation and void requests require Admin approval; other sensitive postings retain their existing Supervisor/Admin rules.</p><?php endif;?></section>
 <?php if($precheckedReady):?>
 <section class="card rs8-v659-review" id="prechecked-approvals" data-rs8-card-list="rs8-v659-approval-queue" data-rs8-record-count="<?=count($pendingPrecheckedReceive)+count($pendingPrecheckedRelease)?>" data-rs8-default-collapsed="true"><div class="card-head"><div><div class="eyebrow">PHYSICALLY VERIFIED / PENDING STOCK MOVEMENT</div><h3>Prechecked Receiving &amp; Releasing approvals</h3><p>Physical check is already completed. Review product conditions and inventory effects in the original document. Admin/Supervisor creations post automatically. Admin Officer entries and earlier pending documents need approval by an Admin or assigned Supervisor. Self-approval is allowed for these prechecked documents.</p></div><span class="tag"><?=count($pendingPrecheckedReceive)+count($pendingPrecheckedRelease)?> PENDING</span></div>
 <div class="rs8-v659-approval-queue">
@@ -28,7 +29,7 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
 <?php foreach($pendingPrecheckedRelease as $item):?><article class="rs8-v659-queue-item"><div><strong><?=h($item['doc_no'])?> · Releasing</strong><small><?=h($item['warehouse'])?> · <?=h($item['submitter'])?></small><small>Stock OUT / quality transfer on approved handover · <?=h($item['request_ref']?:'No document reference')?></small></div><a class="btn secondary small-btn" href="<?=h(url('releasing',['id'=>(int)$item['id']]))?>"><?= $canApprove?'Review & approve':'View pending'?> →</a></article><?php endforeach;?>
 <?php if(!$pendingPrecheckedReceive&&!$pendingPrecheckedRelease):?><p class="empty">No prechecked inventory documents are waiting for approval.</p><?php endif;?></div></section>
 <?php endif;?>
-<section class="card rs8-cancellation-queue" id="cancellation-requests" data-rs8-card-list="rs8-cancellation-list" data-rs8-record-count="<?=$cq['total']?>"><div class="card-head"><div><h3>Transaction cancellation / DR void approvals</h3><p>Only one authorized Supervisor or Admin approval is needed. Admin reviews any warehouse; a Supervisor reviews assigned warehouses only. Posted stock voids require independent physical verification and create compensating ledger movements. DR-only voids do not change stock.</p></div><span class="tag"><?=$pendingChangeCount?> PENDING</span></div>
+<section class="card rs8-cancellation-queue" id="cancellation-requests" data-rs8-card-list="rs8-cancellation-list" data-rs8-record-count="<?=$cq['total']?>"><div class="card-head"><div><h3>Transaction cancellation / DR void approvals</h3><p>Only Admin can approve or reject cancellation and void requests across all warehouses. Admin submissions auto-approve after validation. Supervisors may view requests in their assigned warehouses. Posted stock voids require physical verification and create compensating ledger movements. DR-only voids do not change stock.</p></div><span class="tag"><?=$pendingChangeCount?> PENDING</span></div>
 <form action="index.php#cancellation-requests" method="get" class="rs8-cq-filters" role="search" aria-label="Filter cancellation requests">
     <input type="hidden" name="page" value="approvals">
     <label class="field rs8-cq-search"><span>Search requests</span><input type="search" name="cq_search" maxlength="160" placeholder="Request ID, document reference, person, reason..." value="<?=h($cf['cq_search'])?>"></label>
@@ -56,10 +57,10 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
     $sameUser=(int)$c['requested_by']===u_id();
     $isPending=$c['status']==='pending';
     $stockVoid=($c['operation']??'legacy')==='stock_void';
-    $ownAdminReceiving=$sameUser&&is_role('admin')&&$c['record_type']==='receiving'&&!$stockVoid;
-    $reviewable=$isPending&&$canApprove&&(!$sameUser||$ownAdminReceiving);
+    $ownAdmin=$sameUser&&$canCancelApprove;
+    $reviewable=$isPending&&$canCancelApprove;
 ?>
-<article class="rs8-cancellation-row<?=$reviewable?' rs8-cancel-reviewable':''?><?=$ownAdminReceiving?' rs8-admin-self-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">
+<article class="rs8-cancellation-row<?=$reviewable?' rs8-cancel-reviewable':''?><?=$ownAdmin?' rs8-admin-self-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">
     <div class="rs8-cancellation-main">
         <div class="rs8-cancellation-title">
             <strong><?=h($catalog[$c['record_type']]['label']??$c['record_type'])?> #<?=(int)$c['record_id']?></strong>
@@ -76,10 +77,10 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
         <?php if($isPending&&$stockVoid):?>
             <div class="rs8-cancel-notice"><strong>Stock reversal check</strong><p>Review the original posting and actual quantities. Reject the void if stock was already corrected or goods remain with the customer.</p></div>
         <?php endif;?>
-        <?php if($reviewable&&$ownAdminReceiving):?>
-            <div class="rs8-cancel-notice"><strong>Admin self-review exception</strong><p>Record the independent checks or evidence. This exception is separately logged.</p></div>
+        <?php if($reviewable&&$ownAdmin):?>
+            <div class="rs8-cancel-notice"><strong>Existing Admin request</strong><p>You may review this earlier pending request. Your decision and evidence are recorded.</p></div>
         <?php elseif($isPending&&!$reviewable):?>
-            <div class="rs8-cancel-notice"><strong>Awaiting authorized review</strong><p><?=$sameUser?'Another authorized Supervisor/Admin must review this request.':'Only a Supervisor or Admin may approve or reject this request.'?></p></div>
+            <div class="rs8-cancel-notice"><strong>Awaiting Admin review</strong><p>Only Admin may approve or reject this request.</p></div>
         <?php endif;?>
     </div>
     <?php if($reviewable):?>
@@ -87,12 +88,9 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
         <div class="rs8-cancel-panel-heading"><h4>Review decision</h4><small>One decision per request</small></div>
         <?=str_replace('<form ', '<form data-confirm="Submit this review decision? The selected action will be recorded in the audit trail." ', form_open('cancellation_review','stack-form rs8-cancel-review-form'))?>
             <input type="hidden" name="id" value="<?=(int)$c['id']?>">
-            <label class="field"><span>Review remarks (required)</span><textarea name="review_note" minlength="<?=$ownAdminReceiving?20:8?>" maxlength="500" required rows="3" placeholder="<?=$ownAdminReceiving?'Explain the independent checks and evidence (20+ characters)':'Enter approval rationale or rejection reason'?>"></textarea></label>
-            <?php if($ownAdminReceiving):?>
-                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="admin_self_review" value="yes" required><span>I understand this Admin self-review exception will be recorded in the audit log.</span></label>
-            <?php endif;?>
+            <label class="field"><span>Review remarks (required)</span><textarea name="review_note" minlength="8" maxlength="500" required rows="3" placeholder="Enter approval rationale or rejection reason"></textarea></label>
             <?php if($stockVoid):?>
-                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I independently verified actual stock and bins, original posting, supporting evidence and absence of duplicate correction. I authorize the exact reversal.</span></label>
+                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I verified actual stock and bins, original posting, supporting evidence and absence of duplicate correction. I authorize the exact reversal.</span></label>
             <?php endif;?>
             <div class="rs8-review-buttons">
                 <button class="btn danger" type="submit" name="decision" value="reject">Reject request</button>

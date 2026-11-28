@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.04
+# RS8 Inventory Control v7.05
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -31,3 +31,6 @@ The Supervisor Approvals cancellation section now supports Collapse/Expand, serv
 
 ## v7.04 — Prechecked approval disclosure
 Prechecked Receiving & Releasing approvals now use the shared responsive Collapse/Expand control and start collapsed, with the pending count visible. The mobile section navigator and direct section anchors can expand the list. No additional database migration is required.
+
+## v7.05 — Admin-only cancellation and void approvals
+Admin submissions approve and apply atomically if validation succeeds. Supervisors and Admin Officers can request cancellation/void within their authorized warehouses but cannot approve or reject. Existing pending requests (including those submitted by the current Admin) remain available to Admin for review. Stock reversal checks remain active for every role. Later-correction errors now identify the product, bin and conflicting movement reference. No new migration or reset is required beyond existing pending upgrades. Verify on a test database before deploying to production.

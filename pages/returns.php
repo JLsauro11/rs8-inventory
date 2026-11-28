@@ -29,7 +29,7 @@ $steps=$r['kind']==='failed'?['in_transit','received','inspected','posted']:['re
 <?php endif;?>
 <?=upload_slot('return',$id)?>
 <?php if(in_array($r['status'],['requested','authorized','in_transit'],true)&&can_transact()):?>
-<section class="danger-zone"><h3>Request return cancellation</h3><?=rs8_cancel_form('return',$id,'Request supervisor review →')?></section>
+<section class="danger-zone"><h3>Request return cancellation</h3><?=rs8_cancel_form('return',$id,'Request Admin review →')?></section>
 <?php endif;?>
 
 <?php if($r['status']==='posted'&&can_transact()):?><section class="danger-zone"><h3>Void posted return Item Receipt</h3><?=rs8_stock_void_form('return',$id)?></section><?php endif;?>

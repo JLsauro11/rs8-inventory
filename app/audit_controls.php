@@ -21,10 +21,10 @@ function rs8_can_cancel_audit(array $audit): bool {
 function rs8_audit_cancel_dialog(): string {
     $out='<dialog closedby="closerequest" id="rs8-audit-cancel-dialog" class="rs8-native-dialog" aria-labelledby="rs8-cancel-heading">';
     $out.='<div class="rs8-dialog-heading"><div><span class="eyebrow">AUDIT CONTROL</span><h2 id="rs8-cancel-heading">Cancel audit</h2></div><button type="button" class="rs8-dialog-close" data-close-dialog aria-label="Close">&times;</button></div>';
-    $out.='<p class="rs8-dialog-help">Submit an audit cancellation request. Another Warehouse Supervisor/Admin must approve before its status changes. No stock will be adjusted.</p>';
+    $out.='<p class="rs8-dialog-help">'.(is_role('admin')?'Admin submission cancels the unposted audit immediately after validation.':'Submit an audit cancellation request for Admin approval.').' No stock will be adjusted.</p>';
     $out.=form_open('cancellation_request','stack-form');
     $out.='<input type="hidden" name="record_type" value="audit"><input type="hidden" name="id" value="" data-audit-cancel-id>';
     $out.='<label class="field"><span>Reason for cancellation <strong aria-hidden="true">*</strong></span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="3" placeholder="e.g. Wrong warehouse/bin selected or count started by mistake"></textarea></label>';
-    $out.='<div class="rs8-dialog-footer"><button type="button" class="btn secondary" data-close-dialog>Go back</button><button type="submit" class="btn danger">Submit cancellation request</button></div></form></dialog>';
+    $out.='<div class="rs8-dialog-footer"><button type="button" class="btn secondary" data-close-dialog>Go back</button><button type="submit" class="btn danger">'.(is_role('admin')?'Approve and cancel audit':'Submit cancellation request').'</button></div></form></dialog>';
     return $out;
 }
