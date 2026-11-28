@@ -1,0 +1,23 @@
+# Local configuration and credentials
+/config.php
+/config.runtime.php
+/.env
+/.env.*
+!/.env.example
+
+# Live application records and uploaded evidence
+/storage/uploads/*
+!/storage/uploads/.gitkeep
+/storage/opening_imports/*
+!/storage/opening_imports/index.html
+/storage/product_imports/*
+!/storage/product_imports/index.html
+/uploads/
+
+# Local/generated artifacts
+*.log
+*.bak
+*.sql.gz
+*.zip
+.DS_Store
+Thumbs.db
