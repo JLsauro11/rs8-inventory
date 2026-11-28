@@ -1,0 +1,7 @@
+/* v6.81 - compact manual-product review inside the existing SweetAlert form */
+.rs8-manual-review{margin:12px 0 14px}
+.rs8-manual-review .rs8-manual-candidate{border:1px solid #dce4ef;border-radius:8px;background:#fff;padding:9px 11px;font-size:13px;overflow-wrap:anywhere}
+.rs8-manual-review .rs8-manual-candidate strong{color:#1d3555}
+.rs8-manual-review .rs8-manual-review-detail{font-size:12px;line-height:1.55;color:#4e6078}
+.rs8-manual-review-status{margin:8px 0 12px}
+@media(max-width:620px){.rs8-manual-review{padding:12px}}

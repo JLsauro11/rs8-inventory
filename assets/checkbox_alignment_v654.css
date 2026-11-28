@@ -1,0 +1,33 @@
+/* RS8 v6.54 - consistent checkbox dimensions and label flow across screens.
+   Keep native checkbox controls for keyboard, touchscreen and screen readers. */
+:where(.main-content,.swal2-popup,.rs8-fallback-dialog) input[type="checkbox"] {
+  box-sizing:border-box;appearance:auto;-webkit-appearance:checkbox;
+  inline-size:18px!important;min-inline-size:18px!important;max-inline-size:18px!important;
+  block-size:18px!important;min-block-size:18px!important;max-block-size:18px!important;
+  padding:0!important;flex:0 0 18px!important;margin:2px 0 0!important;
+  accent-color:#c63346;vertical-align:middle;
+}
+/* Avoid stretching checkbox labels to full input width, wrapping into single-character columns. */
+label:is(.rs8-adjustment-checkbox,.rs8-self-approval-check,.rs8-maint-check,.rs8-reset-check,.opening-attestation,.location-check,.bulk-existing-check) {
+  box-sizing:border-box;display:grid!important;grid-template-columns:18px minmax(0,1fr)!important;
+  gap:10px!important;align-items:start!important;justify-content:initial!important;
+  min-width:0;max-width:100%;
+}
+label:is(.rs8-adjustment-checkbox,.rs8-self-approval-check,.rs8-maint-check,.rs8-reset-check,.opening-attestation,.location-check,.bulk-existing-check)>span {
+  display:block;min-width:0;max-width:100%;white-space:normal;
+  overflow-wrap:break-word;word-break:normal;line-height:1.55;
+}
+/* Keep the original vertically stacked guidance inside bulk confirmations. */
+label.bulk-existing-check>span{display:flex;flex-direction:column;gap:5px}
+/* The TIME-date confirmation intentionally uses a slightly larger 21px tap target. */
+.rs8-receipt-widget .rs8-time-date-confirm label.rs8-time-attest>input[type="checkbox"] {
+  inline-size:21px!important;min-inline-size:21px!important;max-inline-size:21px!important;
+  block-size:21px!important;min-block-size:21px!important;max-block-size:21px!important;
+  flex:0 0 21px!important;margin:1px 0 0!important;
+}
+label:where(.rs8-adjustment-checkbox,.rs8-self-approval-check,.rs8-maint-check,.rs8-reset-check,.opening-attestation,.location-check,.bulk-existing-check):focus-within {
+  outline-offset:2px;
+}
+@media(max-width:540px){
+  label:is(.rs8-adjustment-checkbox,.rs8-self-approval-check,.rs8-maint-check,.rs8-reset-check,.opening-attestation,.location-check,.bulk-existing-check){gap:10px!important}
+}

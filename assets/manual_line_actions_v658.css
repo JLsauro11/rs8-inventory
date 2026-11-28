@@ -1,0 +1,24 @@
+/* v6.58 — match the upload-review "Remove line" control in both manual forms.
+   Text buttons use the existing .btn.light.small-btn styles and retain the
+   original [data-remove-line] event hooks/last-item safety behavior. */
+.rs8-receiving-entry #receiving-lines .receiving-line {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.rs8-receiving-entry #receiving-lines .receiving-line > .field:first-child {
+  grid-column: 1 / -1;
+}
+.rs8-receiving-entry #receiving-lines .rs8-manual-remove-line,
+.rs8-releasing-entry #outbound-manual-lines .rs8-manual-remove-line {
+  grid-column: 2;
+  justify-self: end;
+  align-self: end;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 390px) {
+  .rs8-receiving-entry #receiving-lines .rs8-manual-remove-line,
+  .rs8-releasing-entry #outbound-manual-lines .rs8-manual-remove-line {
+    min-height: 40px;
+  }
+}

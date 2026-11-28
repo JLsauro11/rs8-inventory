@@ -1,0 +1,53 @@
+/* v6.5 — Contextual bulk actions; product selection controls are not permanent table clutter. */
+.rs8-bulk-action-bar[hidden], .rs8-bulk-limit-note[hidden] { display:none!important; }
+.rs8-bulk-action-bar {
+  position:fixed; z-index:83; left:calc(50% + 127px); bottom:22px;
+  width:min(690px,calc(100vw - 315px)); max-width:calc(100vw - 32px);
+  transform:translateX(-50%);
+  background:#18253a; color:#fff; border:1px solid #34465f;
+  border-radius:18px; box-shadow:0 18px 48px #10192860;
+  display:flex; align-items:center; flex-wrap:wrap; column-gap:18px; row-gap:10px;
+  padding:13px 16px;
+}
+.rs8-bulk-selected {display:flex;align-items:center;gap:10px;font-size:13px;font-weight:750;white-space:nowrap;}
+.rs8-bulk-selected strong {font-variant-numeric:tabular-nums;font-size:18px;font-weight:850;}
+.rs8-bulk-selected-icon {display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#35546b;color:#fff;font-size:13px;font-weight:800;}
+.rs8-bulk-action-buttons {display:flex;justify-content:flex-end;align-items:center;flex:1 1 auto;flex-wrap:wrap;gap:8px;}
+.rs8-bulk-action-bar .btn {min-height:42px;font-size:12px;border-radius:9px;white-space:normal;padding:10px 12px;}
+.rs8-bulk-action-bar .btn.secondary {color:#e8eef7;background:#2b3b52;border-color:#40516c;}
+.rs8-bulk-action-bar .rs8-bulk-delete-button {background:#d83447;color:#fff;}
+.rs8-bulk-action-bar [data-open-bulk-delete]:disabled {opacity:.52;cursor:not-allowed;}
+.rs8-bulk-limit-note {flex:1 1 100%;margin:0;color:#ffd0d5;font-size:12px;}
+body.rs8-bulk-selection-active .main-content {padding-bottom:116px;}
+.rs8-bulk-confirm-dialog {position:fixed;inset:0;margin:auto;border:0;border-radius:18px;background:#fff;color:#18253a;box-shadow:0 28px 80px #0813277d;width:min(470px,calc(100vw - 28px));max-height:calc(100dvh - 36px);overflow-y:auto;padding:26px;}
+.rs8-bulk-confirm-dialog::backdrop {background:#101827a8;}
+.rs8-bulk-confirm-symbol {display:grid;place-items:center;margin:0 auto 13px;width:46px;height:46px;border:2px solid #efb7bd;border-radius:50%;background:#fff0f2;color:#c1273c;font-size:24px;font-weight:800;}
+.rs8-bulk-confirm-dialog h2 {font-size:21px;line-height:1.3;margin:0 0 10px;text-align:center;}
+.rs8-bulk-confirm-dialog p {font-size:13px;line-height:1.6;color:#5e6979;margin:9px 0;}
+.rs8-bulk-confirm-summary {margin:16px 0;border:1px solid #e4eaf2;background:#f7f9fc;border-radius:12px;padding:12px 14px;color:#3c4d63;font-size:12px;line-height:1.65;overflow-wrap:anywhere;}
+.rs8-bulk-confirm-warning {margin:13px 0!important;color:#8d5b1a!important;background:#fff7e8;border-radius:11px;padding:12px;border:1px solid #f6dfb5;}
+.rs8-bulk-confirm-actions {display:flex;gap:10px;justify-content:flex-end;margin-top:20px;}
+.rs8-bulk-confirm-actions .btn {min-height:44px;flex:1 1 0;white-space:normal;}
+.rs8-bulk-confirm-danger {background:#d83447;color:#fff;}
+.rs8-bulk-confirm-danger:disabled {opacity:.5;cursor:progress;}
+@media(max-width:920px){
+ .rs8-bulk-action-bar {left:50%;width:min(690px,calc(100vw - 24px));bottom:calc(72px + env(safe-area-inset-bottom,0px));padding:12px 13px;z-index:86;border-radius:16px;}
+ body.rs8-bulk-selection-active .main-content {padding-bottom:calc(192px + env(safe-area-inset-bottom,0px))!important;}
+ body.rs8-bulk-selection-active .rs8-scroll-top.rs8-scroll-top-visible {bottom:calc(170px + env(safe-area-inset-bottom,0px))!important;}
+}
+@media(max-width:560px){
+ .rs8-bulk-action-bar {gap:10px;}
+ .rs8-bulk-selected {width:100%;justify-content:flex-start;font-size:12px;}
+ .rs8-bulk-action-buttons {flex:1 1 100%;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:7px;}
+ .rs8-bulk-action-bar .btn {min-height:44px;padding:8px 9px;font-size:11px;}
+ .rs8-bulk-confirm-dialog {border-radius:19px;padding:20px 17px 19px;}
+ .rs8-bulk-confirm-actions {flex-direction:column-reverse;}
+ .rs8-bulk-confirm-actions .btn {flex:0 0 auto;width:100%;}
+}
+@media(max-width:345px){
+ .rs8-bulk-action-buttons {grid-template-columns:1fr 1fr;}
+ .rs8-bulk-delete-button {grid-column:1 / -1;}
+ body.rs8-bulk-selection-active .main-content {padding-bottom:245px!important;}
+}
+@media print{.rs8-bulk-action-bar,.rs8-bulk-confirm-dialog{display:none!important;}}
+@media(prefers-reduced-motion:reduce){.rs8-bulk-action-bar,.rs8-bulk-confirm-dialog{animation:none!important;transition:none!important;}}

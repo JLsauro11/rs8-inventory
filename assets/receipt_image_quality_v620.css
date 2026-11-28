@@ -1,0 +1,15 @@
+/* v6.20: upload quality pre-flight, deliberately separates readability from resolution. */
+.rs8-image-quality{display:flex;align-items:flex-start;gap:11px;padding:11px 12px;margin:9px 0 12px;border:1px solid #cbd9e8;background:#f3f7fc;border-radius:11px;color:#27415d;line-height:1.5}
+.rs8-image-quality[hidden]{display:none!important}
+.rs8-image-quality-icon{display:grid;place-items:center;flex:none;height:27px;width:27px;border-radius:50%;font-size:14px;font-weight:900;background:#dfeafb;color:#385d89}
+.rs8-image-quality>div{flex:1;min-width:0}
+.rs8-image-quality strong{display:block;font-size:12px;font-weight:800;margin-bottom:2px}
+.rs8-image-quality p{margin:0;font-size:11px;color:inherit;line-height:1.6}
+.rs8-image-quality small{display:block;font-size:10px;opacity:.8;margin-top:5px}
+.rs8-image-quality[data-level=review]{background:#fff9ed;border-color:#f1d4a0;color:#8a5c22}
+.rs8-image-quality[data-level=review] .rs8-image-quality-icon{background:#fbe6c2;color:#8a5c22}
+.rs8-image-quality[data-level=reject]{background:#fff1ef;border-color:#f1bdb8;color:#a43d35}
+.rs8-image-quality[data-level=reject] .rs8-image-quality-icon{background:#fbd8d3;color:#a43d35}
+.rs8-image-quality[data-level=pass]{background:#f0f8f3;border-color:#b7d9c2;color:#236844}
+.rs8-image-quality[data-level=pass] .rs8-image-quality-icon{background:#dcefe2;color:#236844}
+@media(max-width:490px){.rs8-image-quality{padding:10px;gap:8px}.rs8-image-quality p{font-size:11px}}

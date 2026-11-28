@@ -1,0 +1,6 @@
+/* Original / enhanced image scan comparison for Receiving and Releasing. */
+.rs8-ocr-comparison{display:grid;gap:5px;margin:10px 0;padding:12px 14px;border:1px solid #b7d4ed;border-radius:10px;background:#eff7ff;color:#193f65}
+.rs8-ocr-comparison[hidden]{display:none!important}
+.rs8-ocr-comparison strong{font-size:13px;font-weight:750}
+.rs8-ocr-comparison p{margin:0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.rs8-ocr-comparison small{font-size:11px;color:#526d87;line-height:1.4}

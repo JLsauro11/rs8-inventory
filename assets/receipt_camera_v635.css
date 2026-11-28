@@ -1,0 +1,27 @@
+/* RS8 v6.35 — guided printed-document capture; isolated from existing forms. */
+.rs8-file-pickers .rs8-upload-tile.rs8-click-tile{font:inherit;text-align:left;cursor:pointer;color:inherit;min-width:0;width:100%;}
+.rs8-click-tile:disabled{opacity:.65;cursor:wait}
+.rs8-receipt-capture-note{margin:8px 0 6px;color:#446178;font-size:.78rem;line-height:1.45}
+.rs8-vision-status{margin:6px 0 0;display:flex;align-items:center;gap:7px;font-size:.8rem;color:#526779}
+.rs8-vision-status::before{content:'';width:8px;height:8px;flex:none;border-radius:50%;background:#bd8740}
+.rs8-vision-status[data-state="ready"]::before{background:#13996c}
+.rs8-vision-status[data-state="error"]::before{background:#ca3333}
+.rs8-document-scanner[hidden]{display:none!important}
+.rs8-document-scanner{position:fixed;inset:0;z-index:1200;background:rgba(4,15,27,.97);color:#f6fbff;display:flex;flex-direction:column;align-items:center;overflow:auto;overscroll-behavior:contain;padding:max(12px,env(safe-area-inset-top)) 12px max(18px,env(safe-area-inset-bottom));}
+body.rs8-camera-open{overflow:hidden!important}
+.rs8-camera-header{display:flex;align-items:center;justify-content:space-between;gap:16px;width:min(620px,100%);padding:4px 2px 12px}
+.rs8-camera-header strong{font-size:1.05rem;display:block}.rs8-camera-header small{font-size:.79rem;color:#b9cad8;display:block;margin-top:4px}
+.rs8-camera-close{background:#193047;border:1px solid #41566b;color:#fff;border-radius:10px;padding:9px 15px;font-size:.9rem;cursor:pointer}
+.rs8-camera-stage{position:relative;flex:1 1 auto;width:min(620px,100%);height:min(68vh,850px);min-height:270px;max-height:850px;display:grid;place-items:center;background:#0b1a26;border-radius:15px;overflow:hidden;border:1px solid #43576b;isolation:isolate}
+.rs8-camera-stage video,.rs8-camera-stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.rs8-camera-stage canvas{z-index:2}
+.rs8-camera-stage .rs8-camera-corner-hint{position:absolute;bottom:12px;left:12px;right:12px;z-index:3;background:#081e2fbd;padding:9px 12px;border-radius:10px;text-align:center;color:#eaf5fb;font-size:.79rem}
+.rs8-camera-bottom{width:min(620px,100%);padding-top:13px;display:grid;gap:12px;text-align:center}
+.rs8-camera-status{min-height:38px;display:grid;align-items:center;font-size:.89rem;font-weight:600}
+.rs8-camera-progress{height:5px;background:#2a4152;border-radius:10px;overflow:hidden}
+.rs8-camera-progress div{width:0;height:100%;border-radius:inherit;background:#20e28b;transition:width .12s linear}
+.rs8-camera-shutter{border:1px solid #44bf99;background:#146d59;color:white;border-radius:11px;padding:12px 18px;font-weight:700;font:inherit;min-height:44px}
+.rs8-camera-shutter:disabled{border-color:#5b6f77;background:#304752;color:#bdcbd1;cursor:not-allowed}
+.rs8-camera-tip{font-size:.74rem;color:#bdd0df;line-height:1.45}
+@media(min-width:800px){.rs8-document-scanner{padding:20px}.rs8-camera-stage{max-height:74vh}}
+@media(max-width:600px){.rs8-document-scanner{padding-left:8px;padding-right:8px}.rs8-camera-stage{height:67dvh;max-height:none;min-height:260px}}

@@ -1,0 +1,29 @@
+/* v6.16 document reconciliation & explicit suggested product matching */
+.rs8-receipt-widget .rs8-line-reconciliation{padding:14px;margin:12px 0 15px;background:#fff;border:1px solid #d4e1ed;border-radius:12px;min-width:0}
+.rs8-line-reconcile-top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.rs8-line-reconcile-top strong{color:#173151;font-size:13px}
+.rs8-line-reconcile-top span{background:#eaf0f7;color:#496785;font-size:10px;font-weight:800;border-radius:7px;padding:6px 9px}
+.rs8-line-reconciliation .field{display:flex;flex-direction:column;gap:6px;margin:0}
+.rs8-line-reconciliation .field>span{font-size:11px;font-weight:750;color:#304866}
+.rs8-line-reconciliation input[type=number]{min-width:0;width:100%;max-width:320px;min-height:41px;border-radius:9px;padding:10px 12px;background:#fff;border:1px solid #cbd9e7;font-size:12px}
+.rs8-line-reconciliation p{margin:11px 0 7px;font-size:11px;font-weight:750;line-height:1.5;color:#8b5425}
+.rs8-line-reconciliation small{display:block;font-size:10px;line-height:1.55;color:#657b95}
+.rs8-line-reconciliation.is-complete{border-color:#91c2a7;background:#f3fbf7}
+.rs8-line-reconciliation.is-complete p{color:#206d50}
+.rs8-match-suggestions{grid-column:1/-1;background:#f2f7fd;border:1px solid #c8dced;border-radius:10px;padding:11px 12px;min-width:0}
+.rs8-match-suggestions>strong{display:block;font-size:11px;color:#315877;margin-bottom:8px}
+.rs8-match-suggestion-list{display:flex;flex-direction:column;gap:6px}
+.rs8-match-suggestion{width:100%;border:1px solid #d0e0ed;color:#254c73;background:#fff;border-radius:8px;padding:9px 11px;cursor:pointer;font-size:11px;text-align:left;line-height:1.45;overflow-wrap:anywhere}
+.rs8-match-suggestion:hover,.rs8-match-suggestion:focus-visible{border-color:#6797bf;background:#e7f2fe;outline:2px solid #bad5f1;outline-offset:1px}
+.rs8-match-suggestions>small{font-size:10px;color:#607892;line-height:1.55;display:block;margin-top:8px}
+.rs8-source-warning{grid-column:1/-1;border:1px solid #f1d3a6;background:#fff8e9;color:#875b28;padding:9px 11px;font-size:11px;line-height:1.5;border-radius:8px}
+@media(max-width:490px){.rs8-line-reconciliation input[type=number]{max-width:100%}.rs8-line-reconcile-top{align-items:flex-start}}
+@media print{.rs8-line-reconciliation,.rs8-match-suggestions{display:none!important}}
+
+/* v6.18: separate source-page attestation; do not conflate four visible rows with a complete document. */
+.rs8-pages-attestation{display:flex;align-items:flex-start;gap:10px;margin:10px 0 14px;padding:12px;border-radius:10px;border:1px solid #cbd9e8;background:#f7f9fd;color:#28425d;font-size:11px;line-height:1.6;cursor:pointer}
+.rs8-pages-attestation input{margin-top:3px;flex:0 0 16px;accent-color:#bd2938}
+.rs8-pages-attestation strong{font-weight:800}
+
+/* v6.19: make column-derived line counts legible on desktop and mobile. */
+.rs8-count-source{display:block;margin:6px 0 10px;padding:8px 10px;border:1px solid #d8e7fa;background:#f0f6fd;border-radius:8px;color:#31577d;font-size:11px;line-height:1.55}

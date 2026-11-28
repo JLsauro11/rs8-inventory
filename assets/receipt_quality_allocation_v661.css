@@ -1,0 +1,72 @@
+/* v6.61: per-printed-item Good/For Packaging/Damage allocation, directly in OCR Verify items. */
+.rs8-v661-review-quality{grid-column:1/-1;border:1px solid #dce6f1;border-radius:12px;background:#f8fbff;padding:12px;min-width:0;display:grid;gap:10px}
+.rs8-v661-quality-heading strong{display:block;color:#243a56;font-size:12px;font-weight:900}
+.rs8-v661-quality-heading small{display:block;margin-top:4px;color:#637890;font-size:11px;line-height:1.5}
+.rs8-v661-quality-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.rs8-v661-quality-totals span{font-size:11px;font-weight:800;border-radius:9px;text-align:center;padding:10px 5px;min-width:0;white-space:normal}
+.rs8-v661-quality-totals b{font-size:14px;font-variant-numeric:tabular-nums}
+.rs8-v661-quality-totals .is-good{background:#e9f8ef;border:1px solid #ccebd8;color:#166440}
+.rs8-v661-quality-totals .is-for_packaging{background:#fff6e7;border:1px solid #f3e0bd;color:#96661c}
+.rs8-v661-quality-totals .is-damaged{background:#fff0f2;border:1px solid #f0d4db;color:#ac4455}
+.rs8-v661-quality-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rs8-v661-condition-btn{appearance:none;border:1px solid #d4dfeb;border-radius:10px;background:#fff;font-weight:900;font-size:11px;padding:11px 8px;min-height:42px;cursor:pointer;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.rs8-v661-condition-btn:focus-visible,.rs8-v661-exception button:focus-visible{outline:3px solid #6e97d0;outline-offset:2px}
+.rs8-v661-condition-btn.is-good{background:#e9f7ee;border-color:#cae9d7;color:#1c6c48}
+.rs8-v661-condition-btn.is-for_packaging{background:#fff8eb;border-color:#eeddb9;color:#895c18}
+.rs8-v661-condition-btn.is-damaged{background:#fff1f3;border-color:#edd0d8;color:#ab3e53}
+.rs8-v661-condition-btn.is-active{box-shadow:0 0 0 2px rgba(42,58,88,.13) inset}
+.rs8-v661-exception{border:1px solid #e1e6ef;border-radius:10px;padding:12px;display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr);gap:9px;background:#fff;min-width:0;align-items:end}
+.rs8-v661-exception[hidden],.rs8-v661-quality-error[hidden]{display:none!important}
+.rs8-v661-exception.is-for_packaging{border-color:#edd7a6;background:#fffcf5}
+.rs8-v661-exception.is-damaged{border-color:#edcbd3;background:#fff9fa}
+.rs8-v661-exception-title{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rs8-v661-exception-title strong{font-size:12px;color:#32485f}
+.rs8-v661-exception-title button{font-size:11px;font-weight:800;color:#a94450;background:transparent;border:0;text-decoration:underline;cursor:pointer;padding:4px}
+.rs8-v661-exception .field{min-width:0}
+.rs8-v661-exception .field:nth-last-of-type(1){grid-column:1/-1}
+.rs8-v661-exception .field>span{font-size:10px;font-weight:800;color:#51677e}
+.rs8-v661-exception input,.rs8-v661-exception select{width:100%;min-width:0;min-height:39px;border-radius:8px}
+.rs8-v661-quality-error{background:#fff0e9;border:1px solid #edc9b4;color:#974c20;border-radius:8px;padding:9px 11px;margin:0;font-size:11px;line-height:1.55}
+.rs8-v661-review-quality.is-invalid{border-color:#e8bba8}
+.rs8-v661-applied-quality{grid-column:1/-1;padding:9px 11px;border-radius:9px;border:1px solid #dfe8f1;background:#f6f9fd;color:#354c65;font-size:11px;font-weight:800;line-height:1.55;overflow-wrap:anywhere}
+.rs8-receiving-entry .item-line[data-rs8-receipt-allocation="verified"] [data-rs8-quality-fields],
+.rs8-releasing-entry .item-line[data-rs8-receipt-allocation="verified"] [data-rs8-quality-fields]{display:none!important}
+.rs8-receiving-entry .item-line[data-rs8-receipt-allocation="verified"] [data-remove-line],
+.rs8-releasing-entry .item-line[data-rs8-receipt-allocation="verified"] [data-remove-line]{display:none!important}
+@media(max-width:600px){.rs8-v661-review-quality{padding:10px}.rs8-v661-quality-totals{gap:5px}.rs8-v661-quality-totals span{padding:8px 3px;font-size:10px}.rs8-v661-quality-totals b{font-size:12px}.rs8-v661-quality-actions{gap:5px}.rs8-v661-condition-btn{padding:9px 4px;font-size:10px}.rs8-v661-exception{grid-template-columns:1fr}}
+
+/* v6.62 — one compact condition control: inline +/- with attached PCS badges. */
+.rs8-v662-review-quality{background:#f8fafd;border-color:#dce6f2;padding:12px;gap:10px}
+.rs8-v662-review-quality .rs8-v661-quality-heading small{line-height:1.5}
+.rs8-v662-warehouse-hint{font-size:11px;line-height:1.5;border-radius:8px;background:#fff8ec;color:#90631d;padding:9px 11px;border:1px solid #eed9ad}
+.rs8-v662-warehouse-hint[hidden]{display:none!important}
+.rs8-v662-quick-row{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr) minmax(0,1.2fr);gap:7px;align-items:stretch;min-width:0}
+.rs8-v662-good-action{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;border-radius:10px;border:1px solid #bfe3cb;background:#e5f5eb;color:#185e3d;font-size:11px;font-weight:850;min-height:43px;cursor:pointer;padding:5px;min-width:0}
+.rs8-v662-count-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:22px;padding:2px 6px;border-radius:7px;font-weight:900;font-size:12px;font-variant-numeric:tabular-nums;background:#c9ead6;color:#145b3b;box-sizing:border-box}
+.rs8-v662-good-action small{font-size:10px;opacity:.8}
+.rs8-v662-stepper{display:flex;align-items:stretch;gap:0;border:1px solid #ead8b1;background:#fff8ea;border-radius:10px;min-width:0;overflow:hidden;color:#855d1a}
+.rs8-v662-stepper.is-damaged{border-color:#ebcbd2;background:#fff1f3;color:#a53a4d}
+.rs8-v662-stepper.is-active{box-shadow:0 0 0 1px currentColor inset}
+.rs8-v662-stepper>button{appearance:none;border:0;background:transparent;color:inherit;flex:0 0 30px;min-width:28px;min-height:43px;font-size:18px;line-height:1;font-weight:850;cursor:pointer;padding:4px}
+.rs8-v662-stepper>button:hover{background:rgba(27,35,45,.065)}
+.rs8-v662-stepper>button:first-child{border-right:1px solid rgba(78,77,66,.10)}
+.rs8-v662-stepper>button:last-child{border-left:1px solid rgba(78,77,66,.10)}
+.rs8-v662-stepper-label{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;min-width:0;padding:4px 2px;font-size:11px;font-weight:850}
+.rs8-v662-stepper.is-for_packaging .rs8-v662-count-badge{background:#f5e2b7;color:#855914}
+.rs8-v662-stepper.is-damaged .rs8-v662-count-badge{background:#f7cdd6;color:#a4374b}
+.rs8-v662-review-quality button:focus-visible{outline:3px solid #7b9ed1;outline-offset:2px}
+.rs8-v662-review-quality.is-warehouse-pending .rs8-v662-quick-row{opacity:.65}
+.rs8-v662-exception{grid-template-columns:1fr;gap:9px;align-items:stretch}
+.rs8-v662-exception .rs8-v661-exception-title{grid-column:1}
+.rs8-v662-exception .field:nth-last-of-type(1){grid-column:1}
+.rs8-v662-auto-bin{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:space-between;background:#fff;border:1px solid #e5e9f1;border-radius:8px;padding:9px 10px;min-width:0}
+.rs8-v662-auto-bin span{font-size:10px;font-weight:800;color:#697c91}
+.rs8-v662-auto-bin strong{font-size:11px;color:#314c68;overflow-wrap:anywhere}
+.rs8-v662-exception input[type="hidden"]{display:none!important}
+@media(max-width:520px){.rs8-v662-quick-row{grid-template-columns:1fr 1fr}.rs8-v662-good-action{grid-column:1/-1}.rs8-v662-stepper>button{flex-basis:35px}.rs8-v662-stepper-label{font-size:11px}}
+@media(max-width:340px){.rs8-v662-stepper>button{flex-basis:28px}.rs8-v662-count-badge{padding:2px 4px}}
+
+/* v6.63: Only the compact badge/stepper row is visible. No exception panels. */
+.rs8-v662-review-quality [data-rs8-review-exception],
+.rs8-v662-review-quality [data-rs8-review-auto-bin-label],
+.rs8-v662-review-quality [data-rs8-review-exception-note]{display:none!important}

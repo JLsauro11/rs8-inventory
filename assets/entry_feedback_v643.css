@@ -1,0 +1,35 @@
+/* RS8 v6.43 — SweetAlert-style validation popup over an existing Swal form.
+   A native modal is necessary here: calling Swal.fire again closes the form. */
+.rs8-feedback-dialog{
+  box-sizing:border-box;border:0;border-radius:19px;background:#fff;color:#202b3e;
+  padding:0;width:min(440px,calc(100vw - 30px));max-width:calc(100vw - 30px);
+  max-height:calc(100dvh - 35px);overflow-y:auto;
+  box-shadow:0 24px 80px rgba(12,23,43,.28);
+  font-family:'DM Sans',system-ui,-apple-system,sans-serif;
+}
+.rs8-feedback-dialog::backdrop{background:rgba(10,20,36,.70)}
+.rs8-feedback-dialog .rs8-feedback-inner{padding:24px 22px 22px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:13px}
+.rs8-feedback-dialog .rs8-feedback-icon{box-sizing:border-box;width:64px;height:64px;border:4px solid #e97e84;border-radius:50%;display:grid;place-items:center;color:#cf4050;font-size:38px;font-weight:400;line-height:1}
+.rs8-feedback-dialog h2{font-family:'Plus Jakarta Sans','DM Sans',sans-serif;font-size:21px;line-height:1.35;letter-spacing:-.025em;font-weight:800;margin:1px 0 0;overflow-wrap:anywhere}
+.rs8-feedback-details{font-size:14px;line-height:1.6;color:#526177;min-width:0;width:100%;text-align:left}
+.rs8-feedback-details .rs8-feedback-list{list-style-position:outside;margin:0;padding-left:23px}
+.rs8-feedback-details .rs8-feedback-list li{padding:3px 0;overflow-wrap:anywhere}
+.rs8-feedback-details .rs8-feedback-list li::marker{color:#cd3c4e}
+.swal2-popup.rs8-feedback-swal .rs8-feedback-details{max-height:45vh;overflow:auto;padding:2px 8px}
+.rs8-feedback-dialog .rs8-feedback-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;width:100%;margin-top:7px}
+.rs8-feedback-dialog button{border:0;border-radius:10px;min-height:44px;padding:11px 17px;font:inherit;font-size:14px;font-weight:750;cursor:pointer}
+.rs8-feedback-dialog .rs8-feedback-primary{color:#fff;background:#ca3c4f;flex:1 1 160px}
+.rs8-feedback-dialog .rs8-feedback-secondary{color:#32475e;background:#eef2f7;flex:1 1 130px}
+.rs8-feedback-dialog button:focus-visible{outline:3px solid #2f81c9;outline-offset:2px}
+.rs8-feedback-dialog.rs8-feedback-fallback{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2147483647}
+.rs8-entry-view-checks{margin:9px 0 12px;display:inline-flex;align-items:center;justify-content:center;min-height:41px;padding:8px 14px;border:1px solid #c7d3e1;background:#fff;border-radius:10px;color:#315171;font-weight:700;font-size:13px;text-align:center}
+.rs8-entry-view-checks[hidden]{display:none!important}
+/* Error remains in DOM for validation state/assistive technology; the visible
+   message is shown front-and-center, not buried between OCR and item rows. */
+.rs8-receipt-status.rs8-feedback-promoted:not([hidden]){position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;padding:0!important;margin:0!important;border:0!important}
+@media(max-width:480px){
+ .rs8-feedback-dialog .rs8-feedback-inner{padding:22px 17px 19px;gap:12px}
+ .rs8-feedback-dialog h2{font-size:19px}
+ .rs8-feedback-dialog .rs8-feedback-actions{flex-direction:column-reverse}
+ .rs8-feedback-dialog .rs8-feedback-actions button{width:100%;flex-basis:auto}
+}

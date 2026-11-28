@@ -1,0 +1,111 @@
+/* RS8 v6.4 -- Shared alignment for section header status tags.
+   Restores a predictable left title / right status / right collapse hierarchy.
+   It follows DOM changes applied by mobile_v63.js, but also works with JS off.
+   Scope to section headers: do not move badges in inventory tables or audit logs.
+*/
+.main-content .card-head:has(> .tag) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) max-content max-content;
+  align-items: center !important;
+  justify-content: stretch !important;
+  column-gap: 12px;
+  row-gap: 9px;
+  min-width: 0;
+  flex-wrap: nowrap !important;
+}
+.main-content .card-head:has(> .tag) > :first-child {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  align-self: center;
+}
+.main-content .card-head:has(> .tag) > .tag {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  align-self: center;
+  min-height: 25px;
+  max-width: min(220px, 38vw);
+  padding: 5px 10px;
+  line-height: 1.35;
+  text-align: center;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex: 0 0 auto;
+}
+.main-content .card-head:has(> .tag) > .rs8-section-toggle {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  margin: 0 !important;
+  flex: 0 0 auto;
+}
+/* Text and its info icon stay together; longer headings wrap rather than push badges outside the card. */
+.main-content .card-head:has(> .tag) .rs8-card-info-line {min-width: 0; max-width: 100%;}
+.main-content .card-head:has(> .tag) .rs8-card-info-line > h3 {min-width: 0; overflow-wrap: anywhere;}
+/* Keep secondary labels consistent when there's no Collapse button. */
+.main-content .card-head:has(> .tag):not(:has(> .rs8-section-toggle)) {
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+/* On compact phones, put the status chip and Collapse on a dedicated aligned action row.
+   Keep titles at full width and make sure one tag never overlaps a control. */
+@media screen and (max-width: 720px) {
+  .main-content .card-head:has(> .tag):has(> .rs8-section-toggle) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center !important;
+    row-gap: 7px !important;
+    column-gap: 8px;
+  }
+  .main-content .card-head:has(> .tag):has(> .rs8-section-toggle) > :first-child {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .main-content .card-head:has(> .tag):has(> .rs8-section-toggle) > .tag {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    text-align: left;
+    max-width: 100%;
+  }
+  .main-content .card-head:has(> .tag):has(> .rs8-section-toggle) > .rs8-section-toggle {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+  }
+  .main-content .card-head:has(> .tag):not(:has(> .rs8-section-toggle)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .main-content .card-head:has(> .tag):not(:has(> .rs8-section-toggle)) > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .main-content .card-head:has(> .tag):not(:has(> .rs8-section-toggle)) > .tag {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    max-width: min(140px, 40vw);
+    padding: 6px 8px;
+    font-size: 9px;
+  }
+}
+/* At very narrow widths, long form-step tags should not crush the heading text. */
+@media screen and (max-width: 360px) {
+  .main-content .card-head:has(> .tag):not(:has(> .rs8-section-toggle)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .main-content .card-head:has(> .tag):not(:has(> .rs8-section-toggle)) > .tag {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    max-width: 100%;
+  }
+}
+@media print {
+  .main-content .card-head:has(> .tag) {break-inside:avoid;}
+}

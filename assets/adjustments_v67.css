@@ -1,0 +1,60 @@
+/* RS8 v6.7 - governed adjustments, mobile-first forms and clear approval flow. */
+.rs8-adjustment-grid { grid-template-columns:minmax(0,1.45fr) minmax(310px,1fr);align-items:start; }
+.rs8-adjustment-grid > * { min-width:0; }
+.rs8-adjustment-grid .card-head { align-items:flex-start; }
+.rs8-adjustment-grid .card-head > div { min-width:0; }
+.rs8-adjustment-grid .table-wrap { border-radius:10px; }
+.rs8-adjustment-grid .table-wrap table { min-width:730px; }
+.rs8-adjustment-form-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px; }
+.rs8-adjustment-form-grid > * {min-width:0;}
+.rs8-adjustment-form-grid select { max-width:100%; }
+.rs8-adjustment-preview { display:flex;flex-direction:column;gap:5px;padding:13px 15px;border-radius:11px;border:1px solid #e1e7ef;background:#f4f7fb;color:#45556d;font-size:12px;line-height:1.5; }
+.rs8-adjustment-preview strong{font-size:14px;color:#27374d;}
+.rs8-adjustment-preview.rs8-adjustment-preview-short {background:#fff4f4;border-color:#f2d5d7;color:#aa3340;}
+.rs8-adjustment-preview.rs8-adjustment-preview-over {background:#effaf4;border-color:#c9ead6;color:#16774d;}
+.rs8-adjustment-checkbox {display:flex;align-items:start;gap:10px;font-size:12px;line-height:1.6;color:#596779;border:1px solid #e6ebf2;border-radius:10px;padding:11px 12px;}
+.rs8-adjustment-checkbox input {margin-top:2px;flex:none;accent-color:#c32e40;}
+.rs8-adjustment-topbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;}
+.rs8-adjustment-facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;border-bottom:1px solid #e9edf2;padding-bottom:17px;}
+.rs8-adjustment-facts > div {display:flex;flex-direction:column;gap:5px;min-width:0;}
+.rs8-adjustment-facts small {color:#8090a3;font-size:10px;font-weight:800;letter-spacing:.03em;}
+.rs8-adjustment-facts b {font-size:12px;line-height:1.4;overflow-wrap:anywhere;}
+.rs8-adjustment-reason {margin-top:16px;background:#f6f8fb;border:1px solid #e7edf3;padding:13px;border-radius:10px;overflow-wrap:anywhere;}
+.rs8-adjustment-reason strong {font-size:12px;}
+.rs8-adjustment-reason p {margin:5px 0 0;font-size:12px;color:#536174;}
+.rs8-adjustment-action-group {display:grid;gap:16px;margin-top:15px;}
+.rs8-adjustment-action-group form {padding:14px;border:1px solid #e7ebf3;border-radius:10px;}
+.rs8-adjustment-cancel {margin-top:15px;padding:12px;border:1px solid #f1d4d9;border-radius:10px;}
+.rs8-adjustment-cancel summary {cursor:pointer;color:#bd3444;font-weight:800;font-size:12px;}
+.rs8-adjustment-cancel form {margin-top:14px;}
+@media(max-width:1320px){.rs8-adjustment-grid{grid-template-columns:1fr;}}
+@media(max-width:720px){
+  .rs8-adjustment-stats {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px;}
+  .rs8-adjustment-stats .stat-card{padding:13px;min-height:98px;}
+  .rs8-adjustment-grid {grid-template-columns:minmax(0,1fr);}
+  .rs8-adjustment-form-grid {grid-template-columns:1fr;gap:12px;}
+  .rs8-adjustment-facts {grid-template-columns:1fr 1fr;}
+  .rs8-adjustment-grid .card-head {flex-wrap:wrap;}
+  .rs8-adjustment-grid .card-head .tag {margin-left:auto;}
+  .rs8-adjustment-grid button.btn,.rs8-adjustment-grid a.btn{min-height:42px;}
+  .rs8-adjustment-action-group button {width:100%;}
+  .rs8-adjustment-grid .rs8-list-table {min-width:0;}
+  .rs8-adjustment-topbar {position:sticky;top:52px;z-index:2;background:#f4f6f9;padding:8px 0;}
+  .rs8-adjustment-grid .rs8-adjustment-create {scroll-margin-top:90px;}
+}
+/* Keep the offline modal Close action usable on small phones. */
+.rs8-fallback-dialog .rs8-fallback-head {min-width:0;}
+.rs8-fallback-dialog .rs8-fallback-head h2 {flex:1 1 auto;min-width:0;}
+.rs8-fallback-dialog .rs8-fallback-head button {flex:0 0 auto;min-width:70px;white-space:nowrap;}
+@media(max-width:720px){.rs8-adjustment-stats .stat-card:last-child:nth-child(odd){grid-column:1/-1;}}
+
+/* v6.54 - auto-derived adjustment direction is display-only, never user-selected. */
+.rs8-adjustment-derived-type {
+  display:flex;align-items:center;min-height:44px;width:100%;min-width:0;
+  border:1px solid #dae2ed;border-radius:9px;padding:10px 12px;
+  background:#f3f6fa;color:#405168;font-size:13px;font-weight:750;line-height:1.5;
+}
+.rs8-adjustment-derived-type[data-direction="over"]{background:#eef9f2;border-color:#afdcbf;color:#137144}
+.rs8-adjustment-derived-type[data-direction="short"]{background:#fff2f3;border-color:#f0bec4;color:#a52d43}
+.rs8-adjustment-derived-type[data-direction="none"]{background:#f6f7f9;color:#67778d}
+.rs8-adjustment-form button:disabled{cursor:not-allowed;opacity:.55}

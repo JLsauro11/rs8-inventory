@@ -1,0 +1,9 @@
+/* v6.84: Inline errors are shown within the still-open duplicate review form. */
+.rs8-review-entry.rs8-import-invalid-row{border-color:#df6d6b;border-left-color:#d62d41;background:#fffafa}
+.rs8-review-inline-error{margin:2px 0 0!important;padding:9px 10px;border-radius:7px;background:#ffebed;color:#a62134!important;font-size:12px!important;font-weight:600;line-height:1.5}
+.rs8-review-rename input[aria-invalid="true"]{border-color:#d62d41;box-shadow:0 0 0 2px #d62d4117}
+.rs8-import-working[hidden]{display:none!important}
+
+/* v6.85: specific inline warehouse validation; packaging-only imports may omit it. */
+.rs8-direct-upload select[name="location_id"][aria-invalid="true"]{border-color:#d62d41;box-shadow:0 0 0 2px #d62d4117}
+.rs8-import-warehouse-error:not([hidden]){display:block;margin-top:4px;color:#b42335;font-size:11px;font-weight:700;line-height:1.5}

@@ -1,0 +1,440 @@
+/* RS8 Inventory v5.9: mobile-first operational UI, no changes to stock calculations. */
+.rs8-page-title-row{display:flex;align-items:center;gap:10px;min-width:0}
+.rs8-page-title-row h1{min-width:0;overflow-wrap:anywhere}
+.rs8-card-info-line{display:flex;align-items:center;gap:9px;min-width:0}
+.rs8-card-info-line h3{min-width:0;margin:0;overflow-wrap:anywhere}
+.rs8-card-info-line .rs8-card-info{margin-left:0}
+.rs8-info-trigger{display:inline-grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:50%;border:1px solid #ced8e5;background:#fff;color:#415975;font-family:Georgia,serif;font-weight:800;font-size:18px;line-height:1;cursor:pointer}
+.rs8-info-trigger:hover,.rs8-info-trigger:focus-visible{border-color:#d63045;color:#c62f40;background:#fff6f7}
+.rs8-card-info{width:30px;height:30px;flex-basis:30px;margin-left:8px;vertical-align:middle}
+.rs8-card-info +p{margin-top:8px}
+.rs8-native-dialog{border:0;border-radius:20px;background:white;color:#1d2b3c;padding:22px;width:min(500px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 25px 80px #12233c80}
+.rs8-native-dialog::backdrop{background:rgba(12,23,40,.72)}
+.rs8-native-dialog .rs8-dialog-heading h2{font-size:19px;margin:0}
+.rs8-native-dialog .rs8-dialog-help,.rs8-native-dialog [data-info-content]{color:#52657d;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.rs8-native-dialog .rs8-dialog-footer{margin-top:20px}
+.rs8-native-dialog .field textarea{width:100%;min-height:100px;resize:vertical}
+.rs8-mobile-bottom-nav,.rs8-mobile-quick-actions{display:none}
+.rs8-transfer-top-action{display:inline-flex;align-items:center;justify-content:center}
+.rs8-stocks-toolbar{gap:10px}
+.rs8-stocks-toolbar .right{display:flex;flex-wrap:wrap;gap:8px}
+.rs8-stocks-toolbar .right .btn{white-space:normal}
+.rs8-filter-toggle,.rs8-expand-row,.rs8-show-more{display:none}
+.rs8-scroll-top{display:none;position:fixed;z-index:82;right:14px;bottom:92px;width:45px;height:45px;border-radius:50%;background:#1c2a42;border:1px solid #3b4b61;box-shadow:0 9px 25px #10182844;color:#fff;font-size:23px;font-weight:750;cursor:pointer}
+.audit-added-list{margin:16px 0 4px;padding:12px;background:#f8fafc;border:1px solid #dce4ee;border-radius:12px}
+.audit-added-title{display:block;font-size:12px;color:#3f5872;margin:0 0 10px}
+.audit-added-row{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #e7edf3;padding:10px 0}
+.audit-added-row:first-of-type{border-top:0}
+.audit-added-row>div{min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.audit-added-row .ref-line{display:block}
+.audit-added-row form{flex-shrink:0;margin:0}
+.rs8-count-tools{display:flex;flex-wrap:wrap;align-items:center;gap:9px;position:sticky;top:0;z-index:4;background:#fff;padding:10px 0 12px;border-bottom:1px solid #e6ebf2;margin-bottom:10px}
+.rs8-count-tools label{flex:1 1 200px;min-width:0}
+.rs8-count-tools input{width:100%;min-height:42px;padding:9px 12px;border:1px solid #dae3ed;border-radius:10px;background:#fff}
+.rs8-count-progress{white-space:nowrap;border-radius:18px;padding:8px 12px;background:#eaf8ef;color:#176843;font-size:12px;font-weight:800}
+tr.rs8-audit-row-hidden{display:none!important}
+@media screen and (max-width:920px){
+ :root{--rs8-mobile-nav-height:64px}
+ html{scroll-padding-top:calc(var(--mobile-header-height) + 15px)}
+ .content-shell{padding-bottom:calc(var(--rs8-mobile-nav-height) + env(safe-area-inset-bottom,0px))!important}
+ .rs8-mobile-bottom-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;bottom:0;left:0;right:0;z-index:87;min-height:var(--rs8-mobile-nav-height);padding:5px 3px calc(5px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #dfe6f0;box-shadow:0 -8px 26px #121f391a;align-items:stretch}
+ .rs8-bottom-link{font:inherit;appearance:none;border:0;background:transparent;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-width:0;min-height:50px;text-align:center;border-radius:10px;color:#607089;cursor:pointer}
+ .rs8-bottom-link>span{font-size:21px;font-weight:800;line-height:1.15}
+ .rs8-bottom-link>small{font-size:10px;line-height:1.15;font-weight:800;white-space:nowrap}
+ .rs8-bottom-link.selected{color:#ca2d42;background:#fff0f2}
+ .rs8-bottom-link:hover,.rs8-bottom-link:focus-visible{background:#f4f5f9}
+ .rs8-js-enabled .rs8-mobile-quick-actions{display:flex;align-items:stretch;gap:8px;position:sticky;top:calc(var(--mobile-header-height) - 1px);z-index:40;padding:9px 0 11px;margin:0 0 14px;background:linear-gradient(to bottom,#f4f6f9 85%,rgba(244,246,249,0));}
+ .rs8-mobile-quick-actions>.btn{flex:1;min-height:46px;padding:10px 12px}
+ .rs8-page-title-row{gap:10px}
+ .rs8-page-title-row h1{font-size:22px!important}
+ .rs8-page-info{width:40px;height:40px;flex-basis:40px}
+ .rs8-page-heading{flex:1;min-width:0}
+ .rs8-js-enabled .rs8-page-heading>p{display:none}
+ .rs8-js-enabled .page-header .header-actions{display:none}
+ .rs8-native-dialog{width:min(100vw,580px);max-width:100vw;margin:0 auto;position:fixed;top:auto;bottom:0;border-radius:20px 20px 0 0;padding:23px 17px calc(19px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 10px);overflow-y:auto;overscroll-behavior:contain}
+ .rs8-native-dialog .rs8-dialog-footer{position:sticky;bottom:0;background:#fff;padding:10px 0}
+ .rs8-native-dialog .rs8-dialog-footer .btn{flex:1;min-height:48px}
+ .rs8-scroll-top.rs8-scroll-top-visible{display:grid;place-items:center}
+ .rs8-stocks-toolbar .right{width:100%;flex-wrap:wrap}
+ .rs8-stocks-toolbar .right .btn{flex:1 1 100px}
+ .rs8-js-enabled #rs8-transfer-panel{display:none} /* form remains in SweetAlert when opened via quick action */
+ .audit-added-row{flex-direction:column;align-items:stretch}
+ .audit-added-row form{display:flex;width:100%}.audit-added-row form button{width:100%}
+}
+@media screen and (max-width:720px){
+ .main-content{padding:14px 12px 26px!important}
+ .page-header{margin:0 0 15px!important;gap:8px!important}
+ .eyebrow{font-size:10px}
+ .card{margin-bottom:13px;min-width:0}
+ .card-head{align-items:center!important;gap:7px!important}
+ .rs8-js-enabled .card-head p.rs8-mobile-explainer,.rs8-js-enabled .card>p.note.rs8-mobile-explainer{display:none!important}
+ .rs8-js-enabled .card>p.note.rs8-mobile-explainer+.stack-form{margin-top:12px}
+ .rs8-info-trigger.rs8-card-info{width:36px;height:36px;flex-basis:36px}
+ .rs8-table-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;padding:9px!important}
+ .rs8-filter-search{grid-column:1;min-width:0!important;flex:none!important}
+ .rs8-filter-search input{height:46px;font-size:16px}
+ .rs8-filter-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #dbe3ed;border-radius:9px;background:white;color:#334661;padding:8px 12px;min-height:46px;font-size:12px;font-weight:800}
+ .rs8-table-filters .rs8-filter-select,.rs8-table-filters [data-filter-reset]{display:none!important}
+ .rs8-table-filters.rs8-filters-expanded .rs8-filter-select,.rs8-table-filters.rs8-filters-expanded [data-filter-reset]{display:block!important;grid-column:1/-1;min-width:0;width:100%;max-width:none}
+ .rs8-table-filters.rs8-filters-expanded .rs8-filter-select select{height:45px;font-size:16px}
+ .rs8-filter-count{grid-column:1/-1;max-width:100%;width:auto!important;font-size:11px;margin-left:3px!important}
+ .rs8-mobile-page-hidden{display:none!important}
+ .rs8-expand-row{display:inline-flex;margin-top:8px;align-items:center;justify-content:center;max-width:100%;min-height:36px;padding:6px 10px;background:#eff3f9;border:1px solid #dbe4ef;color:#314861;border-radius:9px;font-size:11px;font-weight:800}
+ .rs8-compact-row:not(.rs8-expanded) td.rs8-row-detail-cell{display:none!important}
+ .rs8-compact-row.rs8-expanded td.rs8-row-detail-cell{display:flex!important}
+ .rs8-show-more:not([hidden]){display:flex;width:100%;margin:12px 0 5px;justify-content:center;min-height:46px}
+ .rs8-list-table.mobile-cards tbody tr td:first-child,.mobile-cards tbody tr td:has(.rs8-expand-row){text-align:left;align-items:center}
+ .mobile-cards tbody tr td::before{flex:0 0 39%!important;min-width:0}
+ .mobile-cards tbody tr td:first-child b,.mobile-cards tbody tr td:first-child strong{overflow-wrap:anywhere}
+ .mobile-cards tbody tr td .btn{min-height:43px}
+ .mobile-cards .actions-cell{width:100%;display:flex;flex-wrap:wrap;justify-content:flex-start!important}
+ .rs8-row-actions{min-width:0;width:100%;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+ .rs8-row-actions .btn{min-height:43px;flex:1 1 80px;white-space:normal}
+ .rs8-row-actions form{flex:1 1 80px;display:flex}.rs8-row-actions form .btn{width:100%}
+ .toolbar .btn{min-height:44px}
+ .rs8-stocks-toolbar .left{display:none}
+ .rs8-js-enabled .rs8-transfer-top-action{display:none} /* sticky quick action above */
+ /* Native + SweetAlert content becomes a full-width bottom sheet with reachable actions. */
+ .swal2-container:has(.rs8-swal-form-popup){align-items:flex-end!important;padding:0!important}
+ .swal2-popup.rs8-swal-form-popup{width:100vw!important;max-width:100vw!important;max-height:calc(100dvh - 8px)!important;border-radius:21px 21px 0 0!important;margin:0!important;padding:17px 12px calc(16px + env(safe-area-inset-bottom,0px))!important;overflow:hidden}
+ .rs8-swal-form-content{max-height:calc(100dvh - 104px)!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 3px 8px!important}
+ .rs8-dialog-form .field input,.rs8-dialog-form .field select,.rs8-dialog-form .field textarea,.rs8-native-dialog input,.rs8-native-dialog textarea,.rs8-import-dialog input,.rs8-import-dialog select{font-size:16px!important}
+ .rs8-dialog-form .btn[type=submit],.rs8-dialog-form .action-row:last-child{position:sticky;bottom:0;z-index:5;background:#fff;box-shadow:0 -8px 19px #fffaf6;padding:10px 0 calc(7px + env(safe-area-inset-bottom,0px));margin-top:12px;min-height:48px}
+ .rs8-dialog-form>.btn[type=submit]{display:flex;width:100%;justify-content:center}
+ .rs8-count-tools{margin:0 -3px 12px;padding:10px 3px;gap:8px}
+ .rs8-count-tools label{flex:1 1 100%}
+ .rs8-count-tools input{min-height:46px;font-size:16px}
+ .rs8-count-tools .btn{flex:1 1 120px}
+ .rs8-import-dialog{margin:0!important;border-radius:20px 20px 0 0!important;width:100vw!important;max-width:100vw!important;max-height:calc(100dvh - 8px)!important;bottom:0;top:auto;position:fixed;padding:18px 13px calc(14px + env(safe-area-inset-bottom,0px))!important}
+ .rs8-import-dialog .rs8-dialog-footer{position:sticky;bottom:0;background:white;padding:10px 0;z-index:5}
+ .rs8-import-dialog .rs8-dialog-footer .btn{flex:1}
+ .rs8-fallback-dialog{margin:0 auto!important;position:fixed;top:auto;bottom:0;max-height:95dvh;overflow-y:auto;border-radius:18px 18px 0 0}
+}
+@media screen and (max-width:360px){
+ .rs8-bottom-link>small{font-size:9px}
+ .rs8-bottom-link>span{font-size:18px}
+ .rs8-mobile-bottom-nav{padding-left:1px;padding-right:1px}
+ .main-content{padding-left:9px!important;padding-right:9px!important}
+ .rs8-mobile-quick-actions>.btn{font-size:12px;padding:8px 9px}
+}
+@media(prefers-reduced-motion:reduce){.rs8-scroll-top{transition:none}}
+@media print{.rs8-mobile-bottom-nav,.rs8-mobile-quick-actions,.rs8-info-trigger,.rs8-scroll-top,.rs8-expand-row,.rs8-show-more{display:none!important}.rs8-row-detail-cell,.rs8-mobile-page-hidden{display:table-cell!important}}
+
+
+/* RS8 v6.0: one mobile navigation entry, animated native-select affordances,
+   reachable table disclosures, and context help instead of long explanatory cards. */
+.rs8-mobile-brand{display:none;align-items:center;justify-content:center;width:44px;height:44px;flex:0 0 44px;border:1px solid #e0e6ee;border-radius:12px;background:#fff}
+.rs8-mobile-brand img{display:block;width:31px;height:31px;object-fit:contain;border-radius:7px}
+.rs8-mobile-brand:focus-visible,.rs8-section-toggle:focus-visible,.rs8-jump-chip:focus-visible{outline:3px solid #e46a77;outline-offset:2px}
+.rs8-bottom-more .rs8-more-icon{font-family:system-ui,sans-serif;font-size:15px;letter-spacing:2px;font-weight:900}
+/* Custom chevrons remain tappable *only through the select*; visual state follows focus. */
+.rs8-filter-select{position:relative;display:flex;align-items:center;min-width:0}
+.rs8-filter-select::after,.warehouse-scope-form label::after{
+ content:"";position:absolute;z-index:1;right:16px;top:calc(50% - 3px);height:8px;width:8px;
+ transform:rotate(45deg);transform-origin:center center;border-right:2px solid #52647d;border-bottom:2px solid #52647d;
+ pointer-events:none;transition:transform .18s ease,border-color .18s ease;
+}
+.rs8-filter-select:focus-within::after,.warehouse-scope-form label:focus-within::after{
+ transform:translateY(4px) rotate(225deg);border-color:#ca2e42;
+}
+.rs8-filter-select select,.warehouse-scope-form select{
+ -webkit-appearance:none!important;appearance:none!important;background-image:none!important;
+ padding-left:13px!important;padding-right:43px!important;max-width:100%;min-width:0;
+}
+.rs8-filter-select select:focus-visible{outline:2px solid #e77784;outline-offset:2px}
+.warehouse-scope-form label{position:relative}
+.warehouse-scope-form label::after{right:13px;top:calc(50% + 4px);width:7px;height:7px}
+.warehouse-scope-form label:focus-within::after{transform:translateY(4px) rotate(225deg)}
+.rs8-filter-chevron{display:inline-block;width:8px;height:8px;transform:translateY(-2px) rotate(45deg);border-right:2px solid currentColor;border-bottom:2px solid currentColor;transition:transform .2s ease;margin-left:2px}
+.rs8-filter-toggle[aria-expanded="true"] .rs8-filter-chevron{transform:translateY(3px) rotate(225deg)}
+/* Accessible disclosure headings. The table + filters move together; header actions stay available. */
+.rs8-disclosure-card{scroll-margin-top:132px;min-width:0}
+.rs8-disclosure-card .card-head{min-width:0;gap:12px;align-items:center;flex-wrap:wrap}
+.rs8-disclosure-card .card-head > :first-child{min-width:0}
+.rs8-section-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;
+ margin-left:auto;min-width:104px;min-height:38px;padding:7px 11px;color:#3c506b;background:#f4f6fa;border:1px solid #dce4ee;border-radius:10px;
+ font-size:12px;font-weight:800;cursor:pointer;transition:background .2s,border-color .2s}
+.rs8-section-toggle:hover{background:#eaf0f7;border-color:#bfcede}
+.rs8-section-chevron{transform:rotate(180deg);transition:transform .2s;flex:none}
+.rs8-section-collapsed .rs8-section-chevron{transform:rotate(0)}
+.rs8-section-body{min-width:0}
+.rs8-section-body[hidden]{display:none!important}
+.rs8-help-info{display:none}
+.rs8-info-dialog [data-info-content]{white-space:pre-line}
+.rs8-section-jump{display:none}
+@media screen and (max-width:920px){
+ /* Bottom More is the only sidebar trigger when JavaScript is working. */
+ .rs8-js-enabled .topbar .nav-toggle{display:none!important}
+ .rs8-js-enabled .topbar .rs8-mobile-brand{display:flex!important}
+ .rs8-disclosure-card{scroll-margin-top:calc(var(--mobile-header-height) + 86px)}
+}
+@media screen and (max-width:720px){
+ .rs8-table-filters{gap:10px!important;padding:11px!important}
+ .rs8-filter-select{min-width:0!important;max-width:none!important;width:100%}
+ .rs8-filter-select select{width:100%;min-height:46px!important;font-size:16px!important;padding-right:49px!important;padding-left:14px!important}
+ .rs8-filter-select::after{right:20px}
+ .warehouse-scope-form select{padding-right:35px!important;padding-left:10px!important;max-width:100%}
+ .warehouse-scope-form label::after{top:calc(50% - 3px);right:12px}
+ .rs8-disclosure-card .card-head{gap:8px!important;margin-bottom:0!important}
+ .rs8-disclosure-card .card-head .rs8-section-toggle{min-height:40px;min-width:96px;margin-left:auto;padding:8px 11px}
+ .rs8-disclosure-card .card-head h3{line-height:1.35}
+ .rs8-section-body:not([hidden]){padding-top:11px}
+ .rs8-js-enabled .rs8-info-reference{display:none!important}
+ .rs8-help-info{display:inline-grid}
+ .rs8-section-jump{display:flex;align-items:center;gap:8px;margin:0 0 16px;padding:4px 0 6px;overflow-x:auto;
+ overscroll-behavior-x:contain;scrollbar-width:thin;-webkit-overflow-scrolling:touch;max-width:100%}
+ .rs8-section-jump-label{font-weight:850;letter-spacing:.06em;text-transform:uppercase;font-size:10px;color:#8490a1;flex-shrink:0}
+ .rs8-jump-chip{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:39px;
+ background:white;color:#34475e;border:1px solid #dce4ee;border-radius:12px;padding:7px 12px;font-size:11px;font-weight:780;max-width:220px;white-space:nowrap;cursor:pointer}
+ .rs8-jump-chip:active{border-color:#cd3247;background:#fff3f4}
+ .rs8-disclosure-card.rs8-section-collapsed{padding-bottom:15px}
+}
+@media(max-width:365px){
+ .rs8-mobile-brand{width:39px;height:39px;flex-basis:39px}
+ .rs8-mobile-brand img{width:28px;height:28px}
+ .rs8-section-toggle{min-width:90px;font-size:11px;padding-left:8px;padding-right:8px}
+}
+@media(prefers-reduced-motion:reduce){
+ .rs8-filter-select::after,.warehouse-scope-form label::after,.rs8-filter-chevron,.rs8-section-chevron{transition:none}
+}
+@media print{
+ .rs8-section-toggle,.rs8-section-jump,.rs8-mobile-brand,.rs8-help-info{display:none!important}
+ .rs8-section-body[hidden]{display:block!important}
+ .rs8-info-reference{display:block!important}
+}
+
+/* RS8 v6.1 — mobile usability: visible disclosure affordances, compact actions,
+   scan-first cards, and reachable forms without changing operational data. */
+.rs8-disclosure-summary{display:flex!important;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:5px 0;list-style:none;cursor:pointer;user-select:none}
+.rs8-disclosure-summary::-webkit-details-marker{display:none}
+.rs8-disclosure-summary::marker{content:""}
+.rs8-disclosure-summary:focus-visible{outline:3px solid #ec7988;outline-offset:4px;border-radius:7px}
+.rs8-summary-copy{display:flex;flex-direction:column;gap:5px;flex:1 1 auto;min-width:0}
+.rs8-summary-copy>b{font-size:14px;color:#26364a;line-height:1.35;overflow-wrap:anywhere}
+.rs8-summary-copy>small{font-size:11px;line-height:1.5;color:#738298}
+.rs8-summary-side{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.rs8-summary-count{display:inline-flex;align-items:center;min-height:28px;padding:5px 9px;border-radius:8px;background:#f0f3f8;color:#53657b;font-size:11px;font-weight:800;white-space:nowrap}
+.rs8-details-chevron{display:inline-block;width:11px;height:11px;flex:0 0 11px;border-right:2px solid #657994;border-bottom:2px solid #657994;transform:translateY(-3px) rotate(45deg);transition:transform .18s ease,border-color .18s ease}
+details[open] > .rs8-disclosure-summary .rs8-details-chevron,details[open] > summary .rs8-details-chevron{transform:translateY(3px) rotate(225deg);border-color:#c93247}
+.products-import-history[open]{border-color:#d2dce9;box-shadow:0 8px 24px #1b2c4310}
+.products-import-history .table-wrap{margin-top:12px}
+.rs8-mobile-tools{display:none}
+.rs8-select-shown{display:none!important}
+.rs8-mobile-tools-body>.btn{font-size:12px;white-space:normal;min-height:43px}
+
+@media screen and (max-width:720px){
+ /* The page title already has an i-button explaining the workflow. Do not repeat it in a tall banner. */
+ .rs8-js-enabled .products-v56-banner{display:none!important}
+ .rs8-js-enabled .products-main-card .products-toolbar-actions{display:none!important}
+ .products-main-card .card-head{justify-content:flex-start;align-items:center!important}
+ .products-main-card .card-head .rs8-card-info-line{margin-right:0}
+ .rs8-js-enabled .main-content[data-rs8-page="products"] .rs8-mobile-quick-actions{margin-bottom:10px}
+ .rs8-js-enabled .rs8-inline-action-duplicated{display:none!important}
+ .rs8-js-enabled .main-content[data-rs8-page="users"] .admin-edit-launch{display:none!important}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-settings-grid .rs8-modal-trigger{display:none!important}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-settings-grid .security-feature.rs8-info-reference{display:none!important}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-hero{padding:13px 15px;margin-bottom:10px}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-hero-body{gap:10px}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-avatar{width:46px;height:46px;flex-basis:46px;font-size:17px}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-hero .eyebrow{font-size:9px}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-hero h2{font-size:18px;margin:3px 0}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-settings-grid .card>p.note{font-size:11px}
+
+ /* The large Current Stocks tab, export and print are secondary: available from one compact menu. */
+ .rs8-tools-ready .catalog-tabs,.rs8-tools-ready .rs8-stocks-toolbar{display:none!important}
+ .rs8-mobile-tools{display:block;margin:0 0 13px;min-width:0;border-radius:12px;border:1px solid #dce4ef;background:#fff}
+ .rs8-mobile-tools>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:10px 13px;color:#405472;font-size:12px;font-weight:850;cursor:pointer;list-style:none}
+ .rs8-mobile-tools>summary::-webkit-details-marker{display:none}
+ .rs8-mobile-tools>summary:focus-visible{outline:2px solid #cf3248;outline-offset:2px}
+ .rs8-mobile-tools-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:2px 10px 12px;border-top:1px solid #edf1f6}
+ .rs8-mobile-tools-body>*{min-width:0;width:100%;justify-content:center;margin-top:9px;white-space:normal;text-align:center}
+ .rs8-mobile-tools-body>*:first-child{grid-column:1/-1}
+
+ /* Disclosure cards that are native details, like Import History, are visibly clickable. */
+ .products-import-history{padding:13px 14px!important;margin-bottom:12px}
+ .rs8-disclosure-summary{gap:8px;min-height:53px}
+ .rs8-summary-copy>b{font-size:13px}
+ .rs8-summary-copy>small{display:none}
+ .rs8-summary-side{gap:11px}
+ .rs8-summary-count{font-size:10px;padding:4px 7px}
+ .products-import-history[open] summary{padding-bottom:12px}
+ .products-import-history .rs8-table-filters{margin-top:11px}
+
+ /* Table shortcuts are two legible buttons, not overlapping horizontally scrolling long titles. */
+ .rs8-section-jump{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;overflow:visible!important;margin-bottom:12px!important}
+ .rs8-section-jump-label{grid-column:1/-1;font-size:10px}
+ .rs8-jump-chip{max-width:none!important;width:100%;min-width:0!important;min-height:43px!important;white-space:normal!important;overflow-wrap:anywhere;text-align:center;line-height:1.35;font-size:11px!important;padding:8px 7px!important}
+ .rs8-disclosure-card>.card-head{display:flex!important;gap:8px!important;align-items:center!important;flex-wrap:wrap}
+ .rs8-disclosure-card>.card-head .rs8-card-info-line{flex:1 1 auto;min-width:0;max-width:100%}
+ .rs8-disclosure-card>.card-head h3{font-size:14px!important;letter-spacing:-.02em}
+ .rs8-disclosure-card>.card-head .tag{font-size:9px;min-width:0}
+ .rs8-disclosure-card>.card-head .rs8-section-toggle{margin-left:auto;min-height:39px;white-space:nowrap;flex:0 0 auto}
+ .rs8-disclosure-card.rs8-section-collapsed .rs8-section-body{display:none}
+ .rs8-js-enabled .main-content[data-rs8-page="activity"] .rs8-card-info-line h3{font-size:13px!important}
+
+ /* Readable compact rows show crucial business data BEFORE expanding, not just the date. */
+ .mobile-cards tbody tr.rs8-compact-row{padding:9px 12px}
+ .mobile-cards tbody tr.rs8-compact-row td{min-height:31px;padding:8px 0;gap:7px;font-size:12px}
+ .mobile-cards tbody tr.rs8-compact-row td::before{font-size:9px;letter-spacing:.04em}
+ .mobile-cards tbody tr.rs8-compact-row td .ref-line{width:100%;font-size:10px;color:#7c8a9d}
+ .mobile-cards tbody tr.rs8-compact-row .rs8-expand-row{min-height:39px;min-width:100%;margin:7px 0 0;padding:7px 11px;white-space:normal;border:1px solid #dce4ef;background:#f2f5fa;border-radius:10px;font-size:11px}
+ .mobile-cards tbody tr.rs8-expanded .rs8-expand-row{color:#b72b43;background:#fff2f4;border-color:#efd0d5}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row.rs8-product-has-select td:nth-child(3),
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row:not(.rs8-product-has-select) td:nth-child(2){display:flex;align-items:flex-start;flex-direction:column;gap:4px;padding:8px 0 9px}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row.rs8-product-has-select td:nth-child(3)::before,
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row:not(.rs8-product-has-select) td:nth-child(2)::before{flex:none}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row .rs8-expand-row{width:100%}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row td.bulk-select-cell{justify-content:flex-start;padding-bottom:3px;min-height:25px}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row .actions-cell{align-items:stretch!important}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row .rs8-row-actions{width:100%;gap:7px}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row .rs8-row-actions>*{flex:1 1 75px}
+ .mobile-cards tbody tr.rs8-product-mobile-row:not(.rs8-expanded) .actions-cell{display:none!important}
+
+ /* Batch controls are reachable even after scrolling dozens of products. */
+ .bulk-delete-toolbar{gap:8px;margin:10px 0 13px;align-items:center}
+ .bulk-delete-toolbar .note{display:none}
+ .bulk-delete-toolbar .rs8-select-shown{display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;padding:8px 11px}
+ .bulk-delete-toolbar>span:not(.note){font-size:11px;font-weight:700;margin-right:auto}
+ .bulk-delete-toolbar [data-delete-selected]{min-height:40px;padding:7px 10px}
+ .bulk-delete-toolbar.rs8-has-selection{position:fixed;bottom:calc(67px + env(safe-area-inset-bottom,0px));left:10px;right:10px;z-index:84;padding:9px 10px;margin:0;background:#fff;border:1px solid #d4deea;border-radius:13px;box-shadow:0 -5px 24px #16243b35;justify-content:space-between}
+ .bulk-delete-toolbar.rs8-has-selection .rs8-select-shown{display:none!important}
+ .bulk-delete-toolbar.rs8-has-selection [data-delete-selected]{flex:1 1 150px}
+ .bulk-delete-toolbar.rs8-has-selection >span:not(.note){min-width:92px}
+
+ /* Ensure the last row actions and any form footer are above the bottom navigation. */
+ .main-content{padding-bottom:calc(95px + env(safe-area-inset-bottom,0px))!important}
+ .rs8-inline-action-card{scroll-margin-top:calc(var(--mobile-header-height) + 64px)}
+ .rs8-mobile-quick-actions>.btn{font-size:12px;line-height:1.3;padding:10px 9px;white-space:normal}
+ .rs8-scroll-top.rs8-scroll-top-visible{right:13px;bottom:calc(85px + env(safe-area-inset-bottom,0px));width:41px;height:41px;z-index:70}
+ .rs8-scroll-top.rs8-scroll-top-visible:has(+ .rs8-mobile-bottom-nav){bottom:85px}
+}
+@media screen and (max-width:360px){
+ .rs8-summary-side{gap:7px}
+ .rs8-summary-count{font-size:9px;padding:4px}
+ .rs8-mobile-tools-body{grid-template-columns:1fr}
+ .rs8-mobile-tools-body>*:first-child{grid-column:auto}
+ .rs8-section-jump{gap:6px!important}
+}
+@media(prefers-reduced-motion:reduce){.rs8-details-chevron{transition:none}}
+@media print{.rs8-mobile-tools,.rs8-select-shown{display:none!important}}
+
+@media screen and (max-width:720px){
+ .products-main-card.rs8-disclosure-card>.card-head.products-heading{flex-direction:row!important;align-items:center!important;justify-content:space-between!important}
+ .bulk-delete-toolbar [data-delete-selected]:disabled{display:none!important}
+ .mobile-cards tbody tr.rs8-compact-row td:has(> .rs8-expand-row){flex-wrap:wrap}
+ .mobile-cards tbody tr.rs8-compact-row td>.rs8-expand-row{flex:1 1 100%}
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row.rs8-product-has-select td:nth-child(3),
+ #rs8-products.mobile-cards tbody tr.rs8-product-mobile-row:not(.rs8-product-has-select) td:nth-child(2){text-align:left!important}
+}
+
+/* Tablet touch layouts also have an always-available quick-action bar; do not
+   duplicate its launch buttons farther down the page. */
+@media screen and (min-width:721px) and (max-width:920px){
+ .rs8-js-enabled .products-v56-banner{display:none!important}
+ .rs8-js-enabled .products-main-card .products-toolbar-actions{display:none!important}
+ .rs8-js-enabled .rs8-inline-action-duplicated{display:none!important}
+ .rs8-js-enabled .main-content[data-rs8-page="users"] .admin-edit-launch{display:none!important}
+ .rs8-js-enabled .main-content[data-rs8-page="account"] .account-settings-grid .rs8-modal-trigger{display:none!important}
+ .rs8-js-enabled .rs8-transfer-top-action{display:none!important}
+}
+
+/* v6.2 — Single, consistent Inventory Tools disclosure on phone and desktop.
+   The receiving/dispatch/stock workflows and form posting are unchanged. */
+.rs8-inventory-tools{position:relative;min-width:210px;max-width:100%;margin-left:auto;z-index:10}
+.rs8-inventory-tools>summary{display:flex;align-items:center;justify-content:space-between;gap:15px;min-height:45px;padding:10px 15px;
+  border:1px solid #dbe4ef;border-radius:11px;background:#fff;color:#30445f;font-size:13px;font-weight:850;
+  list-style:none;cursor:pointer;user-select:none}
+.rs8-inventory-tools>summary::-webkit-details-marker{display:none}
+.rs8-inventory-tools>summary::marker{content:""}
+.rs8-inventory-tools>summary:focus-visible{outline:3px solid #e76b7b;outline-offset:2px}
+.rs8-inventory-tools[open]>summary{color:#c42c44;border-color:#dc9fac;background:#fff7f8;border-radius:11px 11px 0 0}
+.rs8-inventory-tools-body{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:12px;
+  border:1px solid #dbe4ef;border-top:0;border-radius:0 0 12px 12px;background:#fff;box-shadow:0 14px 30px #17243b1a}
+.rs8-inventory-tools-body>.btn{width:100%;max-width:none;min-width:0;min-height:44px;padding:10px 12px;text-align:center;white-space:normal;justify-content:center}
+.rs8-js-enabled #rs8-transfer-panel.rs8-inventory-transfer-inline-hidden{display:none!important}
+@media screen and (min-width:921px){
+  .rs8-inventory-tools-body{position:absolute;right:0;top:calc(100% - 1px);width:260px}
+}
+@media screen and (max-width:920px){
+  .main-content[data-rs8-page="inventory"] .rs8-stocks-toolbar{display:flex!important;justify-content:stretch;align-items:center;margin:0 0 14px}
+  .main-content[data-rs8-page="inventory"] .rs8-stocks-toolbar .right{display:flex!important;width:100%;min-width:0}
+  .main-content[data-rs8-page="inventory"] .rs8-inventory-tools{width:100%;min-width:0;margin:0}
+  .main-content[data-rs8-page="inventory"] .rs8-inventory-tools-body{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .main-content[data-rs8-page="inventory"] .rs8-inventory-tools-body>.rs8-transfer-tool-action{grid-column:1/-1}
+}
+@media screen and (max-width:720px){
+  .main-content[data-rs8-page="inventory"] .rs8-stocks-toolbar{margin-top:0;padding:0}
+  .rs8-inventory-tools>summary{min-height:47px;font-size:13px}
+  .rs8-inventory-tools-body{gap:8px;padding:10px}
+  .rs8-inventory-tools-body>.btn{min-height:47px;font-size:12px}
+}
+@media print{
+  .rs8-inventory-tools{display:none!important}
+  .rs8-js-enabled #rs8-transfer-panel.rs8-inventory-transfer-inline-hidden{display:none!important}
+}
+
+
+/* RS8 v6.3 — Desktop alignment; inventory tools remain mobile/tablet only. */
+.rs8-desktop-stock-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap;min-width:0}
+.rs8-desktop-stock-actions>.btn{flex:0 0 auto}
+@media screen and (min-width:921px){
+  .main-content[data-rs8-page="inventory"] .rs8-inventory-tools{display:none!important}
+  .main-content[data-rs8-page="inventory"] .rs8-stocks-toolbar{align-items:center;justify-content:space-between}
+  .main-content[data-rs8-page="inventory"] .rs8-stocks-toolbar>.right{margin-left:auto;justify-content:flex-end}
+  .main-content[data-rs8-page="inventory"] .rs8-desktop-stock-actions{display:flex}
+  /* Reserve separate space for title, real action and dynamically added collapse button. */
+  .main-content[data-rs8-page="activity"] .rs8-ledger-header,
+  .main-content[data-rs8-page="audits"] .rs8-audits-list-header,
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading{
+    display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;
+    align-items:center;column-gap:15px;row-gap:10px;
+    justify-content:initial!important;flex-wrap:nowrap!important;
+  }
+  .main-content[data-rs8-page="activity"] .rs8-ledger-header>:first-child,
+  .main-content[data-rs8-page="audits"] .rs8-audits-list-header>:first-child,
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>:first-child{
+    min-width:0;grid-column:1;grid-row:1;
+  }
+  .main-content[data-rs8-page="activity"] .rs8-ledger-export{
+    grid-column:2;grid-row:1;justify-self:end;align-self:center;white-space:nowrap;min-height:42px;
+  }
+  .main-content[data-rs8-page="audits"] .rs8-audits-list-header>.tag{
+    grid-column:2;grid-row:1;justify-self:end;align-self:center;white-space:nowrap;margin:0;
+  }
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>.products-toolbar-actions{
+    grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:flex-end;
+    flex-wrap:nowrap;gap:10px;justify-self:end;min-width:0;margin:0;
+  }
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>.products-toolbar-actions>.btn,
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>.products-toolbar-actions .rs8-modal-trigger{
+    align-self:center;min-height:42px;white-space:normal;margin:0;
+  }
+  .main-content[data-rs8-page="activity"] .rs8-ledger-header>.rs8-section-toggle,
+  .main-content[data-rs8-page="audits"] .rs8-audits-list-header>.rs8-section-toggle,
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>.rs8-section-toggle{
+    grid-column:3;grid-row:1;margin:0;justify-self:end;align-self:center;
+  }
+  .main-content[data-rs8-page="account"] .account-settings-grid [data-for-modal-action="account_password"],
+  .main-content[data-rs8-page="account"] .account-settings-grid form[data-modal-action="account_password"]{
+    margin-top:18px;
+  }
+}
+/* At intermediate desktop/tablet width, wrap the product heading before buttons collide. */
+@media screen and (min-width:921px) and (max-width:1179px){
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading{
+    grid-template-columns:minmax(0,1fr) auto;
+  }
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>:first-child{grid-column:1/-1;grid-row:1}
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>.products-toolbar-actions{grid-column:1;grid-row:2;justify-self:start}
+  .main-content[data-rs8-page="products"] .products-main-card>.products-heading>.rs8-section-toggle{grid-column:2;grid-row:2}
+  .main-content[data-rs8-page="audits"] .rs8-audits-list-header{grid-template-columns:minmax(0,1fr) auto}
+  .main-content[data-rs8-page="audits"] .rs8-audits-list-header>.tag{grid-column:1;grid-row:2;justify-self:start}
+  .main-content[data-rs8-page="audits"] .rs8-audits-list-header>.rs8-section-toggle{grid-column:2;grid-row:1/3}
+}
+@media screen and (max-width:920px){
+  .main-content[data-rs8-page="inventory"] .rs8-desktop-stock-actions{display:none!important}
+  .main-content[data-rs8-page="inventory"] .rs8-inventory-tools{display:block}
+}
+@media print{
+  .rs8-desktop-stock-actions{display:none!important}
+}

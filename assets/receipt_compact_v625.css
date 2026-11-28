@@ -1,0 +1,103 @@
+/* v6.25 compact document entry: show actions and verified fields, not OCR internals. */
+.rs8-receiving-panel .rs8-receipt-widget,
+.rs8-receipt-widget{
+  padding:13px!important;
+  background:#fbfcfe!important;
+  border:1px solid #e0e7f0!important;
+  border-radius:12px!important;
+  margin:0 0 12px!important;
+  overflow:visible;
+}
+.rs8-receipt-widget .rs8-receipt-heading{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:0 0 11px!important;
+}
+.rs8-receipt-widget .rs8-receipt-heading>strong{
+  font-size:13px!important;line-height:1.4;color:#182b46;
+}
+.rs8-receipt-widget .rs8-receipt-head-tag{
+  align-self:center;white-space:normal;font-size:9px;color:#61748b;
+  background:#eef2f7;padding:5px 8px;
+}
+.rs8-receipt-widget .rs8-file-pickers{margin:0;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rs8-receipt-widget .rs8-upload-tile{min-height:72px;padding:10px;gap:9px}
+.rs8-receipt-widget .rs8-upload-copy>small{font-size:10px;max-height:31px;overflow:hidden;line-height:1.4}
+.rs8-receipt-widget .rs8-upload-icon{width:31px;height:31px;font-size:18px}
+.rs8-receipt-widget .rs8-upload-action{padding:6px 8px}
+.rs8-receipt-widget .rs8-document-metadata{
+  padding:13px;margin:12px 0 0;border:1px solid #e1e8f1;
+  background:#fff;border-radius:10px;
+}
+.rs8-receipt-widget .rs8-receipt-source-grid{margin-bottom:0;gap:10px}
+.rs8-receipt-widget .rs8-receipt-source-grid .field{margin:0}
+.rs8-receipt-widget .rs8-receiving-doc-date{margin:10px 0 0;padding-top:10px}
+.rs8-receipt-widget .rs8-detection-hint,
+.rs8-receipt-widget .rs8-reference-hint,
+.rs8-receipt-widget .rs8-date-extract-hint{display:none!important}
+.rs8-receipt-widget .rs8-detection-hint.is-review,
+.rs8-receipt-widget .rs8-reference-hint.rs8-reference-review,
+.rs8-receipt-widget .rs8-date-extract-hint.is-review{display:block!important}
+.rs8-receipt-widget .rs8-scan-details{
+  margin:11px 0 0;border:1px solid #e0e6ef;border-radius:9px;background:#fff;
+  min-width:0;
+}
+.rs8-receipt-widget .rs8-scan-details>summary{
+  list-style:none;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;padding:9px 11px;cursor:pointer;font-size:11px;font-weight:750;
+  color:#435e7d;
+}
+.rs8-receipt-widget .rs8-scan-details>summary::-webkit-details-marker{display:none}
+.rs8-receipt-widget .rs8-scan-details>summary:after{
+  content:'⌄';font-size:17px;line-height:10px;color:#687e94;
+}
+.rs8-receipt-widget .rs8-scan-details[open]>summary:after{transform:rotate(180deg)}
+.rs8-receipt-widget .rs8-scan-details>summary span{margin-left:auto;font-size:10px;font-weight:500;color:#8899ad}
+.rs8-receipt-widget .rs8-scan-details .rs8-ocr-comparison,
+.rs8-receipt-widget .rs8-scan-details .rs8-image-quality{margin:6px 10px 10px;padding:10px}
+.rs8-receipt-widget .rs8-scan-details .rs8-receipt-text-details{margin:8px 10px 10px}
+.rs8-receipt-widget .rs8-review-text-button{margin:9px 0 0;min-height:34px}
+.rs8-receipt-widget .rs8-receipt-ocr-buttons{margin:9px 0!important;justify-content:flex-end}
+.rs8-receipt-widget .rs8-receipt-ocr-buttons .btn{flex:0 0 auto;padding:8px 12px!important;min-height:34px;font-size:11px!important}
+.rs8-receipt-widget .rs8-receipt-status{
+  margin:9px 0 0!important;min-height:0;background:#f0f5fa!important;
+  padding:9px 11px!important;font-size:11px!important;color:#365571;
+  border:1px solid #e1eaf4;
+}
+.rs8-receipt-widget .rs8-receipt-status.rs8-receipt-error{
+  color:#a23837!important;background:#fff0ec!important;border-color:#f0c3bd;
+}
+.rs8-receipt-widget .rs8-receipt-review{margin-top:13px!important;padding-top:11px}
+.rs8-receipt-widget .rs8-review-head{
+  display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:9px;
+  margin-bottom:10px;padding:0;
+}
+.rs8-receipt-widget .rs8-review-head strong{font-size:14px}
+.rs8-receipt-widget .rs8-review-head .btn{padding:8px 10px;font-size:11px}
+.rs8-receipt-widget .rs8-line-reconciliation{
+  padding:11px!important;margin:0 0 12px!important;background:#fff;
+}
+.rs8-receipt-widget .rs8-line-reconcile-top{margin-bottom:7px}
+.rs8-receipt-widget .rs8-line-reconciliation .field>span{font-size:11px}
+.rs8-receipt-widget .rs8-line-reconciliation input[type=number]{min-height:37px;max-width:170px}
+.rs8-receipt-widget .rs8-line-reconciliation p{font-size:11px;margin:7px 0 0}
+.rs8-receipt-widget .rs8-review-row{gap:9px!important;padding:11px!important}
+.rs8-receipt-widget .rs8-match-suggestions>small{display:none}
+.rs8-receipt-widget .rs8-unrecognized{font-size:11px}
+.rs8-receipt-widget .rs8-unrecognized small{line-height:1.45}
+.rs8-receipt-widget .rs8-intake-draft-action{padding:10px}
+.rs8-receipt-widget .opening-attestation{
+  padding:11px!important;background:#f8fafc;border:1px solid #dde6ef;
+}
+.rs8-receipt-widget .opening-attestation span{color:#37506b;font-size:11px}
+.rs8-receiving-panel .rs8-receipt-widget+.field{margin-top:10px}
+@media(max-width:530px){
+  .rs8-receipt-widget .rs8-receipt-heading{align-items:flex-start;flex-direction:column;gap:6px}
+  .rs8-receipt-widget .rs8-file-pickers{grid-template-columns:1fr}
+  .rs8-receipt-widget .rs8-upload-tile{min-height:64px}
+  .rs8-receipt-widget .rs8-review-head{flex-wrap:wrap}
+  .rs8-receipt-widget .rs8-scan-details>summary span{font-size:9px}
+}
+
+/* One concise confirmation after Apply; extra internal banners are redundant. */
+.rs8-receipt-widget .rs8-receipt-applied{display:none!important}
+.rs8-receiving-panel .rs8-upload-lines-feedback{padding:9px 11px;margin-top:10px;font-size:11px}

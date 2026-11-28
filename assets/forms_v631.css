@@ -1,0 +1,17 @@
+/* RS8 v6.31 | source/destination parties, password controls, confirmation fallback */
+.rs8-party-field{margin:10px 0 12px}
+.rs8-required{color:#cf2c42}
+.rs8-party-hint{font-size:11px;line-height:1.45;color:#657893;margin:-5px 0 12px}
+.rs8-party-hint.is-error{color:#b2512f}
+input[data-rs8-customer-upload][readonly]{background:#edf3f8;border-color:#cedded;color:#213451;cursor:default;font-weight:650}
+.rs8-password-wrap{position:relative;display:block;width:100%;min-width:0}
+.rs8-password-wrap input{width:100%!important;box-sizing:border-box;padding-right:50px!important}
+.rs8-password-eye{border:0;border-radius:8px;background:transparent;color:#536783;position:absolute;right:6px;top:50%;transform:translateY(-50%);width:38px;height:36px;display:grid;place-items:center;cursor:pointer;z-index:2}
+.rs8-password-eye:hover,.rs8-password-eye:focus-visible{color:#c3293f;background:#edf3f8}
+.rs8-password-eye:focus-visible{outline:2px solid #ba2940;outline-offset:1px}
+.rs8-entry-reset-dialog{border:1px solid #dbe3ed;background:#fff;border-radius:15px;box-shadow:0 25px 95px #0d21354a;max-width:min(460px,calc(100% - 30px));padding:22px 25px;color:#1d2a40}
+.rs8-entry-reset-dialog::backdrop{background:rgba(13,23,39,.62)}
+.rs8-entry-reset-dialog h3{font-size:1.15rem;margin:0 0 8px}
+.rs8-entry-reset-dialog p{font-size:13px;line-height:1.6}
+.rs8-entry-reset-dialog-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:18px}
+@media(max-width:550px){.rs8-entry-reset-dialog-actions .btn{flex:1}}
