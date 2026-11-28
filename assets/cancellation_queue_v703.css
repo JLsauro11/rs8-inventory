@@ -91,3 +91,7 @@
 }
 @media(max-width:390px){.rs8-cq-card-actions{grid-template-columns:minmax(0,1fr)}}
 @media print{.rs8-cq-status-tabs,.rs8-cq-card-actions{display:none!important}}
+
+/* Use the available approval workspace at desktop zoom levels. */
+.main-content[data-rs8-page="approvals"]{max-width:none}
+.rs8-cq-compact .rs8-cancel-review-panel{box-sizing:border-box}

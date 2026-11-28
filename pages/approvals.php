@@ -58,13 +58,10 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
 <div class="rs8-cq-count" role="status"><strong>Showing <?=number_format($cq['first'])?>–<?=number_format($cq['last'])?> of <?=number_format($cq['total'])?> matching requests</strong><span><?=number_format(array_sum($cq['counts']))?> total · <?=number_format($pendingChangeCount)?> pending</span></div>
 <div class="rs8-cancellation-list">
 <?php foreach($changes as $c):
-    $sameUser=(int)$c['requested_by']===u_id();
     $isPending=$c['status']==='pending';
     $stockVoid=($c['operation']??'legacy')==='stock_void';
-    $ownAdmin=$sameUser&&$canCancelApprove;
     $reviewable=$isPending&&$canCancelApprove;
     $focused=(int)$cf['cancellation']===(int)$c['id'];
-    $focusStock=$stockVoid&&$reviewable&&$focused;
     $showReview=$reviewable&&$focused;
 ?>
 <article class="rs8-cancellation-row rs8-cq-compact<?=$showReview?' rs8-cancel-reviewable rs8-void-focused-review':''?>" id="cancellation-request-<?=(int)$c['id']?>">

@@ -14,4 +14,18 @@ check708(!rs8_void_line_requires_count($line),'Separate void can use existing ve
 $line['later_audits']=[['id'=>3,'counted_qty'=>1083]];
 check708(rs8_void_line_requires_count($line),'Zero variance audit must require recount');
 check708(rs8_void_has_conflicts([$line]),'Audit detected without stock movement');
-echo "PASS: v7.08 ledger balance and zero-variance audits.\n";
+function all(string $sql,array $args=[]): array {
+    if(str_contains($sql,"movement_type<>'void_reversal'"))return [['id'=>10,'product_id'=>1,'bin_id'=>2,'qty_change'=>3,'movement_type'=>'receipt']];
+    if(str_contains($sql,'FROM receiving_lines'))return [['product_id'=>1,'bin_id'=>2,'qty_change'=>3,'movement_type'=>'receipt']];
+    if(str_contains($sql,"movement_type='void_reversal'"))return $GLOBALS['reversed'];
+    throw new RuntimeException('Unexpected fixture query');
+}
+function docno(string $prefix,int $id): string {return $prefix.'-'.str_pad((string)$id,6,'0',STR_PAD_LEFT);}
+$c=['id'=>5,'record_type'=>'receiving','record_id'=>19,'status'=>'approved','operation'=>'stock_void','review_note'=>'Verified'];
+$source=['id'=>19,'status'=>'cancelled'];
+$GLOBALS['reversed']=[['product_id'=>1,'bin_id'=>2,'qty_change'=>-3,'reference_no'=>'VOID-000005']];
+rs8_v708_verify_approved_void($c,$source);
+$GLOBALS['reversed'][0]['qty_change']=-6;blocked708(fn()=>rs8_v708_verify_approved_void($c,$source));
+$GLOBALS['reversed'][0]['qty_change']=-3;$GLOBALS['reversed'][0]['reference_no']='VOID-000002';blocked708(fn()=>rs8_v708_verify_approved_void($c,$source));
+$GLOBALS['reversed'][0]['reference_no']='VOID-000005';$GLOBALS['reversed'][]=$GLOBALS['reversed'][0];blocked708(fn()=>rs8_v708_verify_approved_void($c,$source));
+echo "PASS: v7.08 ledger balance, zero-variance audits and exact approved void checks.\n";

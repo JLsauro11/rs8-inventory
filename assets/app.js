@@ -301,6 +301,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if(formAction==='receiving_create'||formAction==='outbound_create')form.dispatchEvent(new CustomEvent('rs8:modal-close'));
       form.dispatchEvent(new CustomEvent('rs8:modal-reset'));
       form.reset();
+      // Clear the original ID when abandoning a replacement upload.
+      if(!form.querySelector('[name="receipt_draft_id"]')){
+        const original=form.querySelector('[name="replacement_record_id"]');
+        if(original){original.defaultValue='';original.value='';original.closest('details')?.removeAttribute('open');}
+      }
       // Server-approved OCR drafts are restored from their immutable resume
       // payload instead of losing existing approved document information.
       if(form.querySelector('[name="receipt_draft_id"]'))form.dispatchEvent(new CustomEvent('rs8:restore-approved-draft'));
@@ -398,6 +403,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   // Existing bookmarks with product edit query still open the modal automatically.
   const params = new URLSearchParams(window.location.search);
+  const replacement = params.get('replace_record');
+  if(replacement && /^\d+$/.test(replacement) && !document.querySelector('[data-flash]')){
+    const action = params.get('page')==='receivings'?'receiving_create':params.get('page')==='releasings'?'outbound_create':'';
+    const form=forms.get(action);
+    const field=form?.querySelector('[name="replacement_record_id"]');
+    if(field && field.value===replacement) requestAnimationFrame(()=>form.__rs8OpenModal?.('Create corrected replacement'));
+  }
   const preselected = params.get('edit');
   if (preselected && params.get('page') === 'products' && !document.querySelector('[data-flash]')) {
     const form = forms.get('product_save');
