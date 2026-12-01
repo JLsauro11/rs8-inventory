@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.08
+# RS8 Inventory Control v7.09
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -47,3 +47,6 @@ Stock voids validate complete ledger balance under locks and after applying each
 Controlled scanned-document replacements require System Maintenance > Database Upgrades > v7.08. Admin selects an approved cancelled original, in the same direction and warehouse, and uploads a corrected document matching the reference or file. DR-only voids or already-replaced originals are ineligible. History and evidence remain immutable; posting and revision linkage are atomic. Product verification drafts retain replacement context. No reset required. Manual entries are outside the scanned-document revision workflow. Verify MySQL migration, duplicate protection and rollback on staging.
 
 Cancellation queue uses compact summary cards, status tabs, collapsible advanced filters, full-width focused review, and responsive action controls. No approval authorization has changed. Review the rendered browser UI at narrow and desktop widths before deploying.
+
+## v7.09 — Stock preview database compatibility and diagnostics
+Split the subsequent zero-variance audit lookup into two simple prepared statements: original movement timestamp and later physical audits. Same-second and undated approved zero-variance counts require review; a missing original timestamp or any database error fails closed. Stock-versus-ledger verification runs per line in both read-only preview and locked approval. Database errors identify the failed stage and SQLSTATE/driver code, with details in the server error log; no stock safety guard is removed. No new migration or reset is needed for this hotfix; the previous v7.08 migration is still required for controlled receipt replacement if not yet installed. Run tests/void_database_v709.test.php and validate the preview and approval on a staging MySQL copy. Exact cause of an already reported live PDO error remains unconfirmed without its diagnostic code or server log.

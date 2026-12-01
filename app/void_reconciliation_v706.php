@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/void_policy_v707.php';
+require_once __DIR__.'/void_database_v709.php';
 
 /** v7.06: preview and reconciliation of a posted stock void. No ledger rows are removed. */
 const RS8_VOID_RECORD_ONLY_PREFIX='RS8 V7.06 RECORD ONLY: ';
@@ -60,20 +61,20 @@ function rs8_void_snapshot_token(string $kind,int $id,array $lines): string {
 /** Read-only preview on GET; use the same snapshot under existing write/row locks on POST. */
 function rs8_void_snapshot(string $kind,array $row,bool $locked=false): array {
     $id=(int)$row['id'];
-    $plan=rs8_void_plan($kind,$row);
+    $plan=rs8_void_db_step_v709('original ledger plan',$kind,$id,static fn()=>rs8_void_plan($kind,$row));
     $verifiedSource=rs8_void_source_verified($kind,$row);
     $sourceRequiresCount=in_array($kind,['receiving','outbound'],true)&&!$verifiedSource;
     $lines=[];
     foreach($plan as $m){
         $pid=$m['product_id'];$bin=$m['bin_id'];$delta=$m['qty_change'];
-        if($locked)one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
-        $b=assert_bin($bin);
-        $stock=$locked?lock_stock($pid,$bin):(int)scalar('SELECT qty FROM stock_balances WHERE product_id=? AND bin_id=?',[$pid,$bin]);
-        if($locked)rs8_v708_assert_balance($pid,$bin,$stock);
-        $reserved=$b['type']==='available'?reservation($pid,$bin):0;
-        $last=(int)scalar('SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE source_type=? AND source_id=? AND product_id=? AND bin_id=?',[$kind,$id,$pid,$bin]);
-        $latest=(int)scalar('SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE product_id=? AND bin_id=?',[$pid,$bin]);
-        $later=all("SELECT m.id,m.qty_change,m.movement_type,m.source_type,m.source_id,m.reference_no,m.created_at,
+        if($locked)rs8_void_db_step_v709('bin lock',$kind,$id,static fn()=>one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]),$pid,$bin);
+        $b=rs8_void_db_step_v709('storage bin',$kind,$id,static fn()=>assert_bin($bin),$pid,$bin);
+        $stock=rs8_void_db_step_v709('stock balance',$kind,$id,static fn()=>$locked?lock_stock($pid,$bin):(int)scalar('SELECT qty FROM stock_balances WHERE product_id=? AND bin_id=?',[$pid,$bin]),$pid,$bin);
+        rs8_void_db_step_v709('stock versus movement ledger',$kind,$id,static fn()=>rs8_v708_assert_balance($pid,$bin,$stock),$pid,$bin);
+        $reserved=$b['type']==='available'?rs8_void_db_step_v709('stock reservations',$kind,$id,static fn()=>reservation($pid,$bin),$pid,$bin):0;
+        $last=rs8_void_db_step_v709('original movement ID',$kind,$id,static fn()=>(int)scalar('SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE source_type=? AND source_id=? AND product_id=? AND bin_id=?',[$kind,$id,$pid,$bin]),$pid,$bin);
+        $latest=rs8_void_db_step_v709('latest movement ID',$kind,$id,static fn()=>(int)scalar('SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE product_id=? AND bin_id=?',[$pid,$bin]),$pid,$bin);
+        $later=rs8_void_db_step_v709('later stock corrections',$kind,$id,static fn()=>all("SELECT m.id,m.qty_change,m.movement_type,m.source_type,m.source_id,m.reference_no,m.created_at,
             CASE WHEN m.movement_type='audit_adjust' AND m.source_type='audit' AND EXISTS (SELECT 1 FROM audits a WHERE a.id=m.source_id AND a.status IN ('approved','closed')) THEN 1
                  WHEN m.movement_type IN ('adjust_short','adjust_over') AND m.source_type='adjustment' AND EXISTS (SELECT 1 FROM inventory_adjustments a WHERE a.id=m.source_id AND a.status='posted') THEN 1
                  ELSE 0 END AS correction_active,
@@ -82,11 +83,12 @@ function rs8_void_snapshot(string $kind,array $row,bool $locked=false): array {
                  AND EXISTS (SELECT 1 FROM cancellation_requests c WHERE c.record_type=m.source_type AND c.record_id=m.source_id AND c.operation='stock_void' AND c.status='approved' AND m.reference_no=CONCAT('VOID-',LPAD(c.id,GREATEST(6,CHAR_LENGTH(c.id)),'0')))
                  AND ((m.source_type='receiving' AND EXISTS (SELECT 1 FROM receivings r WHERE r.id=m.source_id AND r.status='cancelled')) OR (m.source_type='outbound' AND EXISTS (SELECT 1 FROM outbounds o WHERE o.id=m.source_id AND o.status='cancelled')))
                  THEN 1 ELSE 0 END AS independent_void
-            FROM stock_movements m WHERE m.product_id=? AND m.bin_id=? AND m.id>? AND m.movement_type IN ('audit_adjust','adjust_short','adjust_over','opening_reversal','void_reversal') ORDER BY m.id ASC",[$kind,$id,$pid,$bin,$last]);
+            FROM stock_movements m WHERE m.product_id=? AND m.bin_id=? AND m.id>? AND m.movement_type IN ('audit_adjust','adjust_short','adjust_over','opening_reversal','void_reversal') ORDER BY m.id ASC",[$kind,$id,$pid,$bin,$last]),$pid,$bin);
         // Zero-variance audits have no ledger movement but may supersede older posting assumptions.
-        $laterAudits=all("SELECT a.id,a.audit_no,a.approved_at,al.counted_qty FROM audits a JOIN audit_lines al ON al.audit_id=a.id WHERE a.bin_id=? AND al.product_id=? AND a.status IN ('approved','closed') AND al.counted_qty=al.system_qty AND a.approved_at >= (SELECT created_at FROM stock_movements WHERE id=?) AND NOT (?='audit' AND a.id=?) ORDER BY a.approved_at,a.id",[$bin,$pid,$last,$kind,$id]);
-        $product=one('SELECT sku,name FROM products WHERE id=?',[$pid]);
-        $lines[]=$m+['verified_source'=>$verifiedSource,'source_requires_count'=>$sourceRequiresCount,'stock'=>$stock,'reserved'=>$reserved,'latest'=>$latest,'later'=>$later,'later_audits'=>$laterAudits,'bin_type'=>$b['type'],'bin_label'=>bin_label($bin),'name'=>(string)($product['name']??('Product #'.$pid)),'sku'=>(string)($product['sku']??'')];
+        $laterAudits=rs8_void_later_audits_v709($kind,$id,$pid,$bin,$last);
+        $product=rs8_void_db_step_v709('product details',$kind,$id,static fn()=>one('SELECT sku,name FROM products WHERE id=?',[$pid]),$pid,$bin);
+        $binLabel=rs8_void_db_step_v709('bin label',$kind,$id,static fn()=>bin_label($bin),$pid,$bin);
+        $lines[]=$m+['verified_source'=>$verifiedSource,'source_requires_count'=>$sourceRequiresCount,'stock'=>$stock,'reserved'=>$reserved,'latest'=>$latest,'later'=>$later,'later_audits'=>$laterAudits,'bin_type'=>$b['type'],'bin_label'=>$binLabel,'name'=>(string)($product['name']??('Product #'.$pid)),'sku'=>(string)($product['sku']??'')];
     }
     return ['lines'=>$lines,'token'=>rs8_void_snapshot_token($kind,$id,$lines)];
 }
@@ -136,11 +138,18 @@ function rs8_void_preview_form(string $kind,int $id): string {
     try{
         $catalog=rs8_cancel_catalog();
         if(!isset($catalog[$kind]))throw new RuntimeException('Unknown transaction type.');
-        rs8_cancel_location($kind,$id);
-        $row=one('SELECT * FROM '.$catalog[$kind]['table'].' WHERE id=?',[$id])??throw new RuntimeException('Original record unavailable.');
-        $snapshot=rs8_void_snapshot($kind,$row);
-        foreach($snapshot['lines'] as $line)rs8_v708_assert_balance($line['product_id'],$line['bin_id'],$line['stock']);
-    }catch(Throwable $e){return '<p class="alert warning">Stock preview unavailable: '.h($e instanceof PDOException?'Database validation unavailable. Reload or contact Admin.':$e->getMessage()).' Approval is blocked until a valid preview is loaded; rejection remains available.</p>';}
+        $snapshot=rs8_void_db_step_v709('original document lookup',$kind,$id,static function()use($catalog,$kind,$id){
+            rs8_cancel_location($kind,$id);
+            $row=one('SELECT * FROM '.$catalog[$kind]['table'].' WHERE id=?',[$id])??throw new RuntimeException('Original record unavailable.');
+            return rs8_void_snapshot($kind,$row);
+        });
+    }catch(Throwable $e){
+        if($e instanceof PDOException||!($e instanceof RuntimeException)){
+            error_log('RS8 stock void v7.09 [preview] source='.$kind.' #'.$id.' '.substr(str_replace(["\r","\n"],' ',$e->getMessage()),0,1000));
+            $message='Unexpected preview validation failure (v7.09). See the server error log.';
+        }else $message=$e->getMessage();
+        return '<div class="alert warning" role="alert"><strong>Stock preview unavailable</strong><p>'.h($message).'</p><p>Approval is blocked until a valid preview is loaded. Rejection remains available.</p></div>';
+    }
     $lines=$snapshot['lines'];$conflicts=rs8_void_has_conflicts($lines);$recordOnly=rs8_void_can_offer_record_only($lines);
     $required=0;foreach($lines as $line)if(rs8_void_line_requires_count($line))$required++;
     $out='<section class="rs8-void-preview" data-void-preview aria-label="Stock reversal preview"><div class="rs8-void-preview-heading"><div><h4>Stock reversal preview</h4><p class="note">Exact original posting reversed per product and bin. Live balances are rechecked on approval.</p></div><span class="pill '.($required?'warning':'success').'">'.($required?$required.' line(s) require verification':'No mandatory recount').'</span></div>';
@@ -167,7 +176,7 @@ function rs8_void_preview_form(string $kind,int $id): string {
         $out.='</div>';
         $auditCount=count($line['later_audits']??[]);
         $out.='<details class="rs8-void-history"><summary>'.count($line['later']).' later correction(s)'.($auditCount?' · '.$auditCount.' later zero-variance audit(s)':'').' · Movement history</summary>';
-        if($auditCount){$out.='<ul class="rs8-void-evidence-list">';foreach(array_slice($line['later_audits'],0,20) as $a)$out.='<li>Audit '.h($a['audit_no']).' · '.h((string)$a['approved_at']).' · verified '.number_format((int)$a['counted_qty']).' PCS (zero variance; recount required)</li>';$out.='</ul>';}
+        if($auditCount){$out.='<ul class="rs8-void-evidence-list">';foreach(array_slice($line['later_audits'],0,20) as $a)$out.='<li>Audit '.h($a['audit_no']).' · '.h((string)($a['approved_at']??'approval date unavailable')).' · verified '.number_format((int)$a['counted_qty']).' PCS (zero variance; recount required)</li>';$out.='</ul>';}
         if($line['later']){
             $out.='<ul class="rs8-void-evidence-list">';
             foreach(array_slice($line['later'],0,20) as $m){

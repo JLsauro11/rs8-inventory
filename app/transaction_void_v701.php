@@ -124,7 +124,7 @@ function rs8_void_apply(string $kind,array $row,string $reason,int $requestId,ar
         foreach($r['evidence'] as $mid) audit_event('void_record_evidence_v706',$kind,$id,'movement='.$mid.'; request='.$requestId.'; product='.$m['product_id'].'; bin='.$m['bin_id'].'; confirmed offset for original document.');
         $after=lock_stock($m['product_id'],$m['bin_id']);
         if($after!==$r['target'])throw new RuntimeException('Stock void result differs from the verified target. Entire approval rolled back.');
-        rs8_v708_assert_balance($m['product_id'],$m['bin_id'],$after);
+        rs8_void_db_step_v709('post-reversal ledger check',$kind,$id,static fn()=>rs8_v708_assert_balance($m['product_id'],$m['bin_id'],$after),$m['product_id'],$m['bin_id']);
     }
     switch($kind){
         case 'receiving':q("UPDATE receivings SET status='cancelled' WHERE id=?",[$id]);break;
