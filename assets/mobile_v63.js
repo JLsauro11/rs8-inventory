@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'rs8-release-stock-review': ['verified product','checked pcs','available pcs','stock check','actions'],
         'rs8-release-lines': ['product','requested','available pcs','stock check','physically shipped','actions'],
         'rs8-inbound': ['document','official reference','status','open'],
-        'rs8-outbound': ['request / dr','customer name','status','open'],
+        'rs8-outbound': ['request / dr','official reference','customer name','status','open'],
         'rs8-notification-list': ['select','notification','read status','action'],
         'rs8-transfer-history': ['reference','item','qty (pcs)','status','action']
       };

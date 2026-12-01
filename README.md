@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.09
+# RS8 Inventory Control v7.10
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -50,3 +50,6 @@ Cancellation queue uses compact summary cards, status tabs, collapsible advanced
 
 ## v7.09 — Stock preview database compatibility and diagnostics
 Split the subsequent zero-variance audit lookup into two simple prepared statements: original movement timestamp and later physical audits. Same-second and undated approved zero-variance counts require review; a missing original timestamp or any database error fails closed. Stock-versus-ledger verification runs per line in both read-only preview and locked approval. Database errors identify the failed stage and SQLSTATE/driver code, with details in the server error log; no stock safety guard is removed. No new migration or reset is needed for this hotfix; the previous v7.08 migration is still required for controlled receipt replacement if not yet installed. Run tests/void_database_v709.test.php and validate the preview and approval on a staging MySQL copy. Exact cause of an already reported live PDO error remains unconfirmed without its diagnostic code or server log.
+
+## v7.10 — Releasing official reference
+The Releasing list displays the verified original invoice or packing-slip reference beside the internal request/DR, with the saved request reference as a fallback for manual and historical releases. The existing text search includes the new column and the mobile summary keeps the reference visible. Missing references display a dash; no stock, approval, document revision or database schema changes are required.
