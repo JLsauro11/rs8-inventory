@@ -12,7 +12,6 @@
 .rs8-void-verified-note{padding:10px 12px;border:1px solid #cfe4d9;border-radius:8px;color:#215840;background:#f0f8f3;line-height:1.5}
 .rs8-void-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}
 .rs8-void-options .field,.rs8-void-line-controls .field{min-width:0;margin:0}
-.rs8-void-recount{margin:0}
 .rs8-void-table{min-width:0;display:grid;gap:7px}
 .rs8-void-table-head,.rs8-void-data{display:grid;grid-template-columns:minmax(190px,2.2fr) repeat(4,minmax(70px,.85fr)) minmax(115px,1.25fr);gap:8px;align-items:center;min-width:0}
 .rs8-void-table-head{padding:9px 11px;background:#f0f4f8;border-radius:7px;color:#526175;font-size:11px;font-weight:750}
@@ -40,3 +39,12 @@
 @media(max-width:1100px){.rs8-void-table-head{display:none}.rs8-void-data{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.rs8-void-product{grid-column:1/-1}.rs8-void-status{grid-column:1/-1}.rs8-void-number small,.rs8-void-status>small{display:block}.rs8-void-number{padding:7px;background:#f4f6f9;border-radius:5px}}
 @media(max-width:650px){.rs8-void-preview{padding:10px}.rs8-void-options,.rs8-void-line-controls{grid-template-columns:minmax(0,1fr)}.rs8-void-data{grid-template-columns:repeat(2,minmax(0,1fr))}.rs8-void-row{padding:9px}.rs8-void-line-controls input,.rs8-void-options select{font-size:16px;min-height:44px}.rs8-void-focused-review .rs8-review-buttons{grid-template-columns:minmax(0,1fr);max-width:none}.rs8-void-focused-review .rs8-review-buttons .btn{min-height:46px}}
 @media print{.rs8-void-preview{display:none!important}}
+
+/* v7.11: simplified void review and always-visible action requirement. */
+.rs8-void-options{grid-template-columns:minmax(0,1fr)}
+.rs8-void-options>.field{max-width:640px}
+.rs8-cancel-reason-help{display:block;font-size:12px;color:#53647a;line-height:1.5}
+.rs8-void-form-message{margin:0;overflow-wrap:anywhere;line-height:1.5}
+.rs8-void-form-message[data-state=waiting]{color:#805016;background:#fff7e9;border:1px solid #f0dfb9}
+.rs8-void-form-message[data-state=ready]{border:1px solid #cfe4d9}
+.rs8-void-form-message[data-state=blocked]{border:1px solid #f0cfd5}

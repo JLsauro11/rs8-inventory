@@ -89,14 +89,15 @@ $pendingPrecheckedRelease=$precheckedReady?all("SELECT o.id,o.doc_no,o.request_r
         <div class="rs8-cancel-panel-heading"><h4>Review decision</h4><small>One decision per request</small></div>
         <?=str_replace('<form ', '<form data-confirm="Submit this review decision? The selected action will be recorded in the audit trail." ', form_open('cancellation_review','stack-form rs8-cancel-review-form'))?>
             <input type="hidden" name="id" value="<?=(int)$c['id']?>">
-            <label class="field"><span>Review remarks / evidence (required)</span><textarea name="review_note" minlength="8" maxlength="<?=$stockVoid?450:500?>" required rows="3" placeholder="Explain the erroneous or duplicate posting and reference the supporting record, or enter the rejection reason."></textarea></label>
+            <label class="field"><span>Reason for decision (required)</span><textarea name="review_note" minlength="8" maxlength="<?=$stockVoid?450:500?>" required rows="3" placeholder="Enter the reason for approval or rejection and any supporting reference."></textarea><small class="rs8-cancel-reason-help">Enter at least 8 characters. Approval stays disabled until a reason is provided.</small></label>
             <?php if($stockVoid):?>
                 <?=rs8_void_preview_form((string)$c['record_type'],(int)$c['record_id'])?>
-                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I verified the erroneous posting and supporting records, checked for prior corrections and confirmed the selected stock effect. Any required counts are actual physical counts.</span></label>
+                <label class="rs8-self-approval-check rs8-review-check"><input type="checkbox" name="confirm_stock_void_review" value="yes" data-rs8-void-review-check><span><b>Required to approve:</b> I verified the erroneous posting and supporting records, checked for prior corrections and confirmed the selected stock effect.</span></label>
             <?php endif;?>
+            <p class="rs8-void-form-message" data-void-form-message role="status" aria-live="polite" data-state="waiting">Enter a reason (at least 8 characters) to enable approval.</p>
             <div class="rs8-review-buttons">
                 <button class="btn danger" type="submit" name="decision" value="reject">Reject request</button>
-                <button class="btn primary" type="submit" name="decision" value="approve" data-rs8-review-approve><?=$stockVoid?'Approve selected resolution':'Approve cancellation'?></button>
+                <button class="btn primary" type="submit" name="decision" value="approve" data-rs8-review-approve disabled><?=$stockVoid?'Approve selected resolution':'Approve cancellation'?></button>
             </div>
         </form>
     </div>

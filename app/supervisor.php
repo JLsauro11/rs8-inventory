@@ -148,8 +148,8 @@ function rs8_cancel_form(string $kind,int $id,string $label='Submit cancellation
     }
     $s=form_open('cancellation_request','stack-form');
     $s.='<input type="hidden" name="record_type" value="'.h($kind).'"><input type="hidden" name="id" value="'.$id.'">';
-    $s.='<label class="field"><span>Reason for cancellation / void</span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="3" placeholder="Explain why this unposted record must be cancelled, or why this dispatched DR must be voided."></textarea></label>';
+    $s.='<label class="field"><span>Reason for cancellation / void (required)</span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="3" placeholder="Explain why the record must be cancelled or the DR voided."></textarea><small class="rs8-cancel-reason-help">Enter at least 8 characters. A reason is required before continuing.</small></label>';
     $admin=rs8_can_review_cancellation();
     $s.='<p class="note">'.($admin?'Admin submission is approved and applied immediately after validation. A dispatched DR-only void does not restore stock.':'Request only; stock and document status do not change until an Admin approves.').'</p>';
-    return $s.'<button class="btn danger" type="submit">'.h($admin?'Approve and cancel / void now':$label).'</button></form>';
+    return $s.'<p class="rs8-void-form-message" data-void-form-message role="status" aria-live="polite" data-state="waiting">Enter a reason (at least 8 characters) to continue.</p><button class="btn danger" type="submit" data-cancel-submit disabled>'.h($admin?'Approve and cancel / void now':$label).'</button></form>';
 }
