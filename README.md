@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.17
+# RS8 Inventory Control v7.18
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -76,3 +76,7 @@ Batch approval requires explicit review of every selected item and supporting do
 
 ## v7.17 — Inventory Adjustment Dates
 New adjustment drafts (single or multiple products) require a valid Document Date and Creation Date. Creation Date defaults to the current application date and is editable; Document Date must be entered. Both date-only metadata fields apply to every selected item. No artificial chronology is imposed. Existing `created_at`, submission/approval/posting times and stock movement times remain system-controlled. Historical manual dates remain NULL, displayed as an em dash rather than invented. The adjustment list supports filtering by Document Date, Creation Date and actual recording date. Run the additive v7.17 Inventory Adjustment Dates migration in System Maintenance before creating new adjustments on an existing database. Existing review, approval and cancellation workflows remain available before migration. No inventory reset required.
+
+## v7.18 — Workflow integrity
+
+No new schema migration or inventory reset. Continue to install any prior pending upgrades, including v7.17. Back up MySQL, live configuration and private storage before deployment. New document reference checks cover manual/scanned entries and active Product Verification drafts per warehouse and direction. An Admin may explicitly replace an approved cancelled manual document using the same reference; scanned documents retain the v7.08 replacement chain. New adjustment/audit snapshots track movement IDs via the existing audit log; older pending counts use a conservative creation-time check. Actual POD must be uploaded in the dedicated Proof of Delivery section; previously delivered records remain unchanged. Existing dispatched documents need a dedicated POD upload before delivery confirmation. Readable evidence and exact original scan verification are required before applicable approvals. No historical ledger entries or dates are rewritten. Multiple active return cases or audits found by Inventory Integrity must be resolved individually. Test on a copy of the live database before deployment; no live MySQL or browser test is implied by this release.

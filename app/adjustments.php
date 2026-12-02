@@ -106,6 +106,7 @@ function rs8_adjustment_draft_locked(int $location,int $bin,int $product,int $ac
     $id=(int)db()->lastInsertId();
     $ref=docno('ADJ',$id);
     q('UPDATE inventory_adjustments SET doc_no=? WHERE id=?',[$ref,$id]);
+    rs8_v718_save_snapshot('adjustment',$id,$bin,$product);
     audit_event('adjustment_drafted','adjustment',$id,$ref.' / '.strtoupper($kind).' / '.($delta>0?'+':'').$delta.' / Document date: '.$dates['document_date'].' / Creation date: '.$dates['creation_date'].' (NO stock posted)');
     return $id;
 }
@@ -153,11 +154,10 @@ function rs8_adjustment_submit_locked(int $id): void {
     rs8_block_pending_cancellation('adjustment',$id);
     if ($a['status']!=='draft') throw new RuntimeException('Only a Draft adjustment may be submitted.');
     if ((int)$a['created_by']!==u_id() && !is_role('admin','warehouse_supervisor','admin_officer')) throw new RuntimeException('Only the requester or a Warehouse Supervisor/Admin can submit this Draft.');
-    if ((int)scalar("SELECT COUNT(*) FROM attachments WHERE record_type='adjustment' AND record_id=?",[$id])<1) {
-        throw new RuntimeException('Upload a physical-count sheet or photo before requesting approval.');
-    }
+    rs8_v718_require_evidence('adjustment',$id,'Upload or restore a readable physical-count sheet or photo before requesting approval.');
     one('SELECT id FROM bins WHERE id=? FOR UPDATE',[(int)$a['bin_id']]);
     rs8_adjustment_audit_block((int)$a['bin_id']);
+    rs8_v718_require_snapshot('adjustment',$a,(int)$a['bin_id'],(int)$a['product_id']);
     $now=lock_stock((int)$a['product_id'],(int)$a['bin_id']);
     if ($now!==(int)$a['system_qty']) throw new RuntimeException('Warehouse quantity changed after this Draft was created. Cancel and create a new adjustment with a fresh count.');
     q("UPDATE inventory_adjustments SET status='pending_approval',submitted_at=NOW() WHERE id=?",[$id]);
@@ -177,9 +177,10 @@ function rs8_adjustment_approve_locked(int $id,string $note): void {
     if ($a['status']!=='pending_approval') throw new RuntimeException('This adjustment is not pending approval. It may already be posted, cancelled, or rejected.');
     if ((int)$a['created_by']===u_id()) throw new RuntimeException('Independent approval required: the requester cannot approve their own adjustment.');
     assert_active_product((int)$a['product_id']);
-    if ((int)scalar("SELECT COUNT(*) FROM attachments WHERE record_type='adjustment' AND record_id=?",[$id])<1) throw new RuntimeException('Supporting physical count evidence is required.');
+    rs8_v718_require_evidence('adjustment',$id,'Readable supporting physical count evidence is required.');
     one('SELECT id FROM bins WHERE id=? FOR UPDATE',[(int)$a['bin_id']]);
     rs8_adjustment_audit_block((int)$a['bin_id']);
+    rs8_v718_require_snapshot('adjustment',$a,(int)$a['bin_id'],(int)$a['product_id']);
     $actualCurrent=lock_stock((int)$a['product_id'],(int)$a['bin_id']);
     if ($actualCurrent!==(int)$a['system_qty']) throw new RuntimeException('Stock has changed since the physical count. Adjustment NOT posted. Reject this request and create a fresh verified count.');
     // Re-evaluate direction, bounds and reserved stock in the same DB transaction.

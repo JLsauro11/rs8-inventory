@@ -258,6 +258,7 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
 function rs8_receipt_abort(?array $document): void {if($document && isset($document['target'])) @unlink($document['target']);}
 function rs8_receipt_commit(?array $d,int $recordId): void {
     if(!$d)return;
+    rs8_v718_assert_reference((string)$d['direction'],(int)$d['location'],(string)$d['ref'],(string)$d['sha'],$recordId,(int)($d['intake_id']??0),(int)($d['replacement_record_id']??0));
     $replacement=rs8_replacement_candidate((string)$d['direction'],(int)$d['location'],(string)$d['ref_key'],(string)$d['sha'],(int)($d['replacement_record_id']??0),true);
     if($replacement){
         // Same transaction: failure of insertion or posting restores original identity.
@@ -272,6 +273,7 @@ function rs8_receipt_commit(?array $d,int $recordId): void {
     }
     q('INSERT INTO attachments(record_type,record_id,original_name,stored_name,mime_type,byte_size,uploaded_by) VALUES(?,?,?,?,?,?,?)',
         [$d['direction'],$recordId,$d['original'],$d['stored'],$d['mime'],$d['size'],u_id()]);
+    audit_event('receipt_source_attachment_v718',$d['direction'],$recordId,'attachment='.(int)db()->lastInsertId());
     audit_event('receipt_scanned',$d['direction'],$recordId,'Reviewed '.(string)$d['type'].' document '.$d['ref'].'; date source: '.(match(($d['date_source']??'ocr')){'manual_time'=>'operator confirmed physical TIME field','manual_document'=>'operator confirmed original document date',default=>'OCR read'}).' ; audit lines recorded; attachment secured');
 }
 /** User-confirmed source count blocks silent OCR omissions in receipt-based entries.

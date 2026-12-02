@@ -51,10 +51,10 @@ foreach($lines as $line){
 </section><?php else: ?>
 <section class="card"><div class="card-head"><h3>Expected vs actual receipt</h3><span class="tag">RECEIPT DETAIL</span></div><?=rs8_table_filters('rs8-receiving-detail',[],'Search item or bin...')?><div class="table-wrap"><table id="rs8-receiving-detail"><thead><tr><th>Item Description</th><th>Expected</th><th>Actual received</th><th>Variance</th><th>Storage bin</th><th>Count note</th></tr></thead><tbody><?php foreach($lines as $l): $delta=(int)$l['counted_qty']-(int)$l['expected_qty'];?><tr><td><strong><?=h($l['name'])?></strong></td><td class="num"><?=number_format((int)$l['expected_qty'])?></td><td class="num"><?=number_format((int)$l['counted_qty'])?></td><td class="num <?=$delta?'negative':''?>"><?=($delta>0?'+':'').number_format($delta)?></td><td><?=h(($l['location_code']??'?').' / '.($l['bin_code']??'?'))?></td><td><?=h($l['variance_note']?:'—')?></td></tr><?php endforeach;?></tbody></table></div></section>
 <?php endif;?>
-<?php if($r['status']==='counted'&&is_role('admin','warehouse_supervisor','admin_officer')): ?>
+<?php if($r['status']==='counted'&&can_supervise()): ?>
 <section class="card"><div class="card-head"><h3>Post internal Item Receipt</h3><span class="tag">STEP 3 / 3</span></div><div class="info-panel">This is the step that physically increases stock. Item Receipt <?=h(docno('IR',$id))?> will post the counted quantities—not the expected quantities—to the assigned bins.</div>
 <?=form_open('receiving_post','inline-form')?> <input type="hidden" name="id" value="<?=$id?>"><button class="btn primary">Confirm & post actual stock →</button></form><?=$cancelPanel?></section>
-<?php endif;?>
+<?php elseif($r['status']==='counted'&&can_transact()):?><section class="card"><p class="note">An Admin or assigned Warehouse Supervisor must approve and post this counted receipt.</p><?=$cancelPanel?></section><?php endif;?>
 <?php endif; // prechecked/new vs legacy detail workflow ?>
 
 <?=upload_slot('receiving',$id)?>

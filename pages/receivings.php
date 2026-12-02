@@ -53,6 +53,7 @@ if(isset($_GET['resume_draft'])){
         <label class="field rs8-party-field"><span>Supplier Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="supplier" maxlength="180" required disabled placeholder="Where are the delivered items from?"></label>
         <div class="rs8-receiving-manual-grid">
           <label class="field"><span>Document / PO / DR Reference</span><input name="manual_ref" type="text" maxlength="120" placeholder="Enter official reference" required disabled></label>
+          <?php if(is_role('admin')):?><label class="opening-attestation"><input type="checkbox" name="manual_replace_confirmed" value="yes" disabled><span>Corrected replacement of an approved cancelled manual document (same reference).</span></label><?php endif;?>
           <label class="field"><span>Document Date</span><input name="manual_document_date" type="date" required disabled></label>
         </div>
         <label class="field"><span>Notes (optional)</span><textarea name="manual_notes" rows="2" placeholder="Optional remarks" disabled></textarea></label>

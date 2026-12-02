@@ -442,9 +442,11 @@ function action_receiving_create(): void {
     }
     try {
     $id=tx(function()use($ref,$supplier,$date,$notes,$products,$qtys,$dispositions,$warehouse,$receipt,$draftId){
+        $manualOriginal=$receipt?0:rs8_v718_assert_reference('receiving',$warehouse,$ref,null,0,0,0,true);
         q("INSERT INTO receivings(location_id,expected_ref,supplier,expected_date,notes,created_by,status,workflow_mode,counted_by) VALUES(?,?,?,?,?,?,'counted','prechecked',?)",[$warehouse,$ref,$supplier,$date?:null,$notes,u_id(),u_id()]);
         $id=(int)db()->lastInsertId();
         q('UPDATE receivings SET doc_no=? WHERE id=?',[docno('INB',$id),$id]);
+        if($manualOriginal)audit_event('manual_replacement_v718','receiving',$id,'Corrected manual replacement of cancelled receiving #'.$manualOriginal);
         foreach($products as $i=>$p) {
             $pid=valid_id($p); assert_active_product($pid);
             $n=count_qty($qtys[$i]);
@@ -518,6 +520,7 @@ function rs8_prechecked_post_receiving_locked(int $id,bool $automatic=false): vo
         if ($r['status']!=='counted') throw new RuntimeException('Record actual counts before posting the Item Receipt.');
         $lines=all('SELECT * FROM receiving_lines WHERE receiving_id=? ORDER BY id',[$id]);
         if (!$lines) throw new RuntimeException('Missing receiving lines.');
+        rs8_v718_require_receipt_source('receiving',$id);
         foreach($lines as $line) {
             if ($line['counted_qty']===null || !$line['bin_id']) throw new RuntimeException('Every line must be checked and assigned storage.');
             if ((int)$line['counted_qty']!==(int)$line['expected_qty'] && !$line['variance_note']) throw new RuntimeException('Variance note required.');
@@ -530,7 +533,7 @@ function rs8_prechecked_post_receiving_locked(int $id,bool $automatic=false): vo
           'receiving',$id,'Internal Item Receipt '.docno('IR',$id).($automatic?' auto-approved and posted at creation':' approved and posted').' to verified physical bins; actor #'.u_id());
 }
 function action_receiving_post(): void {
-    require_role('admin','warehouse_supervisor','admin_officer'); $id=valid_id($_POST['id']??null);
+    require_role('admin','warehouse_supervisor'); $id=valid_id($_POST['id']??null);
     tx(static function()use($id){rs8_prechecked_post_receiving_locked($id,false);});
     next_page('receiving',$id);
 }
@@ -560,10 +563,11 @@ function action_outbound_create(): void {
     rs8_prechecked_require_schema();
     // Entry mode controls the source of checked items. Admin/Supervisor records
     // dispatch atomically; Admin Officer records await authorized approval.
-    $mode=(string)($_POST['outbound_input_mode']??'manual');
+    $mode=(string)($_POST['outbound_input_mode']??'');
     if(!in_array($mode,['manual','upload'],true))throw new RuntimeException('Choose one releasing input method.');
     if($mode==='manual'){
-        if(isset($_POST['outbound_input_mode'])&&($_POST['release_manual_verified']??'')!=='yes')
+        if((int)($_POST['receipt_draft_id']??0)>0)throw new RuntimeException('Resume an approved Product Verification request using Document Upload.');
+        if(($_POST['release_manual_verified']??'')!=='yes')
             throw new RuntimeException('Confirm the manual release items, quantities and pick bins.');
         if(($_POST['receipt_verified']??'')==='yes')throw new RuntimeException('Manual releasing cannot include verified uploaded items.');
         $file=$_FILES['receipt_file']??null;
@@ -587,11 +591,12 @@ function action_outbound_create(): void {
     $dispositions=rs8_prechecked_posted_dispositions(count($prods),$warehouse,false,$mode==='upload'?750:250);
     $goodCount=0; foreach($dispositions as $i=>$d){if($d['condition']==='good')$goodCount+=count_qty($qtys[$i]);}
     if($goodCount<1)throw new RuntimeException('At least one GOOD line is required for a release. Use a controlled transfer if all items are For Packaging / Damage.');
-    $receipt=rs8_receipt_prepare('outbound',$warehouse,$prods,$qtys);
+    $receipt=$mode==='upload'?rs8_receipt_prepare('outbound',$warehouse,$prods,$qtys):null;
     if($mode==='upload'&&$receipt===null)throw new RuntimeException('Upload and verify the Invoice or Packing Slip before submitting the release request.');
     if($mode==='upload')$ref=(string)$receipt['ref'];
     try {
     $id=tx(function()use($customer,$ref,$notes,$prods,$bins,$qtys,$dispositions,$warehouse,$receipt,$draftId,$mode){
+        $manualOriginal=$receipt?0:rs8_v718_assert_reference('outbound',$warehouse,$ref,null,0,0,0,true);
         // A scanned release MUST use the configured warehouse source. Re-check
         // inside this transaction so client-tampered or stale bin IDs cannot
         // direct a release from another bin. Manual picks are explicitly selected.
@@ -605,6 +610,7 @@ function action_outbound_create(): void {
         q("INSERT INTO outbounds(location_id,customer,request_ref,notes,created_by,workflow_mode) VALUES(?,?,?,?,?,'prechecked')",[$warehouse,$customer,$ref?:null,$notes,u_id()]);
         $id=(int)db()->lastInsertId();
         q('UPDATE outbounds SET doc_no=? WHERE id=?',[docno('REQ',$id),$id]);
+        if($manualOriginal)audit_event('manual_replacement_v718','outbound',$id,'Corrected manual replacement of cancelled outbound #'.$manualOriginal);
         foreach($prods as $i=>$p){
             $product=valid_id($p); assert_active_product($product);
             $bin=valid_id($bins[$i]); $slot=assert_bin($bin,'available');
@@ -629,12 +635,13 @@ function action_outbound_create(): void {
     next_page('releasing',$id);
 }
 function action_outbound_approve(): void {
-    require_role('admin','warehouse_supervisor','admin_officer'); $id=valid_id($_POST['id']??null);
+    require_role('admin','warehouse_supervisor'); $id=valid_id($_POST['id']??null);
     $workflow=one('SELECT workflow_mode FROM outbounds WHERE id=?',[$id]);
     if(($workflow['workflow_mode']??'legacy')==='prechecked'){rs8_prechecked_approve_outbound($id);next_page('releasing',$id);}
     tx(function()use($id){
         $o=one('SELECT * FROM outbounds WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Request not found.');
         if ($o['status']!=='requested') throw new RuntimeException('Only pending requests can be approved.');
+        rs8_v718_require_receipt_source('outbound',$id);
         $lines=all('SELECT product_id,bin_id,SUM(qty_requested) AS needed FROM outbound_lines WHERE outbound_id=? GROUP BY product_id,bin_id ORDER BY product_id,bin_id',[$id]);
         if (!$lines) throw new RuntimeException('No items in request.');
         if (!$o['location_id']) throw new RuntimeException('This legacy release needs manual warehouse reconciliation.');
@@ -727,9 +734,10 @@ function action_outbound_deliver(): void {
     tx(function()use($id){
         $o=one('SELECT * FROM outbounds WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Record not found.');
         if ($o['status']!=='dispatched'||$o['dr_voided']) throw new RuntimeException('Only dispatched non-void DR can be marked delivered.');
-        if (attachment_count('outbound',$id)<1) throw new RuntimeException('Upload proof of delivery first.');
+        $podId=rs8_v718_pod_id($id);
+        if(!$podId)throw new RuntimeException('Upload a readable signed DR or delivery photo using Upload Proof of Delivery. The original invoice and generic attachments do not qualify.');
         q("UPDATE outbounds SET status='delivered',pod_by=?,delivered_at=NOW() WHERE id=?",[u_id(),$id]);
-        audit_event('pod_confirmed','outbound',$id,'POD attachment confirmed');
+        audit_event('pod_confirmed','outbound',$id,'POD attachment #'.$podId.' confirmed');
     });
     next_page('releasing',$id);
 }
@@ -748,6 +756,7 @@ function action_return_create(): void {
         if (!$o['location_id']) throw new RuntimeException('Verify the original outbound warehouse before creating a physical return.');
         if ($kind==='failed' && $o['status']!=='dispatched') throw new RuntimeException('Failed delivery requires a dispatched (not delivered) record.');
         if ($kind==='customer' && $o['status']!=='delivered') throw new RuntimeException('Customer RA requires a delivered record.');
+        if(one("SELECT id FROM return_cases WHERE outbound_id=? AND status NOT IN ('posted','cancelled') LIMIT 1",[$outbound]))throw new RuntimeException('An active return case already exists for this dispatch. Complete or cancel it before creating another.');
         $lines=all('SELECT * FROM outbound_lines WHERE outbound_id=? AND qty_shipped>0 ORDER BY id',[$outbound]);
         $eligible=[];
         foreach($lines as $l){
@@ -784,10 +793,10 @@ function action_return_receive(): void {
         $r=one('SELECT * FROM return_cases WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Case not found.');
         $allowed=($r['kind']==='failed' && $r['status']==='in_transit') || ($r['kind']==='customer' && $r['status']==='authorized');
         if (!$allowed) throw new RuntimeException('Case is not ready for physical return receiving.');
-        $lines=all('SELECT * FROM return_lines WHERE return_id=? ORDER BY id',[$id]); $total=0;
+        $lines=all('SELECT rl.*,ol.qty_shipped FROM return_lines rl JOIN outbound_lines ol ON ol.id=rl.outbound_line_id WHERE rl.return_id=? ORDER BY rl.id',[$id]); $total=0;
         foreach($lines as $line){
             $qty=count_qty($_POST['received'][(int)$line['id']]??null,true);
-            if ($qty>(int)$line['qty_expected']) throw new RuntimeException('Received qty exceeds remaining shipped qty for this case.');
+            if ($qty>(int)$line['qty_expected'] || $qty>rs8_v718_return_remaining((int)$line['outbound_line_id'],(int)$line['qty_shipped'],$id)) throw new RuntimeException('Received qty exceeds remaining shipped quantity after other received/inspected/posted returns. Resolve the overlapping case first.');
             $total+=$qty;
             q('UPDATE return_lines SET qty_received=? WHERE id=?',[$qty,$line['id']]);
         }
@@ -832,7 +841,7 @@ function action_return_post(): void {
     tx(function()use($id){
         $r=one('SELECT * FROM return_cases WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Return case not found.');
         if ($r['status']!=='inspected') throw new RuntimeException('Inspect the physical return first.');
-        if (attachment_count('return',$id)<1) throw new RuntimeException('Upload return waybill/photo/receiving evidence before posting Item Receipt.');
+        rs8_v718_require_evidence('return',$id,'Upload or restore readable return waybill/photo/receiving evidence before posting Item Receipt.');
         $sourceWarehouse=entity_location_id('outbounds',(int)$r['outbound_id']);
         if (!$sourceWarehouse) throw new RuntimeException('Return source warehouse must be verified.');
         $lines=all('SELECT rl.*, ol.qty_shipped,ol.product_id FROM return_lines rl JOIN outbound_lines ol ON ol.id=rl.outbound_line_id WHERE rl.return_id=? ORDER BY rl.outbound_line_id',[$id]);
@@ -865,6 +874,8 @@ function action_audit_create(): void {
     $bin=valid_id($_POST['bin_id']??null); assert_bin($bin);
     $note=opt('notes',2000);
     $id=tx(function()use($bin,$note){
+        one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
+        rs8_v718_assert_single_audit($bin);
         if (rs8_adjustments_schema_ready()) {
             one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
             if (one("SELECT id FROM inventory_adjustments WHERE bin_id=? AND status IN ('draft','pending_approval') LIMIT 1",[$bin])) {
@@ -876,6 +887,7 @@ function action_audit_create(): void {
         q('UPDATE audits SET audit_no=? WHERE id=?',[docno('AUD',$id),$id]);
         $rows=all('SELECT product_id,qty FROM stock_balances WHERE bin_id=? AND qty>0 ORDER BY product_id',[$bin]);
         foreach($rows as $row) q('INSERT INTO audit_lines (audit_id,product_id,system_qty) VALUES (?,?,?)',[$id,$row['product_id'],$row['qty']]);
+        rs8_v718_save_snapshot('audit',$id,$bin);
         audit_event('audit_opened','audit',$id,'Snapshot for '.bin_label($bin).' / '.$note);
         return $id;
     });
@@ -937,6 +949,8 @@ function action_audit_submit(): void {
     tx(function()use($id){
         $a=one('SELECT * FROM audits WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Audit missing.');
         if ($a['status']!=='investigating') throw new RuntimeException('Complete physical count and investigation first.');
+        rs8_v718_assert_single_audit((int)$a['bin_id'],$id);
+        rs8_v718_require_snapshot('audit',$a,(int)$a['bin_id']);
         $rows=all('SELECT * FROM audit_lines WHERE audit_id=?',[$id]);
         $diff=false;
         foreach($rows as $l){
@@ -946,7 +960,7 @@ function action_audit_submit(): void {
                 if (!trim((string)$l['investigation_note'])) throw new RuntimeException('Each variance requires investigation notes.');
             }
         }
-        if ($diff && attachment_count('audit',$id)<1) throw new RuntimeException('Upload count sheet / supporting evidence before requesting variance approval.');
+        if ($diff)rs8_v718_require_evidence('audit',$id,'Upload or restore readable count sheet / supporting evidence before requesting variance approval.');
         q("UPDATE audits SET status='pending_approval' WHERE id=?",[$id]);
         audit_event('audit_submitted','audit',$id,'Submitted for independent approval, no movement yet');
     });
@@ -957,8 +971,11 @@ function action_audit_approve(): void {
     tx(function()use($id,$note){
         $a=one('SELECT * FROM audits WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Audit missing.');
         if ($a['status']!=='pending_approval') throw new RuntimeException('Audit must be submitted first.');
+        rs8_v718_assert_single_audit((int)$a['bin_id'],$id);
+        rs8_v718_require_snapshot('audit',$a,(int)$a['bin_id']);
         if ((int)$a['counted_by']===u_id()) throw new RuntimeException('Separation of duties: approver must be DIFFERENT from person who submitted count.');
         $lines=all('SELECT * FROM audit_lines WHERE audit_id=? ORDER BY product_id',[$id]);
+        foreach($lines as $l){if($l['counted_qty']===null)throw new RuntimeException('Audit has an uncounted line.');if((int)$l['counted_qty']!==(int)$l['system_qty']){rs8_v718_require_evidence('audit',$id,'Restore readable count evidence before approval.');break;}}
         foreach($lines as $l){
             $now=lock_stock((int)$l['product_id'],(int)$a['bin_id']);
             if ($now!==(int)$l['system_qty']) throw new RuntimeException('Stock changed after audit snapshot for product #'.$l['product_id'].'. Start a fresh count before approval; stale correction blocked.');
@@ -1010,7 +1027,14 @@ function action_attachment_upload(): void {
     $type=req('kind',20);
     $table=['receiving'=>'receivings','outbound'=>'outbounds','return'=>'return_cases','audit'=>'audits','adjustment'=>'inventory_adjustments'][$type]??null;
     if (!$table) throw new RuntimeException('Invalid attachment entity.');
-    $id=valid_id($_POST['id']??null); require_exists($table,$id);
+    $id=valid_id($_POST['id']??null); $record=require_exists($table,$id);
+    $purpose=(string)($_POST['attachment_purpose']??'supporting');
+    if(!in_array($purpose,['supporting','pod'],true))throw new RuntimeException('Invalid evidence purpose.');
+    if($purpose==='pod'){
+        if($type!=='outbound'||$record['status']!=='dispatched'||!empty($record['dr_voided']))throw new RuntimeException('POD may only be uploaded for an active dispatched delivery.');
+        rs8_block_pending_cancellation('outbound',$id);
+        if(($_POST['confirm_pod_evidence']??'')!=='yes')throw new RuntimeException('Confirm that this file is actual proof of delivery.');
+    }
     if ($type==='adjustment') {
         rs8_require_adjustments();
         $a=rs8_adjustment_visible($id);
@@ -1024,6 +1048,13 @@ function action_attachment_upload(): void {
     $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     $allowed=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
     if (!isset($allowed[$mime])) throw new RuntimeException('Only PDF, JPG, PNG or WEBP files allowed.');
+    $podSha=null;
+    if($purpose==='pod'){
+        $podSha=hash_file('sha256',(string)$file['tmp_name']);
+        if(!is_string($podSha))throw new RuntimeException('Could not verify POD file.');
+        $source=one("SELECT sha256 FROM receipt_documents WHERE direction='outbound' AND record_id=? ORDER BY id DESC LIMIT 1",[$id]);
+        if($source&&hash_equals((string)$source['sha256'],$podSha))throw new RuntimeException('The original uploaded invoice is not proof of delivery. Attach the actual signed DR or delivery evidence.');
+    }
     $original=basename((string)$file['name']);
     $original=substr(preg_replace('/[\x00-\x1F\x7F]/','',$original),0,240);
     if (!$original) $original='uploaded-file.'.$allowed[$mime];
@@ -1033,9 +1064,9 @@ function action_attachment_upload(): void {
     $dir=rs8_private_storage_dir('uploads');
     $path=$dir.'/'.$stored;
     if (!move_uploaded_file($file['tmp_name'],$path)) throw new RuntimeException('Failed saving uploaded file. Check storage/uploads permissions.');
-    if(rs8_source_inspect('uploads',$stored,null,$size,$mime)['state']!=='ready'){@unlink($path);throw new RuntimeException('Uploaded evidence could not be verified in private storage.');}
+    if(rs8_source_inspect('uploads',$stored,$podSha,$size,$mime)['state']!=='ready'){@unlink($path);throw new RuntimeException('Uploaded evidence could not be verified in private storage.');}
     try {
-        tx(function()use($id,$type,$original,$stored,$mime,$size){
+        tx(function()use($id,$type,$original,$stored,$mime,$size,$purpose,$podSha){
             if ($type==='adjustment') {
                 $a=rs8_adjustment_visible($id,true);
                 if ($a['status']!=='draft' || ((int)$a['created_by']!==u_id() && !is_role('admin','warehouse_supervisor','admin_officer'))) {
@@ -1043,6 +1074,8 @@ function action_attachment_upload(): void {
                 }
             }
             q('INSERT INTO attachments(record_type,record_id,original_name,stored_name,mime_type,byte_size,uploaded_by) VALUES(?,?,?,?,?,?,?)',[$type,$id,$original,$stored,$mime,$size,u_id()]);
+            $attachmentId=(int)db()->lastInsertId();
+            if($purpose==='pod')audit_event('pod_evidence_attached_v718','outbound',$id,'attachment='.$attachmentId.'; sha='.$podSha);
             audit_event('evidence_uploaded',$type,$id,$original);
         });
     } catch (Throwable $e) { @unlink($path); throw $e; }

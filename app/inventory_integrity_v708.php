@@ -91,6 +91,10 @@ function rs8_v708_integrity_report(): array {
         if(rs8_replacement_schema_ready()){
             $add('Receipt revision linkage and active document protection',"SELECT d.id AS receipt_id,d.direction,d.record_id,d.supersedes_id,d.active_slot FROM receipt_documents d LEFT JOIN receipt_documents prev ON prev.id=d.supersedes_id LEFT JOIN receipt_documents successor ON successor.supersedes_id=d.id WHERE (d.active_slot IS NULL AND successor.id IS NULL) OR (d.active_slot IS NOT NULL AND (d.active_slot<>1 OR successor.id IS NOT NULL)) OR (d.supersedes_id IS NOT NULL AND (prev.id IS NULL OR prev.id>=d.id OR prev.direction<>d.direction OR prev.location_id<>d.location_id OR prev.active_slot IS NOT NULL))");
         }
+        $add('Multiple active audits in the same bin',"SELECT bin_id,COUNT(*) AS active_audits FROM audits WHERE status IN ('counting','investigating','pending_approval','approved') GROUP BY bin_id HAVING COUNT(*)>1");
+        $add('Multiple active return cases for one dispatch',"SELECT outbound_id,COUNT(*) AS active_cases FROM return_cases WHERE status NOT IN ('posted','cancelled') GROUP BY outbound_id HAVING COUNT(*)>1");
+        $add('Duplicate active receiving references',"SELECT location_id,UPPER(TRIM(expected_ref)) AS document_ref,COUNT(*) AS copies FROM receivings WHERE status<>'cancelled' GROUP BY location_id,UPPER(TRIM(expected_ref)) HAVING COUNT(*)>1");
+        $add('Duplicate active releasing references',"SELECT location_id,UPPER(TRIM(request_ref)) AS document_ref,COUNT(*) AS copies FROM outbounds WHERE status<>'cancelled' AND request_ref IS NOT NULL AND TRIM(request_ref)<>'' GROUP BY location_id,UPPER(TRIM(request_ref)) HAVING COUNT(*)>1");
         return $results;
     });
 }

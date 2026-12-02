@@ -27,6 +27,7 @@ function rs8_source_metadata(string $kind,int $id): array {
                 $sha=(string)$original['document_sha'];
             }
         }
+        if($sha===null&&in_array($type,['receiving','outbound'],true)&&rs8_packaging_schema_ready())$sha=rs8_v718_receipt_attachment_sha($d);
         return ['directory'=>'uploads','name'=>$d['stored_name'],'display'=>$d['original_name'],'sha'=>$sha,'size'=>(int)$d['byte_size'],'mime'=>$d['mime_type'],'back'=>url($pages[$type],['id'=>(int)$d['record_id']]),'endpoint'=>'download.php?id='.$id,'inline'=>false];
     }
     require_role('admin');

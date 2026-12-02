@@ -44,14 +44,14 @@ function rs8_notification_tasks(array &$out,array $entities,int $uid,bool $revie
     $rules=[
         'receiving'=>[
             ['expected','owner','Physical receiving count required','Record and verify actual quantities before posting.'],
-            ['counted',$prechecked?'reviewer_or_legacy_owner':'reviewer_or_owner','Receiving awaiting approval / posting','Review verified quantities and evidence before posting the Item Receipt.'],
+            ['counted','reviewer','Receiving awaiting approval / posting','Review verified quantities and evidence before posting the Item Receipt.'],
         ],
         'outbound'=>[
-            ['requested',$prechecked?'reviewer_or_legacy_owner':'reviewer_or_owner','Release awaiting approval','Review the release request, stock availability and supporting document.'],
+            ['requested','reviewer','Release awaiting approval','Review the release request, stock availability and supporting document.'],
             ['approved','owner','Release ready for physical picking','Record the actual pick quantities.'],
             ['picking','owner','Release needs quantity check','Verify the picked quantities and Delivery Receipt.'],
             ['checked','owner','Release ready for dispatch','Confirm the verified dispatch.'],
-            ['dispatched','owner','Proof of delivery required','Upload and confirm POD after delivery.'],
+            ['dispatched','owner','Proof of delivery required','Upload actual Proof of Delivery separately from the original invoice, then confirm delivery.'],
         ],
         'return'=>[
             ['requested','reviewer_or_owner','Return awaiting authorization','Review the return or failed delivery case.'],
@@ -76,6 +76,7 @@ function rs8_notification_tasks(array &$out,array $entities,int $uid,bool $revie
         foreach($stages as [$status,$policy,$title,$body]){
             $recipient=match($policy){
                 'owner'=>"x.created_by=$uid",
+                'reviewer'=>$reviewer?'1=1':'1=0',
                 'audit_owner'=>"(x.created_by=$uid OR x.counted_by=$uid)",
                 'reviewer_or_owner'=>$reviewer?'1=1':"x.created_by=$uid",
                 'reviewer_or_legacy_owner'=>$reviewer?'1=1':"(x.created_by=$uid AND x.workflow_mode='legacy')",

@@ -126,6 +126,7 @@ function rs8_intake_submit(): void {
             // Prevent accidental duplicate pending scans in the same direction/warehouse.
             if(one("SELECT id FROM product_intake_drafts WHERE direction=? AND location_id=? AND document_sha=? AND status NOT IN ('completed','cancelled') LIMIT 1",[$direction,$warehouse,$sha]))throw new RuntimeException('This source file already has an active product request. Open the existing draft instead.');
             $refKey=$ref!==''?hash('sha256',rs8_name_match_key($ref)):null;
+            rs8_v718_assert_reference($direction,$warehouse,$ref,$sha,0,0,(int)$form['replacement_record_id']);
             rs8_replacement_candidate($direction,$warehouse,$refKey,$sha,(int)$form['replacement_record_id']);
 
             $route=rs8_intake_has_supervisor($warehouse)?'pending_supervisor':'pending_admin';
@@ -162,6 +163,7 @@ function rs8_intake_supervisor_review(): void {
         $requester=one('SELECT role FROM users WHERE id=?',[(int)$d['created_by']]);
         if(($requester['role']??'')==='admin_officer')throw new RuntimeException('Admin Officer requests use the single Supervisor or Admin final verification action. Reload the request and choose Match, Approve or Reject.');
         if($line['status']!=='pending_supervisor')throw new RuntimeException('This item has already left the Supervisor queue.');
+        if($decision!=='reject')rs8_v718_require_intake_source($d);
         if($decision==='match'){
             $pid=valid_id($_POST['resolved_product_id']??null);assert_active_product($pid);
             q("UPDATE product_intake_lines SET status='matched',resolved_product_id=?,supervisor_by=?,supervisor_note=? WHERE id=?",[$pid,u_id(),$note,$id]);
@@ -198,6 +200,7 @@ function rs8_intake_approver_review(): void {
             $requesterRole=(string)($requester['role']??'');
             $supervisorFinal=rs8_intake_supervisor_can_finalize($d,$line,$requesterRole);
             if(!$isAdmin && !$supervisorFinal)throw new RuntimeException('Only an assigned Supervisor may finalize an Admin Officer request in their own warehouse. Other requests require the existing authorized review route.');
+            if($decision!=='reject')rs8_v718_require_intake_source($d);
             $hasSupervisor=rs8_intake_has_supervisor((int)$d['location_id']);
             $sameAsRequester=(int)$d['created_by']===u_id();
             $sameAsSupervisor=$line['supervisor_by']!==null && (int)$line['supervisor_by']===u_id();

@@ -185,6 +185,7 @@ function rs8_prechecked_dispatch_outbound_locked(int $id,bool $automatic=false):
         if(one('SELECT id FROM outbounds WHERE dr_ref=? AND id<>?',[$dr,$id]))throw new RuntimeException('This Delivery Receipt reference is already in use.');
         $lines=all('SELECT * FROM outbound_lines WHERE outbound_id=? ORDER BY product_id,bin_id,id FOR UPDATE',[$id]);
         if(!$lines)throw new RuntimeException('Release is missing verified lines.');
+        rs8_v718_require_receipt_source('outbound',$id);
         $combined=[]; $goodTotal=0; $moveTotal=0;
         foreach($lines as $l){
             $key=(int)$l['product_id'].'|'.(int)$l['bin_id'];

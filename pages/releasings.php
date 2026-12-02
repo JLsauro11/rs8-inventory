@@ -56,6 +56,7 @@ $prods=product_options();$sellableBins=bin_options('available');
           <h4 class="rs8-entry-heading">Single Manual Input</h4>
           <label class="field rs8-party-field"><span>Customer Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="customer" maxlength="180" required disabled placeholder="Customer or delivery recipient"></label>
           <label class="field"><span>Document / PO / DR Reference <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="manual_ref" maxlength="120" placeholder="Enter official document, PO or DR reference" autocomplete="off" required disabled></label>
+          <?php if(is_role('admin')):?><label class="opening-attestation"><input type="checkbox" name="manual_replace_confirmed" value="yes" disabled><span>Corrected replacement of an approved cancelled manual document (same reference).</span></label><?php endif;?>
           <div class="section-label">Physically checked products / pick bins (PCS)</div>
           <p class="note">Good items are dispatchable from Available stock. Select For Packaging / Damage to separate condition storage physically checked exceptions instead of shipping them.</p>
           <div id="outbound-manual-lines"><div class="item-line">
