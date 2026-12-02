@@ -57,7 +57,7 @@ function do_post(): never {
             'audit_approve'=>'action_audit_approve','audit_close'=>'action_audit_close',
             'audit_cancel'=>'action_audit_cancel','audit_remove_line'=>'action_audit_remove_line',
             'transfer_create'=>'action_transfer_create', 'attachment_upload'=>'action_attachment_upload',
-            'adjustment_create'=>'action_adjustment_create', 'adjustment_submit'=>'action_adjustment_submit',
+            'adjustment_create'=>'action_adjustment_create', 'adjustment_batch'=>'action_adjustment_batch', 'adjustment_submit'=>'action_adjustment_submit',
             'adjustment_approve'=>'action_adjustment_approve','adjustment_reject'=>'action_adjustment_reject',
             'adjustment_cancel'=>'action_adjustment_cancel',
             'cancellation_request'=>'action_cancellation_request', 'cancellation_review'=>'action_cancellation_review',

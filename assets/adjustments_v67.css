@@ -58,3 +58,53 @@
 .rs8-adjustment-derived-type[data-direction="short"]{background:#fff2f3;border-color:#f0bec4;color:#a52d43}
 .rs8-adjustment-derived-type[data-direction="none"]{background:#f6f7f9;color:#67778d}
 .rs8-adjustment-form button:disabled{cursor:not-allowed;opacity:.55}
+
+
+/* v7.16: searchable multi-select, same chevron and field dimensions as warehouse. */
+.rs8-adjustment-form .field select:not(.rs8-lookup-native),.rs8-adjustment-picker-trigger,.rs8-adjustment-form .rs8-lookup-trigger{
+  -webkit-appearance:none;appearance:none;width:100%;min-width:0;min-height:44px;padding:10px 38px 10px 12px;border:1px solid #dce3ed;border-radius:9px;background-color:#fff;color:#253247;font:inherit;font-size:14px;line-height:1.4;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2352647d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:16px
+}
+.rs8-adjustment-form .rs8-lookup-arrow{display:none}
+.rs8-adjustment-label{font-size:12px;font-weight:700;color:#536174;display:block;margin-bottom:7px}
+.rs8-adjustment-picker{min-width:0}
+.rs8-adjustment-picker-trigger{text-align:left;cursor:pointer;display:flex;align-items:center}
+.rs8-adjustment-picker-trigger span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs8-adjustment-picker-trigger:focus-visible{outline:2px solid #8da9c9;outline-offset:2px}
+.rs8-adjustment-picker-panel[hidden],.rs8-adjustment-batch-form [hidden]{display:none!important}
+.rs8-adjustment-picker-panel{border:1px solid #d8e1ed;border-radius:10px;margin-top:7px;padding:10px;background:#fff;display:grid;gap:8px}
+.rs8-adjustment-picker-options{max-height:210px;overflow-y:auto;overscroll-behavior:contain}
+.rs8-adjustment-choice{display:flex;align-items:center;gap:10px;min-height:42px;padding:8px;border-radius:6px;cursor:pointer;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.rs8-adjustment-choice:hover{background:#f3f6fa}
+.rs8-adjustment-choice input{width:17px;height:17px;flex:0 0 17px;margin:0;accent-color:#c72d40}
+.rs8-adjustment-picker-footer{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rs8-adjustment-picker-footer small{color:#62748a;font-size:11px}
+.rs8-adjustment-items{display:grid;gap:10px;min-width:0}
+.rs8-adjustment-items:empty{display:none}
+.rs8-adjustment-item{border:1px solid #dfe6ef;border-radius:10px;padding:12px;min-width:0;background:#f8fafc}
+.rs8-adjustment-item-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.rs8-adjustment-item-head strong{min-width:0;overflow-wrap:anywhere;color:#253b51;font-size:13px}
+.rs8-adjustment-remove{border:0;background:transparent;color:#b32d41;font:inherit;font-size:12px;padding:8px;min-height:36px;flex:none;cursor:pointer}
+.rs8-adjustment-item-grid{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1fr) minmax(0,1.4fr);gap:10px}
+.rs8-adjustment-item-grid>.field{margin:0;min-width:0;gap:5px}
+.rs8-adjustment-item-grid input{min-width:0}
+.rs8-adjustment-value{display:flex;align-items:center;min-height:44px;padding:10px 12px;border-radius:9px;background:#fff;border:1px solid #dce3ed;font-variant-numeric:tabular-nums}
+.rs8-adjustment-derived-type{font-size:12px;overflow-wrap:anywhere}
+.rs8-adjustment-batch-form{padding:12px;border:1px solid #dfe6ef;border-radius:10px;background:#f7f9fc;margin:12px 0;gap:10px}
+.rs8-adjustment-batch-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.rs8-adjustment-batch-head>span{font-size:12px;color:#62748a}
+.rs8-adjustment-batch-head>button{margin-left:auto}
+.rs8-adjustment-batch-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px}
+.rs8-adjustment-batch-controls>.field{margin:0}
+.rs8-adjustment-batch-evidence{display:grid;gap:10px}
+.rs8-adjustment-batch-form .note{margin:0;overflow-wrap:anywhere}
+.rs8-adjustment-batch-form .btn:disabled{opacity:.55;cursor:not-allowed}
+.rs8-adjustment-batch-form .btn{min-height:44px;white-space:normal}
+#rs8-adjustment-table .bulk-select-cell input{width:18px;height:18px;accent-color:#c72d40}
+@media(max-width:600px){
+ .rs8-adjustment-item-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rs8-adjustment-item-grid>.field:last-child{grid-column:1/-1}
+ .rs8-adjustment-batch-controls{grid-template-columns:1fr}
+ .rs8-adjustment-batch-controls>.btn{width:100%}
+ .rs8-adjustment-form .field input,.rs8-adjustment-form .field textarea,.rs8-adjustment-picker-trigger{font-size:16px}
+}

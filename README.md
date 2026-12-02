@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.15
+# RS8 Inventory Control v7.16
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -68,3 +68,6 @@ Assigned Warehouse Supervisors can directly cancel unposted Receiving and Releas
 
 ## v7.15 — Permanent transaction decision controls
 Receiving and Releasing use always-visible, independent approval and cancellation panels with aligned action buttons, consistent spacing, shorter instructions and responsive stacking. Active prechecked review sections are excluded from generic table collapse; history/list disclosures remain unchanged. The reason requirement remains explicit, with a single live validation message in unposted cancellation forms. Existing approval/cancellation endpoints, role checks, transaction locking, ledger checks and required confirmations remain unchanged. No database migration or reset required.
+
+## v7.16 — Multi-item inventory adjustments
+Select up to 50 products in one warehouse/bin and enter each actual count. The client shows each system quantity and derives Short/Over; the server rechecks all counts, active requests, stock snapshots, reservations and audits in one atomic transaction. Each product keeps its existing ADJ record, ledger source and cancellation controls. From the adjustment list, select up to 50 same-bin records to upload a shared count sheet, submit drafts, or independently approve pending records together. Every selected record must pass the existing safeguards; otherwise the entire batch rolls back. Shared evidence is linked explicitly to each selected draft. The selection is not a new persistent batch document. No schema change or reset required. Picker and native warehouse/bin selectors share a chevron; closing the create dialog clears unsaved counts, restoring only the original Fix Stock preselection, if any.

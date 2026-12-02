@@ -12,7 +12,7 @@
  */
 (() => {
   const page = document.querySelector('main[data-rs8-page]');
-  if (!page || !['receivings', 'receiving', 'releasings', 'releasing'].includes(page.dataset.rs8Page)) return;
+  if (!page || !['receivings', 'receiving', 'releasings', 'releasing', 'adjustments', 'adjustment'].includes(page.dataset.rs8Page)) return;
 
   document.addEventListener('wheel', () => {
     const focused = document.activeElement;

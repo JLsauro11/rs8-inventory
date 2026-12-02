@@ -40,82 +40,122 @@ function rs8_adjustment_visible(int $id,bool $lock=false): array {
     assert_location_visible((int)$row['location_id']);
     return $row;
 }
+/** Parse an explicit multi-item submission; no silent omissions or duplicate SKUs. */
+function rs8_adjustment_batch_items(array $post): array {
+    $products=$post['product_id']??null;$counts=$post['actual_qty']??null;$snapshots=$post['snapshot_qty']??null;
+    if(!is_array($products)||!is_array($counts)||!is_array($snapshots)||!array_is_list($products)||!array_is_list($counts)||!array_is_list($snapshots)||count($products)<1||count($products)>50||count($products)!==count($counts)||count($products)!==count($snapshots))throw new RuntimeException('Select 1–50 products and enter an actual count for every item.');
+    $items=[];
+    foreach($products as $i=>$raw){
+        $product=valid_id($raw);if(isset($items[$product]))throw new RuntimeException('Duplicate item selected. Each product may appear only once per bin.');
+        $actual=count_qty($counts[$i],true);
+        $rawSnapshot=$snapshots[$i];
+        if((!is_string($rawSnapshot)&&!is_int($rawSnapshot))||!preg_match('/^\d{1,10}$/D',(string)$rawSnapshot)||(int)$rawSnapshot>4294967295)throw new RuntimeException('A valid stock snapshot is required for each item. Reload the form.');
+        $items[$product]=['actual'=>$actual,'snapshot'=>(int)$rawSnapshot];
+    }
+    ksort($items,SORT_NUMERIC);
+    return $items;
+}
+function rs8_adjustment_batch_ids(mixed $raw): array {
+    if(!is_array($raw)||!array_is_list($raw)||count($raw)<1||count($raw)>50)throw new RuntimeException('Select 1–50 adjustment records.');
+    $ids=[];foreach($raw as $v){$id=valid_id($v);if(isset($ids[$id]))throw new RuntimeException('Duplicate adjustment record selected.');$ids[$id]=$id;}
+    sort($ids,SORT_NUMERIC);return $ids;
+}
+/** Must run within the caller's transaction. Existing per-product ledger identity is retained. */
+function rs8_adjustment_draft_locked(int $location,int $bin,int $product,int $actual,string $reason,?int $snapshot=null): int {
+    $binRow=assert_bin($bin);assert_active_product($product);
+    one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
+    if ((int)$binRow['location_id']!==$location) throw new RuntimeException('Selected bin does not belong to the selected warehouse.');
+    rs8_adjustment_audit_block($bin);
+    $current=lock_stock($product,$bin);
+    if($snapshot!==null&&$snapshot!==$current)throw new RuntimeException('System stock changed since the form was opened. Refresh and verify the actual count.');
+    $kind=rs8_adjustment_kind_from_counts($current,$actual);
+    $delta=rs8_adjustment_variance($current,$actual,$kind);
+    if ($delta<0 && $binRow['type']==='available' && $actual<reservation($product,$bin)) {
+        throw new RuntimeException('SHORT would reduce available stock below quantities reserved for approved releases.');
+    }
+    // Database UNIQUE(active_key) prevents concurrent duplicate draft / pending requests.
+    $key=$product.':'.$bin;
+    if (one("SELECT id FROM inventory_adjustments WHERE active_key=? LIMIT 1",[$key])) throw new RuntimeException('An open adjustment already exists for this product and bin. Complete or cancel it first.');
+    q("INSERT INTO inventory_adjustments(location_id,bin_id,product_id,adjustment_type,system_qty,actual_qty,qty_change,reason,active_key,status,created_by) VALUES (?,?,?,?,?,?,?,?,?,'draft',?)",
+        [$location,$bin,$product,$kind,$current,$actual,$delta,$reason,$key,u_id()]);
+    $id=(int)db()->lastInsertId();
+    $ref=docno('ADJ',$id);
+    q('UPDATE inventory_adjustments SET doc_no=? WHERE id=?',[$ref,$id]);
+    audit_event('adjustment_drafted','adjustment',$id,$ref.' / '.strtoupper($kind).' / '.($delta>0?'+':'').$delta.' (NO stock posted)');
+    return $id;
+}
 function action_adjustment_create(): void {
     require_role('admin','warehouse_supervisor','admin_officer');
     rs8_require_adjustments();
-    $location=scoped_location_from_post();
-    $bin=valid_id($_POST['bin_id']??null);
-    $product=valid_id($_POST['product_id']??null);
-    $actual=count_qty($_POST['actual_qty']??null,true);
+    $location=scoped_location_from_post();$bin=valid_id($_POST['bin_id']??null);
     $reason=req('reason',500);
-    if (strlen($reason)<10) throw new RuntimeException('Explain the physical discrepancy in at least 10 characters.');
-    if (($_POST['confirm_count']??'')!=='yes') throw new RuntimeException('Confirm that the actual quantity was physically counted in the selected bin.');
-    $id=tx(function()use($location,$bin,$product,$actual,$reason) {
-        $binRow=assert_bin($bin);assert_active_product($product);
-        one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
-        if ((int)$binRow['location_id']!==$location) throw new RuntimeException('Selected bin does not belong to the selected warehouse.');
-        rs8_adjustment_audit_block($bin);
-        $current=lock_stock($product,$bin);
-        $kind=rs8_adjustment_kind_from_counts($current,$actual);
-        $delta=rs8_adjustment_variance($current,$actual,$kind);
-        if ($delta<0 && $binRow['type']==='available' && $actual<reservation($product,$bin)) {
-            throw new RuntimeException('SHORT would reduce available stock below quantities reserved for approved releases.');
+    if(strlen($reason)<10)throw new RuntimeException('Explain the physical discrepancy in at least 10 characters.');
+    if(($_POST['confirm_count']??'')!=='yes')throw new RuntimeException('Confirm that the actual quantities were physically counted in the selected bin.');
+    $batch=($_POST['adjustment_mode']??'')==='batch';
+    $items=$batch?rs8_adjustment_batch_items($_POST):[valid_id($_POST['product_id']??null)=>['actual'=>count_qty($_POST['actual_qty']??null,true),'snapshot'=>null]];
+    $ids=tx(function()use($items,$location,$bin,$reason){
+        $ids=[];
+        foreach($items as $product=>$item){
+            $name=assert_active_product((int)$product)['name'];
+            try{$ids[]=rs8_adjustment_draft_locked($location,$bin,(int)$product,$item['actual'],$reason,$item['snapshot']);}
+            catch(RuntimeException $e){if($e instanceof PDOException)throw $e;throw new RuntimeException($name.': '.$e->getMessage().' No drafts were saved.',0,$e);}
         }
-        // Database UNIQUE(active_key) prevents concurrent duplicate draft / pending requests.
-        $key=$product.':'.$bin;
-        if (one("SELECT id FROM inventory_adjustments WHERE active_key=? LIMIT 1",[$key])) throw new RuntimeException('An open adjustment already exists for this product and bin. Complete or cancel it first.');
-        q("INSERT INTO inventory_adjustments(location_id,bin_id,product_id,adjustment_type,system_qty,actual_qty,qty_change,reason,active_key,status,created_by) VALUES (?,?,?,?,?,?,?,?,?,'draft',?)",
-            [$location,$bin,$product,$kind,$current,$actual,$delta,$reason,$key,u_id()]);
-        $id=(int)db()->lastInsertId();
-        $ref=docno('ADJ',$id);
-        q('UPDATE inventory_adjustments SET doc_no=? WHERE id=?',[$ref,$id]);
-        audit_event('adjustment_drafted','adjustment',$id,$ref.' / '.strtoupper($kind).' / '.($delta>0?'+':'').$delta.' (NO stock posted)');
-        return $id;
+        return $ids;
     });
-    flash('success','Adjustment '.docno('ADJ',$id).' saved as Draft. Upload physical count evidence, then submit for independent approval. Stock is unchanged.');
-    jump(url('adjustment',['id'=>$id]));
+    if(count($ids)===1){
+        flash('success','Adjustment '.docno('ADJ',$ids[0]).' saved as Draft. Upload physical count evidence, then submit for independent approval. Stock is unchanged.');
+        jump(url('adjustment',['id'=>$ids[0]]));
+    }
+    flash('success',count($ids).' adjustment drafts saved together. Selected below: attach a shared count sheet, then submit for independent approval. Stock is unchanged.');
+    jump(url('adjustments',['batch_ids'=>implode(',',$ids)]));
+}
+/** Shared locked operation for single and batch requests. */
+function rs8_adjustment_submit_locked(int $id): void {
+    $a=rs8_adjustment_visible($id,true);
+    rs8_block_pending_cancellation('adjustment',$id);
+    if ($a['status']!=='draft') throw new RuntimeException('Only a Draft adjustment may be submitted.');
+    if ((int)$a['created_by']!==u_id() && !is_role('admin','warehouse_supervisor','admin_officer')) throw new RuntimeException('Only the requester or a Warehouse Supervisor/Admin can submit this Draft.');
+    if ((int)scalar("SELECT COUNT(*) FROM attachments WHERE record_type='adjustment' AND record_id=?",[$id])<1) {
+        throw new RuntimeException('Upload a physical-count sheet or photo before requesting approval.');
+    }
+    one('SELECT id FROM bins WHERE id=? FOR UPDATE',[(int)$a['bin_id']]);
+    rs8_adjustment_audit_block((int)$a['bin_id']);
+    $now=lock_stock((int)$a['product_id'],(int)$a['bin_id']);
+    if ($now!==(int)$a['system_qty']) throw new RuntimeException('Warehouse quantity changed after this Draft was created. Cancel and create a new adjustment with a fresh count.');
+    q("UPDATE inventory_adjustments SET status='pending_approval',submitted_at=NOW() WHERE id=?",[$id]);
+    audit_event('adjustment_submitted','adjustment',$id,'Evidence attached; pending independent approval. No stock change.');
 }
 function action_adjustment_submit(): void {
     require_role('admin','warehouse_supervisor','admin_officer');rs8_require_adjustments();
     $id=valid_id($_POST['id']??null);
-    tx(function()use($id){
-        $a=rs8_adjustment_visible($id,true);
-        if ($a['status']!=='draft') throw new RuntimeException('Only a Draft adjustment may be submitted.');
-        if ((int)$a['created_by']!==u_id() && !is_role('admin','warehouse_supervisor','admin_officer')) throw new RuntimeException('Only the requester or a Warehouse Supervisor/Admin can submit this Draft.');
-        if ((int)scalar("SELECT COUNT(*) FROM attachments WHERE record_type='adjustment' AND record_id=?",[$id])<1) {
-            throw new RuntimeException('Upload a physical-count sheet or photo before requesting approval.');
-        }
-        one('SELECT id FROM bins WHERE id=? FOR UPDATE',[(int)$a['bin_id']]);
-        rs8_adjustment_audit_block((int)$a['bin_id']);
-        $now=lock_stock((int)$a['product_id'],(int)$a['bin_id']);
-        if ($now!==(int)$a['system_qty']) throw new RuntimeException('Warehouse quantity changed after this Draft was created. Cancel and create a new adjustment with a fresh count.');
-        q("UPDATE inventory_adjustments SET status='pending_approval',submitted_at=NOW() WHERE id=?",[$id]);
-        audit_event('adjustment_submitted','adjustment',$id,'Evidence attached; pending independent approval. No stock change.');
-    });
+    tx(static fn()=>rs8_adjustment_submit_locked($id));
     flash('success','Adjustment submitted for independent approval. Inventory stock remains unchanged.');
     jump(url('adjustment',['id'=>$id]));
+}
+/** Shared locked operation for single and batch requests. */
+function rs8_adjustment_approve_locked(int $id,string $note): void {
+    $a=rs8_adjustment_visible($id,true);
+    rs8_block_pending_cancellation('adjustment',$id);
+    if ($a['status']!=='pending_approval') throw new RuntimeException('This adjustment is not pending approval. It may already be posted, cancelled, or rejected.');
+    if ((int)$a['created_by']===u_id()) throw new RuntimeException('Independent approval required: the requester cannot approve their own adjustment.');
+    assert_active_product((int)$a['product_id']);
+    if ((int)scalar("SELECT COUNT(*) FROM attachments WHERE record_type='adjustment' AND record_id=?",[$id])<1) throw new RuntimeException('Supporting physical count evidence is required.');
+    one('SELECT id FROM bins WHERE id=? FOR UPDATE',[(int)$a['bin_id']]);
+    rs8_adjustment_audit_block((int)$a['bin_id']);
+    $actualCurrent=lock_stock((int)$a['product_id'],(int)$a['bin_id']);
+    if ($actualCurrent!==(int)$a['system_qty']) throw new RuntimeException('Stock has changed since the physical count. Adjustment NOT posted. Reject this request and create a fresh verified count.');
+    // Re-evaluate direction, bounds and reserved stock in the same DB transaction.
+    $delta=rs8_adjustment_variance($actualCurrent,(int)$a['actual_qty'],(string)$a['adjustment_type']);
+    if ($delta!==(int)$a['qty_change']) throw new RuntimeException('Saved variance does not match this request. No stock posted.');
+    $movement=$delta<0?'adjust_short':'adjust_over';
+    move_stock((int)$a['product_id'],(int)$a['bin_id'],$delta,$movement,'adjustment',$id,null,(string)$a['doc_no'],(string)$a['reason'].' | approval: '.$note);
+    q("UPDATE inventory_adjustments SET status='posted',active_key=NULL,reviewed_by=?,review_note=?,reviewed_at=NOW(),posted_at=NOW() WHERE id=?",[u_id(),$note,$id]);
+    audit_event('adjustment_posted','adjustment',$id,$a['doc_no'].' / '.strtoupper($a['adjustment_type']).' / '.($delta>0?'+':'').$delta.'; independently approved');
 }
 function action_adjustment_approve(): void {
     require_role('admin','warehouse_supervisor');rs8_require_adjustments();
     $id=valid_id($_POST['id']??null);$note=opt('approval_note',500);
-    tx(function()use($id,$note){
-        $a=rs8_adjustment_visible($id,true);
-        if ($a['status']!=='pending_approval') throw new RuntimeException('This adjustment is not pending approval. It may already be posted, cancelled, or rejected.');
-        if ((int)$a['created_by']===u_id()) throw new RuntimeException('Independent approval required: the requester cannot approve their own adjustment.');
-        assert_active_product((int)$a['product_id']);
-        if ((int)scalar("SELECT COUNT(*) FROM attachments WHERE record_type='adjustment' AND record_id=?",[$id])<1) throw new RuntimeException('Supporting physical count evidence is required.');
-        one('SELECT id FROM bins WHERE id=? FOR UPDATE',[(int)$a['bin_id']]);
-        rs8_adjustment_audit_block((int)$a['bin_id']);
-        $actualCurrent=lock_stock((int)$a['product_id'],(int)$a['bin_id']);
-        if ($actualCurrent!==(int)$a['system_qty']) throw new RuntimeException('Stock has changed since the physical count. Adjustment NOT posted. Reject this request and create a fresh verified count.');
-        // Re-evaluate direction, bounds and reserved stock in the same DB transaction.
-        $delta=rs8_adjustment_variance($actualCurrent,(int)$a['actual_qty'],(string)$a['adjustment_type']);
-        if ($delta!==(int)$a['qty_change']) throw new RuntimeException('Saved variance does not match this request. No stock posted.');
-        $movement=$delta<0?'adjust_short':'adjust_over';
-        move_stock((int)$a['product_id'],(int)$a['bin_id'],$delta,$movement,'adjustment',$id,null,(string)$a['doc_no'],(string)$a['reason'].' | approval: '.$note);
-        q("UPDATE inventory_adjustments SET status='posted',active_key=NULL,reviewed_by=?,review_note=?,reviewed_at=NOW(),posted_at=NOW() WHERE id=?",[u_id(),$note,$id]);
-        audit_event('adjustment_posted','adjustment',$id,$a['doc_no'].' / '.strtoupper($a['adjustment_type']).' / '.($delta>0?'+':'').$delta.'; independently approved');
-    });
+    tx(static fn()=>rs8_adjustment_approve_locked($id,$note));
     flash('success','Approved: adjustment posted to Current Stocks and the Movement History ledger exactly once.');
     jump(url('adjustment',['id'=>$id]));
 }
@@ -135,4 +175,69 @@ function action_adjustment_reject(): void {
 }
 function action_adjustment_cancel(): void {
     require_role('admin');throw new RuntimeException('Use the Adjustment record to request cancellation or stock void in Supervisor Approvals.');
+}
+
+
+/** Batch selections are explicit, scoped and limited to one warehouse/bin. */
+function rs8_adjustment_batch_lock(array $ids,string $requiredStatus): array {
+    $rows=[];$location=null;$bin=null;
+    foreach($ids as $id){
+        $row=rs8_adjustment_visible($id,true);
+        rs8_block_pending_cancellation('adjustment',$id);
+        if($row['status']!==$requiredStatus)throw new RuntimeException($row['doc_no'].': all selected records must be '.$requiredStatus.'. No batch changes applied.');
+        if($location===null){$location=(int)$row['location_id'];$bin=(int)$row['bin_id'];}
+        if((int)$row['location_id']!==$location||(int)$row['bin_id']!==$bin)throw new RuntimeException('Select records from the same warehouse and storage bin.');
+        $rows[]=$row;
+    }
+    return $rows;
+}
+function rs8_adjustment_batch_upload(array $ids): void {
+    if(($_POST['confirm_batch_evidence']??'')!=='yes')throw new RuntimeException('Confirm the count sheet covers every selected item.');
+    $file=$_FILES['proof']??null;
+    if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new RuntimeException('Select a valid supporting document.');
+    $size=filesize($file['tmp_name']);
+    if($size===false||$size<1||$size>cfg('max_upload_bytes',10485760))throw new RuntimeException('File size must be between 1 byte and 10 MB.');
+    $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+    $allowed=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
+    if(!isset($allowed[$mime]))throw new RuntimeException('Only PDF, JPG, PNG or WEBP files allowed.');
+    $original=substr(preg_replace('/[\x00-\x1F\x7F]/','',basename((string)$file['name'])),0,240)?:'uploaded-file.'.$allowed[$mime];
+    $stored=bin2hex(random_bytes(24)).'.'.$allowed[$mime];
+    $path=rs8_private_storage_dir('uploads').'/'.$stored;$saved=false;
+    try{
+        tx(function()use($ids,$file,$size,$mime,$original,$stored,$path,&$saved){
+            rs8_adjustment_batch_lock($ids,'draft');
+            if(!move_uploaded_file($file['tmp_name'],$path))throw new RuntimeException('Failed saving shared evidence. Check private storage permissions.');
+            $saved=true;
+            if(rs8_source_inspect('uploads',$stored,null,$size,$mime)['state']!=='ready')throw new RuntimeException('Uploaded evidence could not be verified.');
+            foreach($ids as $id){
+                q('INSERT INTO attachments(record_type,record_id,original_name,stored_name,mime_type,byte_size,uploaded_by) VALUES(?,?,?,?,?,?,?)',['adjustment',$id,$original,$stored,$mime,$size,u_id()]);
+                audit_event('evidence_uploaded','adjustment',$id,'Shared physical count evidence: '.$original);
+            }
+        });
+    }catch(Throwable $e){if($saved)@unlink($path);throw $e;}
+}
+function action_adjustment_batch(): void {
+    require_role('admin','warehouse_supervisor','admin_officer');rs8_require_adjustments();
+    $ids=rs8_adjustment_batch_ids($_POST['batch_ids']??null);
+    $operation=req('batch_operation',20);
+    if($operation==='evidence'){
+        rs8_adjustment_batch_upload($ids);
+        $message='Shared count evidence attached to '.count($ids).' drafts.';
+    }elseif($operation==='submit'||$operation==='approve'){
+        if($operation==='approve')require_role('admin','warehouse_supervisor');
+        $note=$operation==='approve'?opt('approval_note',500):'';
+        tx(function()use($ids,$operation,$note){
+            $rows=rs8_adjustment_batch_lock($ids,$operation==='submit'?'draft':'pending_approval');
+            if($operation==='approve')foreach($rows as $row)if((int)$row['created_by']===u_id())throw new RuntimeException('Independent approval required: '.$row['doc_no'].' was created by you. No stock posted.');
+            foreach($rows as $row){
+                try{
+                    if($operation==='submit')rs8_adjustment_submit_locked((int)$row['id']);
+                    else rs8_adjustment_approve_locked((int)$row['id'],$note);
+                }catch(RuntimeException $e){if($e instanceof PDOException)throw $e;throw new RuntimeException($row['doc_no'].': '.$e->getMessage().' Entire batch rolled back.',0,$e);}
+            }
+        });
+        $message=$operation==='submit'?count($ids).' adjustments submitted for independent approval. Stock is unchanged.':count($ids).' adjustments independently approved and posted exactly once.';
+    }else throw new RuntimeException('Select a valid batch action.');
+    flash('success',$message);
+    jump(url('adjustments',['batch_ids'=>implode(',',$ids)]));
 }

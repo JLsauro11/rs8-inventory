@@ -308,7 +308,7 @@ function form_open(string $action, string $class='', bool $useGenericConfirm=tru
         'return_cancel'=>'Cancel return case','audit_create'=>'Start physical inventory count',
         'audit_add_line'=>'Add unexpected SKU','audit_count'=>'Save physical count',
         'audit_approve'=>'Approve audit adjustments','transfer_create'=>'Post bin stock transfer',
-        'adjustment_create'=>'Create Short / Over adjustment draft',
+        'adjustment_create'=>'Create Short / Over adjustment',
         'legacy_receiving_assign'=>'Assign verified warehouse to legacy receipt',
         'legacy_outbound_assign'=>'Verify legacy outbound warehouse',
     ];
@@ -335,7 +335,7 @@ function form_open(string $action, string $class='', bool $useGenericConfirm=tru
     $extra='';
     if (isset($labels[$action])) {
         $extra=' data-modal-form data-modal-action="'.h($action).'" data-modal-title="'.h($labels[$action]).'"';
-        if (in_array($action,['receiving_count','outbound_pick','outbound_check','return_inspect','audit_count'],true)) $extra.=' data-modal-wide="1"';
+        if (in_array($action,['receiving_count','outbound_pick','outbound_check','return_inspect','audit_count','adjustment_create'],true)) $extra.=' data-modal-wide="1"';
     }
     // Dedicated prechecked approval forms already show their own single final confirmation.
     // Legacy requests keep the generic confirmation to preserve their separate reserve-only flow.
