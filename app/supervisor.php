@@ -1,7 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/transaction_void_v701.php';
-/** v7.05 Admin-only cancellation decisions; Admin submissions approve atomically. */
+require_once __DIR__.'/unposted_cancellation_v714.php';
+/** Admin-only approval queue and posted voids; assigned Supervisors may cancel unposted receipts/releases on the original record. */
 function rs8_can_review_cancellation(): bool { return is_role('admin'); }
 function rs8_cancel_catalog(): array {
     $catalog=[
@@ -48,12 +49,15 @@ function rs8_cancel_lock_and_validate(string $kind,int $id,string $operation='le
     }
     return $row;
 }
-/** Call ONLY inside tx() after Admin authorization and scope validation. */
+/** Call ONLY inside tx(). Recheck scope, locked state and role before applying. */
 function rs8_cancel_apply(string $kind,int $id,string $reason,string $operation='legacy',int $requestId=0,array $resolution=[]): void {
-    require_role('admin');
+    require_role('admin','warehouse_supervisor');
     if(strlen(trim($reason))<8 || strlen($reason)>500)throw new RuntimeException('A cancellation reason of 8–500 characters is required.');
     $row=rs8_cancel_lock_and_validate($kind,$id,$operation);
+    rs8_cancel_location($kind,$id);
+    if(!is_role('admin')&&!rs8_supervisor_direct_cancel_allowed($kind,$row,$operation))throw new RuntimeException('Only Admin can approve a posted void or other controlled cancellation.');
     if($operation==='stock_void'){rs8_void_apply($kind,$row,$reason,$requestId,$resolution);return;}
+    if(($kind==='receiving'&&in_array($row['status'],['expected','counted'],true))||($kind==='outbound'&&in_array($row['status'],['requested','approved','picking','checked'],true)))rs8_assert_unposted_cancel($kind,$row,$operation);
     if($kind==='receiving') {
         q("UPDATE receivings SET status='cancelled' WHERE id=?",[$id]);
         audit_event('receiving_cancelled','receiving',$id,'Approved unposted cancellation; no stock movement. Reason: '.$reason);
@@ -84,30 +88,51 @@ function action_cancellation_request(): void {
     if(!in_array($operation,['legacy','stock_void'],true))throw new RuntimeException('Invalid cancellation operation.');
     if($operation==='stock_void' && ($_POST['confirm_stock_void']??'')!=='yes')throw new RuntimeException('Review the supporting documents and confirm the correct void resolution first.');
     $location=rs8_cancel_location($kind,$id);
-    $autoApprove=rs8_can_review_cancellation();
-    tx(function()use($kind,$id,$reason,$location,$operation,$autoApprove){
+    $direct=($_POST['cancel_direct']??'')==='yes';
+    $expected=$_POST['cancel_expected_status']??null;
+    if($expected!==null&&(!is_string($expected)||strlen($expected)>24))throw new RuntimeException('Invalid original document status. Reload and retry.');
+    if($direct&&$expected===null)throw new RuntimeException('Reload the document before direct cancellation.');
+    $autoApprove=tx(function()use($kind,$id,$reason,$location,$operation,$direct,$expected){
         $row=rs8_cancel_lock_and_validate($kind,$id,$operation);
-        if($operation==='stock_void')rs8_void_plan($kind,$row);
+        if($expected!==null&&(string)$row['status']!==$expected)throw new RuntimeException('Document status changed. Reload the original record before cancelling.');
         if(rs8_cancel_location($kind,$id)!==$location)throw new RuntimeException('Warehouse changed while requesting cancellation. Reload and resubmit.');
+        $supervisorDirect=rs8_supervisor_direct_cancel_allowed($kind,$row,$operation);
+        if($direct){
+            if(!is_role('admin')&&!$supervisorDirect)throw new RuntimeException('Direct cancellation is not authorized for this document.');
+            rs8_assert_unposted_cancel($kind,$row,$operation);
+        }
+        $autoApprove=rs8_can_review_cancellation()||$supervisorDirect;
+        if($supervisorDirect)rs8_assert_unposted_cancel($kind,$row,$operation);
+        if($operation==='stock_void')rs8_void_plan($kind,$row);
         $key=$kind.':'.$id;
+        $pending=one("SELECT * FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='pending' FOR UPDATE",[$kind,$id]);
+        if($pending){
+            if(!$supervisorDirect||!$direct||!rs8_unposted_pending_reusable($pending,$kind,$row))throw new RuntimeException('An existing cancellation request needs Admin review in Supervisor Approvals.');
+            // Retain the original requester/reason; the Supervisor decision is separate.
+            $requestId=(int)$pending['id'];
+            rs8_cancel_apply($kind,$id,$reason,$operation,$requestId);
+            q("UPDATE cancellation_requests SET status='approved',active_key=NULL,reviewed_by=?,review_note=?,reviewed_at=NOW() WHERE id=? AND status='pending'",[u_id(),$reason,$requestId]);
+            audit_event('cancellation_approve',$kind,$id,'Existing request #'.$requestId.' approved by assigned Supervisor before posting. '.$reason);
+            return true;
+        }
         if(one('SELECT id FROM cancellation_requests WHERE active_key=?',[$key]))throw new RuntimeException('A cancellation request already exists. Admin must resolve it in Supervisor Approvals.');
         if(rs8_void_schema_ready())q("INSERT INTO cancellation_requests(record_type,record_id,location_id,reason,status,active_key,requested_by,operation,requested_status) VALUES(?,?,?,?,'pending',?,?,?,?)",[$kind,$id,$location,$reason,$key,u_id(),$operation,rs8_void_status($kind,$row)]);
         else q("INSERT INTO cancellation_requests(record_type,record_id,location_id,reason,status,active_key,requested_by) VALUES(?,?,?,?,'pending',?,?)",[$kind,$id,$location,$reason,$key,u_id()]);
         $requestId=(int)db()->lastInsertId();
         if($requestId<1)throw new RuntimeException('Could not identify the cancellation request.');
-        audit_event('cancellation_requested',$kind,$id,($autoApprove?'Admin submission (automatic approval requested)':'Pending Admin review').' ('.$operation.'); warehouse #'.$location.'; '.$reason);
+        $actor=$supervisorDirect?'Assigned Supervisor':'Admin';
+        audit_event('cancellation_requested',$kind,$id,($autoApprove?$actor.' submission (automatic approval requested)':'Pending Admin review').' ('.$operation.'); warehouse #'.$location.'; '.$reason);
         if($autoApprove){
-            // The Admin has supplied the reason and explicitly verified the stock void basis.
-            // Keep the request, ledger updates, status and audit events in one transaction.
             $resolution=$operation==='stock_void'?$_POST:[];
             rs8_cancel_apply($kind,$id,$reason,$operation,$requestId,$resolution);
-            $note='Automatically approved by Admin at submission.';
+            $note='Automatically approved by '.$actor.' at submission.'.($supervisorDirect?' Unposted cancellation; no physical stock movement.':'');
             if($operation==='stock_void')$note=rs8_void_resolution_note(rs8_void_resolution_mode($resolution),$note);
             q("UPDATE cancellation_requests SET status='approved',active_key=NULL,reviewed_by=?,review_note=?,reviewed_at=NOW() WHERE id=?",[u_id(),$note,$requestId]);
-            audit_event('cancellation_approve',$kind,$id,'Cancellation request #'.$requestId.' automatically approved by Admin (requester and reviewer).');
+            audit_event('cancellation_approve',$kind,$id,'Cancellation request #'.$requestId.' automatically approved by '.$actor.' (requester and reviewer).');
         }
+        return $autoApprove;
     });
-    flash('success',$autoApprove?'Admin cancellation approved and applied. Original records and stock history are retained.':'Cancellation request submitted for Admin approval.');
+    flash('success',$autoApprove?'Cancellation / void approved and applied. Original records and stock history are retained.':'Cancellation request submitted for Admin approval.');
     jump(url(rs8_cancel_catalog()[$kind]['page'],['id'=>$id]));
 }
 function action_cancellation_review(): void {
@@ -138,18 +163,38 @@ function action_cancellation_review(): void {
     flash('success',$decision==='approve'?'Approved and applied. The selected resolution and any stock movements are recorded; record-only and DR-only voids do not change stock.':'Cancellation rejected. Original transaction remains unchanged.');
     jump(url('approvals').'#cancellation-requests');
 }
-function rs8_cancel_form(string $kind,int $id,string $label='Submit cancellation for approval'): string {
+function rs8_cancel_form(string $kind,int $id,string $label='Submit cancellation for approval',?array $document=null): string {
     if(!can_transact())return '';
     if(!rs8_supervisor_schema_ready())return '<p class="alert warning">Cancellation approval workflow requires the v6.14 Database Upgrade (Admin only).</p>';
-    $pending=one("SELECT id,reason,requested_by FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='pending' LIMIT 1",[$kind,$id]);
-    if($pending){
+    if($document===null&&in_array($kind,['receiving','outbound'],true)){
+        $table=$kind==='receiving'?'receivings':'outbounds';
+        $document=one('SELECT * FROM '.$table.' WHERE id=?',[$id]);
+    }
+    $unposted=$document!==null&&rs8_unposted_cancel_state($kind,$document);
+    $supervisorDirect=$document!==null&&rs8_supervisor_direct_cancel_allowed($kind,$document);
+    $direct=$unposted&&(is_role('admin')||$supervisorDirect);
+    $pending=one("SELECT * FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='pending' LIMIT 1",[$kind,$id]);
+    if($pending&&!($supervisorDirect&&rs8_unposted_pending_reusable($pending,$kind,$document))){
         $link=rs8_can_review_cancellation() ? ' <a class="btn secondary small-btn" href="'.h(url('approvals',['cancellation'=>(int)$pending['id']])).'#cancellation-request-'.(int)$pending['id'].'">Review cancellation request &rarr;</a>' : ' <a class="table-link" href="'.h(url('approvals',['cancellation'=>(int)$pending['id']])).'#cancellation-request-'.(int)$pending['id'].'">View request status &rarr;</a>';
         return '<div class="alert warning rs8-pending-cancellation"><strong>Cancellation request #'.(int)$pending['id'].' is pending.</strong> The document is unchanged until an authorized decision.'.$link.'</div>';
     }
     $s=form_open('cancellation_request','stack-form');
+    if($direct)$s=str_replace('<form ','<form data-confirm="Cancel this unposted document? This cannot be approved afterwards. Physical stock quantities will not change." ',$s);
+    if($pending)$s.='<p class="note">Resolve existing cancellation request #'.(int)$pending['id'].' directly. The original requester and reason are retained.</p>';
     $s.='<input type="hidden" name="record_type" value="'.h($kind).'"><input type="hidden" name="id" value="'.$id.'">';
-    $s.='<label class="field"><span>Reason for cancellation / void (required)</span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="3" placeholder="Explain why the record must be cancelled or the DR voided."></textarea><small class="rs8-cancel-reason-help">Enter at least 8 characters. A reason is required before continuing.</small></label>';
+    if($document!==null)$s.='<input type="hidden" name="cancel_expected_status" value="'.h($document['status']).'">';
+    if($direct)$s.='<input type="hidden" name="cancel_direct" value="yes">';
+    $s.='<label class="field"><span>'.($unposted?'Reason for cancellation (required)':'Reason for cancellation / void (required)').'</span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="2" placeholder="Explain why this document must be cancelled."></textarea><small class="rs8-cancel-reason-help">Enter at least 8 characters to enable the action.</small></label>';
     $admin=rs8_can_review_cancellation();
-    $s.='<p class="note">'.($admin?'Admin submission is approved and applied immediately after validation. A dispatched DR-only void does not restore stock.':'Request only; stock and document status do not change until an Admin approves.').'</p>';
-    return $s.'<p class="rs8-void-form-message" data-void-form-message role="status" aria-live="polite" data-state="waiting">Enter a reason (at least 8 characters) to continue.</p><button class="btn danger" type="submit" data-cancel-submit disabled>'.h($admin?'Approve and cancel / void now':$label).'</button></form>';
+    $s.='<p class="note">'.($direct?'Cancels immediately after validation. No physical stock movement; any unshipped reservation is released.':($admin?'Admin submission is approved and applied immediately after validation. A dispatched DR-only void does not restore stock.':'Request only; stock and document status do not change until an Admin approves.')).'</p>';
+    return $s.'<p class="rs8-void-form-message" data-void-form-message role="status" aria-live="polite" data-state="waiting">Enter a reason (at least 8 characters) to continue.</p><button class="btn danger" type="submit" data-cancel-submit disabled>'.h($direct?'Cancel unposted document':($admin?'Approve and cancel / void now':$label)).'</button></form>';
+}
+
+
+/** Compact, independent form placed beside the current approval controls. */
+function rs8_unposted_cancel_panel(string $kind,array $document): string {
+    if(!can_transact()||!rs8_unposted_cancel_state($kind,$document))return '';
+    $direct=is_role('admin')||rs8_supervisor_direct_cancel_allowed($kind,$document);
+    $label=$direct?'Cancel document':'Request cancellation';
+    return '<details class="rs8-unposted-cancel"><summary><strong>'.h($label).'</strong><span>'.($direct?'Before stock posting':'Admin review required').'</span></summary><div class="rs8-unposted-cancel-body">'.rs8_cancel_form($kind,(int)$document['id'],'Submit cancellation request',$document).'</div></details>';
 }

@@ -3,6 +3,7 @@ $id=valid_id($_GET['id']??null);$r=require_exists('receivings',$id);
 $lines=all('SELECT x.*,p.sku,p.name,p.unit,b.code AS bin_code,b.type AS bin_type,l.code AS location_code FROM receiving_lines x JOIN products p ON p.id=x.product_id LEFT JOIN bins b ON b.id=x.bin_id LEFT JOIN locations l ON l.id=b.location_id WHERE x.receiving_id=? ORDER BY x.id',[$id]);
 $prechecked=($r['workflow_mode']??'legacy')==='prechecked';
 $steps=$prechecked?['counted','posted']:['expected','counted','posted'];$ix=array_search($r['status'],$steps,true);
+$cancelPanel=rs8_unposted_cancel_panel('receiving',$r);
 ?>
 <?php
 $pendingReceivingCancellation=null;
@@ -34,10 +35,10 @@ foreach($lines as $line){
   <div class="table-wrap"><table class="rs8-v659-review-table"><thead><tr><th>Verified product</th><th>Checked PCS</th><th>Condition</th><th>Assigned destination bin</th><th>Quality note</th></tr></thead><tbody>
   <?php foreach($lines as $line):$condition=(string)($line['bin_type']??'available');?><tr data-rs8-review-condition="<?=h($condition)?>"><td><b><?=h($line['name'])?></b></td><td class="num"><strong><?=number_format((int)$line['counted_qty'])?></strong></td><td><span class="rs8-v659-condition is-<?=h($condition)?>"><?=h($condition==='available'?'Good':($condition==='for_packaging'?'For Packaging':($condition==='damaged'?'Damage':'Archived')))?></span></td><td><?=h(($line['location_code']??'?').' / '.($line['bin_code']??'?'))?></td><td><?=h($line['variance_note']?:'—')?></td></tr><?php endforeach;?></tbody></table></div>
   <?php if($r['status']==='counted'):?>
-  <div class="rs8-v659-decision"><div><h4>Awaiting authorized Admin / Supervisor approval</h4><p>The physical check is already recorded. Authorized approval posts <b><?=number_format(array_sum($byCondition))?> PCS</b> to their exact Good / For Packaging / Damage bins. No stock moves until approval.</p></div>
-  <?php if(can_supervise() && (is_role('admin') || in_visible_location((int)$r['location_id']))):?>
+  <div class="rs8-v659-decision rs8-pending-decision"><div class="rs8-pending-decision-intro"><h4>Awaiting authorized Admin / Supervisor approval</h4><p>The physical check is already recorded. Authorized approval posts <b><?=number_format(array_sum($byCondition))?> PCS</b> to their exact Good / For Packaging / Damage bins. No stock moves until approval.</p></div>
+  <?php if($pendingReceivingCancellation):?><div class="rs8-v659-awaiting">Approval is paused while a cancellation request is pending. Resolve the cancellation first.</div><?php elseif(can_supervise() && (is_role('admin') || in_visible_location((int)$r['location_id']))):?>
     <?=str_replace('<form ', '<form data-rs8-approval-form="receiving" ', form_open('receiving_post','stack-form'))?><input type="hidden" name="id" value="<?=$id?>"><label class="rs8-v659-confirm"><input type="checkbox" name="confirm_prechecked" value="yes" required><span>I reviewed the physical quantity, item condition, warehouse, and each destination bin. I authorize the Item Receipt posting.</span></label><button type="submit" class="btn primary" disabled>Approve &amp; post verified receiving →</button></form>
-  <?php else:?><div class="rs8-v659-awaiting">Admin Officer entries require an Admin or assigned Warehouse Supervisor to approve. Admin and assigned Supervisors may approve existing pending entries, including their own.</div><?php endif;?></div>
+  <?php else:?><div class="rs8-v659-awaiting">Admin Officer entries require an Admin or assigned Warehouse Supervisor to approve. Admin and assigned Supervisors may approve existing pending entries, including their own.</div><?php endif;?><?=$cancelPanel?></div>
   <?php else:?><div class="rs8-v659-complete">Original verified conditions, any stock movements and scanned attachments remain retained for audit. See cancellation history for any reversal.</div><?php endif;?>
 </section>
 <?php else:?>
@@ -46,18 +47,16 @@ foreach($lines as $line){
 <?=form_open('receiving_count')?><input type="hidden" name="id" value="<?=$id?>"><div class="table-wrap"><table><thead><tr><th>Item</th><th>Expected</th><th>Actual count</th><th>Storage bin</th><th>Variance reason</th></tr></thead><tbody>
 <?php foreach($lines as $l):?><tr><td><strong><?=h($l['name'])?></strong></td><td class="num"><?=number_format((int)$l['expected_qty'])?> PCS</td><td style="min-width:110px"><input class="table-input" type="number" min="0" step="1" name="counted[<?=$l['id']?>]" value="<?=h($l['counted_qty'])?>" required placeholder="Count"></td><td style="min-width:190px"><?=select_html('bins['.$l['id'].']',scoped_bin_options(null,$r['location_id']?(int)$r['location_id']:null),$l['bin_id']!==null?(string)$l['bin_id']:null,'Storage bin')?></td><td style="min-width:190px"><input class="table-input" name="variance_note[<?=$l['id']?>]" value="<?=h($l['variance_note'])?>" maxlength="500" placeholder="Required if discrepancy"></td></tr><?php endforeach;?></tbody></table></div>
 <div class="form-grid"><label class="field"><span>Overall receiving / inspection notes</span><textarea name="count_notes" placeholder="Packaging condition, shortages, overages, serial/batch details..."><?=h($r['count_notes'])?></textarea></label></div>
-<div class="action-row"><button class="btn primary">Save verified count & storage →</button></div></form>
+<div class="action-row"><button class="btn primary">Save verified count & storage →</button></div></form><?php if($r['status']==='expected'):?><?=$cancelPanel?><?php endif;?>
 </section><?php else: ?>
 <section class="card"><div class="card-head"><h3>Expected vs actual receipt</h3><span class="tag">RECEIPT DETAIL</span></div><?=rs8_table_filters('rs8-receiving-detail',[],'Search item or bin...')?><div class="table-wrap"><table id="rs8-receiving-detail"><thead><tr><th>Item Description</th><th>Expected</th><th>Actual received</th><th>Variance</th><th>Storage bin</th><th>Count note</th></tr></thead><tbody><?php foreach($lines as $l): $delta=(int)$l['counted_qty']-(int)$l['expected_qty'];?><tr><td><strong><?=h($l['name'])?></strong></td><td class="num"><?=number_format((int)$l['expected_qty'])?></td><td class="num"><?=number_format((int)$l['counted_qty'])?></td><td class="num <?=$delta?'negative':''?>"><?=($delta>0?'+':'').number_format($delta)?></td><td><?=h(($l['location_code']??'?').' / '.($l['bin_code']??'?'))?></td><td><?=h($l['variance_note']?:'—')?></td></tr><?php endforeach;?></tbody></table></div></section>
 <?php endif;?>
 <?php if($r['status']==='counted'&&is_role('admin','warehouse_supervisor','admin_officer')): ?>
 <section class="card"><div class="card-head"><h3>Post internal Item Receipt</h3><span class="tag">STEP 3 / 3</span></div><div class="info-panel">This is the step that physically increases stock. Item Receipt <?=h(docno('IR',$id))?> will post the counted quantities—not the expected quantities—to the assigned bins.</div>
-<?=form_open('receiving_post','inline-form')?> <input type="hidden" name="id" value="<?=$id?>"><button class="btn primary">Confirm & post actual stock →</button></form></section>
+<?=form_open('receiving_post','inline-form')?> <input type="hidden" name="id" value="<?=$id?>"><button class="btn primary">Confirm & post actual stock →</button></form><?=$cancelPanel?></section>
 <?php endif;?>
 <?php endif; // prechecked/new vs legacy detail workflow ?>
-<?php if(in_array($r['status'],['expected','counted'],true)&&can_transact()): ?>
-<div class="danger-zone"><h3>Request receiving cancellation</h3><?=rs8_cancel_form('receiving',$id,'Request cancellation approval →')?></div>
-<?php endif;?>
+
 <?=upload_slot('receiving',$id)?>
 
 <?php if($r['status']==='posted'&&can_transact()):?><section class="danger-zone"><h3>Void posted Item Receipt</h3><?=rs8_stock_void_form('receiving',$id)?></section><?php endif;?>
