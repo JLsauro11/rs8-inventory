@@ -19,8 +19,8 @@ function location_checks(array $locations): void { ?>
 <section class="rs8-role-permissions" aria-label="Access levels">
   <div><strong>Viewer</strong><span>Browse all operational pages, search, filter and export. Cannot create, edit, upload, approve or post transactions.</span></div>
   <div><strong>Admin Officer</strong><span>Assigned-warehouse transactions and submissions. Sensitive stock corrections require Warehouse Supervisor/Admin approval; cancellations and voids require Admin approval. No administration controls.</span></div>
-  <div><strong>Warehouse Supervisor</strong><span>Assigned warehouses only: warehouse operations and existing audit/adjustment/receiving posting approvals. May request cancellations/voids, but cannot approve or reject them or administer users, catalogs, warehouses or upgrades.</span></div>
-  <div><strong>Admin</strong><span>Full global access to all warehouses and approvals, including warehouses without a Supervisor; sole cancellation/void approver with automatic approval of own valid submissions; account administration, master data, upgrades and protected reset.</span></div>
+  <div><strong>Warehouse Supervisor</strong><span>Assigned warehouses only: warehouse operations and existing audit/adjustment/receiving posting approvals. May directly cancel unposted Receiving/Releasing in assigned warehouses; posted voids and other queued decisions require Admin approval. Cannot administer users, catalogs, warehouses or upgrades.</span></div>
+  <div><strong>Admin</strong><span>Full global access to all warehouses and approvals, including warehouses without a Supervisor; sole approver of posted voids and other queued cancellation decisions, with automatic approval of own valid submissions; account administration, master data, upgrades and protected reset.</span></div>
 </section>
 <div class="grid-2"><section class="card"><div class="card-head"><div><h3>User accounts &amp; warehouse access</h3><p>Four clear permission levels, enforced by the server. Warehouse assignments are retained.</p></div><span class="tag">ADMIN ONLY</span></div>
 <?=rs8_table_filters('rs8-users',[

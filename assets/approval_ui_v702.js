@@ -71,6 +71,7 @@ function rs8InitCancellationForms(doc, win) {
                 evidenceMissing ? 'Enter correction movement IDs for every affected line.' :
                 !recordOK ? 'Confirm the record-only correction evidence.' :
                 !confirmed ? 'Confirm that the original posting and supporting records have been reviewed.' :
+                form.querySelector('[name="cancel_direct"][value="yes"]') ? 'Ready to cancel the unposted document.' :
                 requestOnly ? 'Ready to submit to Admin for review.' : 'Ready to continue. The server will validate the decision.';
             if (message) {
                 message.textContent = hint;

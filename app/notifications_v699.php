@@ -140,7 +140,7 @@ function rs8_notification_cancellations(array &$out,array $entities,int $uid,boo
     foreach($entities as $kind=>$e){if($kind==='product_intake')continue;
         $scope=rs8_notification_scope('c.location_id').' AND '.rs8_notification_scope($e['location']);
         if($kind==='transfer')$scope.=' AND '.rs8_notification_scope('tb.location_id');
-        $mayReview=$admin?'1=1':'1=0'; // Admin-only cancellation decisions; include older own pending requests.
+        $mayReview=$admin?'1=1':'1=0'; // Admin-only queue decisions; Supervisors can resolve eligible unposted requests on the original document.
         $rows=all("SELECT c.id,c.record_id,c.status,c.created_at,c.reason,c.review_note,c.reviewed_at,c.reviewed_by,c.requested_by,x.created_by,{$e['ref']} AS doc,l.name AS warehouse,reviewer.full_name AS actor FROM {$e['from']} JOIN cancellation_requests c ON x.id=c.record_id JOIN locations l ON l.id=c.location_id LEFT JOIN users reviewer ON reviewer.id=c.reviewed_by WHERE c.record_type='$kind' AND $scope AND ((c.status='pending' AND $mayReview) OR (c.status IN ('approved','rejected') AND c.reviewed_at>=DATE_SUB(NOW(),INTERVAL 90 DAY) AND (c.requested_by=$uid OR x.created_by=$uid) AND COALESCE(c.reviewed_by,0)<>$uid))");
         foreach($rows as $r){$id=(int)$r['id'];$record=(int)$r['record_id'];$doc=(string)($r['doc']?:'#'.$record);$warehouse=(string)$r['warehouse'];
             if($r['status']==='pending')rs8_notification_add($out,"cancel:$id:pending",'task','Cancellation awaiting review — '.$doc,(string)$r['reason'],(string)$r['created_at'],url('approvals',['cancellation'=>$id]). '#cancellation-request-'.$id,$warehouse);
