@@ -292,7 +292,7 @@ function upload_slot(string $type,int $id): string {
     foreach($a as $f) $out.='<div class="attachment"><div class="rs8-attachment-ident"><strong>'.h($f['original_name']).'</strong><small class="muted">'.h($f['full_name']).' · '.fmt_date($f['created_at']).'</small></div><div class="rs8-attachment-actions"><a class="btn secondary small-btn" target="_blank" rel="noopener" href="download.php?id='.(int)$f['id'].'&amp;view=1">View source</a><a class="btn light small-btn" href="download.php?id='.(int)$f['id'].'">Download</a></div></div>';
     return $out.'</section>';
 }
-function form_open(string $action, string $class='', bool $useGenericConfirm=true): string {
+function form_open(string $action, string $class='', bool $useGenericConfirm=true, bool $useModal=true): string {
     $labels=[
         'product_save'=>'Create / edit product','location_create'=>'Add warehouse',
         'location_update'=>'Edit warehouse','bin_create'=>'Add storage bin','bin_update'=>'Edit storage bin',
@@ -333,7 +333,7 @@ function form_open(string $action, string $class='', bool $useGenericConfirm=tru
         'adjustment_cancel'=>'Cancel this unposted request? No stock will be changed.',
     ];
     $extra='';
-    if (isset($labels[$action])) {
+    if ($useModal && isset($labels[$action])) {
         $extra=' data-modal-form data-modal-action="'.h($action).'" data-modal-title="'.h($labels[$action]).'"';
         if (in_array($action,['receiving_count','outbound_pick','outbound_check','return_inspect','audit_count','adjustment_create'],true)) $extra.=' data-modal-wide="1"';
     }

@@ -29,15 +29,17 @@
 @media(max-width:360px){.rs8-attachment-actions{grid-template-columns:minmax(0,1fr)}}
 @media print{.rs8-source-actions,.rs8-attachment-actions{display:none!important}}
 
-/* v7.15: permanent, equal-height decision panels. No nested disclosure. */
-.rs8-v659-decision.rs8-pending-decision{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:16px;background:transparent;border:0;padding:0;margin-top:24px}
-.rs8-pending-decision-intro{grid-column:1/-1;min-width:0}
+/* v7.19: compact inline review decisions. Wrap according to the available
+   content width, not merely the viewport; sidebar widths cannot force overflow. */
+.rs8-v659-decision.rs8-pending-decision{display:flex;flex-wrap:wrap;align-items:stretch;gap:14px;background:transparent;border:0;padding:0;margin-top:24px;min-width:0}
+.rs8-pending-decision-intro{flex:1 0 100%;min-width:0}
 .rs8-pending-decision-intro h4{font-size:16px;margin:0 0 4px}
 .rs8-pending-decision-intro p{line-height:1.55}
 .rs8-pending-decision>form.rs8-pending-approve,.rs8-pending-decision>.rs8-v659-awaiting,.rs8-unposted-cancel{min-width:0;border:1px solid #dfe7f0;border-radius:12px;background:#fff;padding:16px}
-.rs8-pending-decision>form.rs8-pending-approve,.rs8-unposted-cancel{display:flex;flex-direction:column;gap:12px}
+.rs8-pending-decision>form.rs8-pending-approve:not([hidden]),.rs8-unposted-cancel{display:flex;flex-direction:column;gap:12px}
+.rs8-pending-decision>form.rs8-pending-approve,.rs8-pending-decision>.rs8-v659-awaiting,.rs8-pending-decision>.rs8-unposted-cancel{flex:1 1 300px;max-width:100%;margin:0}
+.rs8-pending-decision>.rs8-v659-awaiting{align-self:flex-start;background:#fff9ec;border-color:#eee0ba}
 .rs8-unposted-cancel{margin-block-start:16px}
-.rs8-pending-decision>.rs8-unposted-cancel{margin:0}
 .rs8-decision-panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px 12px;flex-wrap:wrap;border-bottom:1px solid #e8edf3;padding-bottom:10px;min-width:0}
 .rs8-decision-panel-head h4,.rs8-v659-decision .rs8-decision-panel-head h4{font-size:14px;line-height:1.4;color:#263b52;margin:0;font-weight:750}
 .rs8-unposted-cancel .rs8-decision-panel-head h4{color:#b32b3d}
@@ -48,10 +50,14 @@
 .rs8-unposted-cancel .note,.rs8-pending-decision .rs8-unposted-cancel .note{font-size:12px;line-height:1.5;color:#5f7084;margin:0}
 .rs8-unposted-cancel .rs8-void-form-message,.rs8-pending-decision .rs8-unposted-cancel .rs8-void-form-message{font-size:12px;line-height:1.4;padding:0;background:transparent;border:0;border-radius:0;color:#805016;margin:0;min-height:17px}
 .rs8-unposted-cancel .rs8-void-form-message[data-state=ready],.rs8-pending-decision .rs8-unposted-cancel .rs8-void-form-message[data-state=ready]{color:#17623c}
-.rs8-pending-decision .rs8-pending-approve>button[type=submit],.rs8-unposted-cancel .rs8-unposted-cancel-form>button[type=submit]{margin-top:auto;width:100%;min-height:44px;white-space:normal;text-align:center}
+.rs8-pending-decision .rs8-pending-approve>button[type=submit],.rs8-unposted-cancel .rs8-unposted-cancel-form>button[type=submit]{flex:0 0 auto;margin-top:auto;width:100%;height:auto;min-height:44px;padding:10px 14px;white-space:normal;text-align:center;line-height:1.45}
 .rs8-unposted-cancel button[data-cancel-submit]:not(:disabled):hover{background:#fff3f4;border-color:#bc2a40}
-.rs8-pending-decision .rs8-v659-confirm{background:#f6f8fb;border-color:#dfe7f0;color:#344761}
-.rs8-pending-decision .rs8-v659-confirm input{flex-shrink:0}
-@media(max-width:900px){.rs8-v659-decision.rs8-pending-decision{grid-template-columns:minmax(0,1fr);gap:12px}}
+.rs8-pending-decision .rs8-v659-confirm{background:#f6f8fb;border-color:#dfe7f0;color:#344761;margin:0;align-items:flex-start}
+.rs8-pending-decision .rs8-v659-confirm input{flex:0 0 18px;width:18px;height:18px;margin:2px 0 0}
+.rs8-pending-decision .rs8-v659-confirm span{min-width:0;overflow-wrap:anywhere}
+/* Defensive fallback for cached legacy markup: a stray modal trigger must
+   never stretch to the full height of the neighboring cancellation panel. */
+.rs8-pending-decision>.rs8-modal-trigger{flex:0 0 auto;align-self:flex-start;height:auto;min-height:44px;max-width:100%}
+@media(max-width:640px){.rs8-v659-decision.rs8-pending-decision{gap:12px}.rs8-pending-decision>form.rs8-pending-approve,.rs8-pending-decision>.rs8-v659-awaiting,.rs8-pending-decision>.rs8-unposted-cancel{flex-basis:100%}}
 @media(max-width:480px){.rs8-pending-decision>form.rs8-pending-approve,.rs8-pending-decision>.rs8-v659-awaiting,.rs8-unposted-cancel{padding:12px}.rs8-decision-panel-head{gap:4px 8px}}
 @media print{.rs8-unposted-cancel{display:none!important}}

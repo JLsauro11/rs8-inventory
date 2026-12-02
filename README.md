@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.18
+# RS8 Inventory Control v7.19
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -80,3 +80,7 @@ New adjustment drafts (single or multiple products) require a valid Document Dat
 ## v7.18 — Workflow integrity
 
 No new schema migration or inventory reset. Continue to install any prior pending upgrades, including v7.17. Back up MySQL, live configuration and private storage before deployment. New document reference checks cover manual/scanned entries and active Product Verification drafts per warehouse and direction. An Admin may explicitly replace an approved cancelled manual document using the same reference; scanned documents retain the v7.08 replacement chain. New adjustment/audit snapshots track movement IDs via the existing audit log; older pending counts use a conservative creation-time check. Actual POD must be uploaded in the dedicated Proof of Delivery section; previously delivered records remain unchanged. Existing dispatched documents need a dedicated POD upload before delivery confirmation. Readable evidence and exact original scan verification are required before applicable approvals. No historical ledger entries or dates are rewritten. Multiple active return cases or audits found by Inventory Integrity must be resolved individually. Test on a copy of the live database before deployment; no live MySQL or browser test is implied by this release.
+
+## v7.19 — Inline receiving/releasing review layout
+
+Keep prechecked approval forms inline instead of converting Receiving into a modal trigger. Approval and cancellation remain adjacent, with compact buttons, visible review confirmation, responsive wrapping and no collapsible panels. Existing permission checks, confirmation flow, stock posting and cancellation handlers are unchanged. CSS and JS cache versions updated; no new database upgrade or reset.

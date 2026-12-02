@@ -273,7 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Every create/edit/count document form becomes a SweetAlert2 dialog on the client.
   // Native HTML forms are MOVED, not recreated: file attachments, CSRF and array fields survive.
   const forms = new Map();
-  document.querySelectorAll('form[data-modal-form]').forEach(form => {
+  document.querySelectorAll('form[data-modal-form]:not([data-rs8-approval-form])').forEach(form => {
     const anchor = document.createComment('RS8 original form placement');
     form.parentNode.insertBefore(anchor, form);
     form.hidden = true;

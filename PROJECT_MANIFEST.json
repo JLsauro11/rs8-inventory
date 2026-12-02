@@ -1,41 +1,29 @@
 {
-  "version": "7.18",
-  "base_version": "7.17",
+  "version": "7.19",
+  "base_version": "7.18",
   "date": "2026-12-02",
-  "release_name": "Inventory Workflow Integrity",
-  "source_files_included": 367,
+  "release_name": "Compact inline receiving and releasing approval layout",
+  "source_files_included": 368,
   "changed_runtime_files": [
-    "app/bootstrap.php",
-    "app/actions.php",
-    "app/prechecked_v659.php",
-    "app/receipt_v611.php",
-    "app/product_intake.php",
-    "app/adjustments.php",
-    "app/document_viewer_v713.php",
-    "pages/releasing.php",
+    "app/helpers.php",
     "pages/receiving.php",
-    "pages/receivings.php",
-    "pages/releasings.php",
-    "pages/guide.php",
-    "app/notifications_v699.php",
-    "pages/approvals.php",
-    "app/inventory_integrity_v708.php",
-    "app/helpers.php"
+    "pages/releasing.php",
+    "assets/app.js",
+    "assets/layout_spacing_v713.css",
+    "app/layout.php"
   ],
-  "new_runtime_files": [
-    "app/workflow_integrity_v718.php"
-  ],
+  "new_runtime_files": [],
   "new_test_files": [
-    "tests/workflow_integrity_v718.test.php"
+    "tests/inline_review_v719.test.js"
   ],
   "new_documentation_files": [
     "README.md"
   ],
   "database_migration_required": false,
-  "prior_migration_if_pending": "Complete v7.17 and all earlier pending upgrades",
+  "prior_migration_if_pending": "Complete v7.17 and earlier pending upgrades",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "Unified transaction reference safeguards, movement snapshot guards, readable evidence checks, explicit POD, active return/audit validation, permission alignment and workflow guide. No live DB or browser testing. Existing records and historical ledger unchanged.",
+  "notes": "UI-only change: retain approval forms inline and prevent stretched modal triggers; responsive two-panel layout with visible checkbox. Backend posting and cancellation handlers unchanged.",
   "files": {
     ".gitignore": "a57fe2865c092c7918a3405f83888d019c7bccebaf20da3aafffbd4a21909395",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
@@ -50,11 +38,11 @@
     "app/cancellation_queue_v703.php": "d004b2c094196cde9d8164912ceeed002df75072cee1ca4438f789b8b1bd8d06",
     "app/document_storage_v713.php": "3ee50292cf88b5a8faecf89009e611fe53677bca694c46813768317a167012f8",
     "app/document_viewer_v713.php": "c406e4de14ea7d065dd9a1f3320c1d0d7d700f91b3927defc4e631531ca8496d",
-    "app/helpers.php": "fcfd0a1f76f236a5acdf9fac9e7078600edd4f0da9980868936b0ca925ad3fb3",
+    "app/helpers.php": "9e7203a15baabd2e827c00042305dc0390d54d2cb8e851bd4060714fac5feac8",
     "app/initial_stock.php": "f1d643f08804e7d6374b174204059981c74ccf526f349cbea0fcb6b8755b1d35",
     "app/inventory_integrity_v708.php": "3adc5fffe4ed10ef9fb287e3034fb3c3792ef5ad8fc12bcb58c19b3393a3d131",
     "app/inventory.php": "165939a74681caba20e65847097dcb37ddda655279cd92b9c5a1fbf74d0a06a5",
-    "app/layout.php": "ce784dab5487107f0832d67e5cdfb67cc815dba4e2e84b7aca472e44decc1f35",
+    "app/layout.php": "8d5a6f7ab3c5a91bb1933235db28d233a0676b3e9a273c78ca1a9de0a96b204b",
     "app/notifications_v699.php": "3f7ec9fb3d15adb560ffc353201dc32e9203372cd710c42fbd3c17b669e9a8ed",
     "app/opening_balance.php": "97ecad0cf25a7cbc61aed4e7b2718f33afe8a904110f9bdc8bac4b8200925070",
     "app/packaging_v611.php": "c81f6e0ed2c1f602f091098cefa52755af46206a162be60f7a867954c603e743",
@@ -95,7 +83,7 @@
     "assets/adjustments_v67.css": "9c9bf5fe68ef720024fa7f739dee24153fd10968e2c34e702f3cf241d56ec6b6",
     "assets/adjustments_v67.js": "9f2db933cc35356b678767fd815c7c7007d96ab416fa984b31db918941717304",
     "assets/app.css": "3f31762beada6a114f4719aebf4c6568f4c8f9ed411d3c79a4e877e6dbc68074",
-    "assets/app.js": "3f10627ccdf80b8452deedfad5f3cc3c6e35c44e04b44c4bfc3dbbe49f39a067",
+    "assets/app.js": "d36d9e252c573f546fc11e878a59c73c797254fa56406dc2060ce9cf1d06bc04",
     "assets/apple-touch-icon.png": "105ffd752bf2ed5fd5b93bfbcba417921a1376c13a28d849ef9d5a612a769607",
     "assets/approval_ui_v702.js": "c04e53d4aae8a71251bf34e8da4fc291e0545439df8d5469b35696f9623e3b00",
     "assets/bulk_actions_v65.css": "a3201088089b8e6e21810b40e2f7eb045dfdf563190204d94054404d26b93f8b",
@@ -112,7 +100,7 @@
     "assets/forms_v631.css": "e3b497657cd8ee950524f0ba8ff45065288a899fab389aee6a1be48564003afe",
     "assets/global_search_v699.js": "9c2b5f5efc9b04d82beea2badb79089c8421004fccecb0f6275bbaec17f50177",
     "assets/header_alignment_v64.css": "a66d0d2d41f0cb19eae1f3a58a29fe62e5ab3fd7ff92ba8317ad9a568d693500",
-    "assets/layout_spacing_v713.css": "a0b922c6f4106a24e9fb108feea98ef620b8a794d1727babab13f9bc2ecdaa1d",
+    "assets/layout_spacing_v713.css": "ab12b36a409c437d2d8e87c2603b293f17ed5fc330686615101b59957b7b9ccc",
     "assets/maintenance_v612.css": "f6e41f9e6dea3cf159c79cc94a2c3042500f88bb70391bd72d44400502ebc478",
     "assets/manual_line_actions_v658.css": "07803bf1df71ae0f2ed81f9b84f5224bbd1c53e1dcb73df736750cd4d2cfb55c",
     "assets/manual_unit_hint_v679.js": "4e81b8c96cc611d8ad2087b4faef206814514c7ba6c1740e58b0b072a524f6d3",
@@ -231,9 +219,9 @@
     "pages/product_request_detail.php": "b68c81cd0dd989b7767d81ec1d5893ad6b5e4e39fb2108c9c013ec6747b53b3e",
     "pages/product_requests.php": "d5e522919c51c58472776100906e1bd1e5b1e5eafc6dbd3580e0d72705dd952d",
     "pages/products.php": "213bc804c2ce03edb5d4b671ce70add121157c7bd8ab73389937529cbee0e61f",
-    "pages/receiving.php": "b408dd611b3bd79c2d927358e554596d91c5b2b657cc791487da886fb5b3d60c",
+    "pages/receiving.php": "748972fd165b185974d75c5bf9f388868b8189ef012464f1b9a3abaa36369dd9",
     "pages/receivings.php": "822ee29b92926f1738b30d06ea9cbdd37874af8ab6ce5a82acfe0e0fa6af5b5a",
-    "pages/releasing.php": "675c910177262f89c8c209a6685a23406f104633a34a6f6c6ed17d0ce5beee44",
+    "pages/releasing.php": "e92244409e69290c8e81d2ed0127b9d998debe84f87c3db32bc53a0d49195a64",
     "pages/releasings.php": "7d240cab481bca1ecb264f037afb52e791975e27d0225e9c9fe742e8aca49b40",
     "pages/returns.php": "4726af7a5cde0a7feab9b6495dee90a0fd65d2c8216b56b877c302ef04ea7d7e",
     "pages/returnss.php": "1c0162eb293211dceef38a2605ffa62d49fea5d632137f23bf964ab84ff78935",
@@ -278,7 +266,7 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "23275fda41c869169d60289abcddc4065c0a4b7970099b172e88e147430934fc",
+    "README.md": "06d3b44e631f3e6f075864ededdc474a336bab9ee82d708671826d6eab40a2f0",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
@@ -312,6 +300,7 @@
     "tests/global_search_notifications_v699.test.py": "1a1375922e48f2444c9b586cf63049f29691531b2873b4cbfd22b4c2223db2da",
     "tests/import_swal_v686_browser_test.py": "f64ec2c03e52fbcd0282e1f56077cd9db35ed363fce8eb789664bee234bf7655",
     "tests/import_swal_v686.test.php": "36d39b414489eb84f330b898a99f37ceb6a4f88f9a971020de865b7a028f6d08",
+    "tests/inline_review_v719.test.js": "f02401cd75bb7fc0820d4ea24d054c79a4175fc531028cf797f8283aa55114a1",
     "tests/inventory_integrity_v708.test.php": "bc8f79e11b98e3791bef46c632776a97916a8a88fc5302ddeb228ddf85e6518b",
     "tests/invoice_pdf_product_pages_v700.test.js": "5b4c88a938de9cd37b632806971d785fdf3dae8a1fc758fdd30a373e035f7e40",
     "tests/keep_open_v684_ajax_case.php": "6a5882221ebbe92b432965ff94ef445abea270e21df6456c63244b3d64286152",
@@ -406,9 +395,5 @@
     "VERIFY_PROJECT.php": "5cd461f79be2b0b42926e3fcb6ddea9031b5d5336abb39d1c489f48c8fcd5e96"
   },
   "preexisting_missing_snapshot_files": [],
-  "changed_test_files": [
-    "tests/direct_receiving_post_v667.test.php",
-    "tests/prechecked_approval_v659.test.php",
-    "tests/adjustment_dates_v717.test.php"
-  ]
+  "changed_test_files": []
 }
