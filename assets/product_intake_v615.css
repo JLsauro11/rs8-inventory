@@ -28,3 +28,12 @@
 @media(max-width:820px){.rs8-intake-attributes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.rs8-intake-attributes,.rs8-intake-fields{grid-template-columns:1fr}.rs8-intake-ready .btn{margin:0;width:100%}.rs8-intake-draft-action .btn{width:100%}.rs8-intake-line-top{flex-direction:column}}
 @media print{.rs8-intake-actions,.rs8-intake-review-form,.rs8-intake-draft-action{display:none!important}}
+
+/* v7.12: standalone request detail, with an obvious mobile-friendly back action. */
+.rs8-intake-page-actions{margin-bottom:14px;display:flex;flex-wrap:wrap;gap:8px}
+.rs8-intake-page-actions>.btn{min-height:44px;white-space:normal}
+.rs8-intake-detail{min-width:0;overflow-wrap:anywhere}
+.rs8-intake-detail>.card-head>div{min-width:0}
+.rs8-intake-detail .action-row>.btn{white-space:normal;min-height:44px}
+@media(max-width:520px){.rs8-intake-page-actions>.btn{width:100%}.rs8-intake-detail .action-row{display:flex;flex-wrap:wrap;gap:8px}.rs8-intake-detail .action-row>.btn,.rs8-intake-detail .rs8-intake-actions>.btn{width:100%;min-height:44px}}
+@media print{.rs8-intake-page-actions{display:none!important}}

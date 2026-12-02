@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.11
+# RS8 Inventory Control v7.12
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -56,3 +56,6 @@ The Releasing list displays the verified original invoice or packing-slip refere
 
 ## v7.11 — Simplified cancellation approval
 Remove the optional count-all checkbox and omit physical-count inputs from ordinary verified stock void rows. Actual quantity evidence is retained only for lines requiring reconciliation or the explicitly selected record-only resolution; these existing server safety conditions cannot be bypassed. No automatic count values are supplied. All cancellation request and approval forms display a reason requirement beside the field and near the action button; the button enables only when the reason and applicable confirmation/validation requirements are met. Existing PHP safeguards, role checks, stock ledger, and schema are unchanged. No migration or data reset. UI state logic exercised with DOM doubles; live browser and database verification still required.
+
+## v7.12 — Standalone Product Verification request detail
+Opening a Product Verification request now displays only its detail page, with a Back to Product Verification action at the top. The existing product_requests?id= URL, authorization checks, review forms, notification links, submit/decision redirects and resume-transaction links are preserved. The request list is not queried or rendered in detail mode. Invalid or inaccessible requests have a safe empty state. Mobile action buttons wrap or stack. No stock, approval-policy, or schema changes are required.
