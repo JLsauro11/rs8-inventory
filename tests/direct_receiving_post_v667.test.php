@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__).'/app/prechecked_v659.php';
+require_once dirname(__DIR__).'/app/workflow_integrity_v718.php';
+require_once dirname(__DIR__).'/app/product_identity.php';
 require_once dirname(__DIR__).'/app/actions.php';
 $actor=8;$role='admin';$assigned=[3];$stock=[1=>50,2=>0,3=>0];$movements=[];$events=[];
 $document=['id'=>6,'status'=>'counted','workflow_mode'=>'prechecked','location_id'=>3,'created_by'=>8];

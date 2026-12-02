@@ -6,10 +6,23 @@ function scalar(string $sql,array $args=[]): mixed {return $GLOBALS['lastMovemen
 function one(string $sql,array $args=[]): ?array {
     if(str_contains($sql,'count_snapshot_v718'))return $GLOBALS['marker']??null;
     if(str_contains($sql,'created_at>='))return $GLOBALS['legacyChanged']?['id'=>123]:null;
-    if(str_contains($sql,'FROM audits'))return $GLOBALS['activeAudit']?['id'=>4]:null;
+    if(str_contains($sql,'FROM audits'))return ($GLOBALS['activeAudit']??false)?['id'=>4]:null;
+    if(str_contains($sql,'SELECT sha256 FROM receipt_documents'))return $GLOBALS['source']??null;
+    if(str_contains($sql,'FROM attachments'))return $GLOBALS['podFile']??null;
     return null;
 }
-function all(string $sql,array $args=[]): array {return [];}
+function all(string $sql,array $args=[]): array {
+    if(str_contains($sql,'FROM product_intake_drafts'))return $GLOBALS['drafts']??[];
+    if(str_contains($sql,'FROM receivings')||str_contains($sql,'FROM outbounds'))return $GLOBALS['records']??[];
+    if(str_contains($sql,'FROM attachments'))return $GLOBALS['files']??[];
+    if(str_contains($sql,'pod_evidence_attached_v718'))return $GLOBALS['pods']??[];
+    return [];
+}
+function assert_location_visible(int $id): void {}
+function rs8_packaging_schema_ready(): bool{return true;}
+function rs8_intake_schema_ready(): bool{return true;}
+function rs8_replacement_schema_ready(): bool{return true;}
+function rs8_source_inspect(string $dir,string $name,?string $sha=null,?int $size=null,?string $mime=null): array{return ['state'=>$name==='readable.pdf'?'ready':'missing'];}
 function check(bool $ok,string $message): void {if(!$ok)throw new RuntimeException($message);echo "PASS $message\n";}
 check(rs8_v718_ref_key(' INV-RDSPD-003256 ')==rs8_v718_ref_key('inv rdspd 003256'),'reference normalization');
 check(rs8_v718_ref_key('IF0001')!==rs8_v718_ref_key('IF0002'),'distinct official reference');
@@ -29,3 +42,23 @@ check(rs8_v718_return_remaining(1,10,2)===6,'received and posted return quantity
 $GLOBALS['lastMovement']=15;
 check(rs8_v718_return_remaining(1,10,2)===0,'returnable stock cannot be negative');
 check(rs8_v718_pod_id(1)===0,'no explicit POD marker means delivery blocked');
+
+function rejects(callable $fn,string $label): void {$blocked=false;try{$fn();}catch(RuntimeException){$blocked=true;}check($blocked,$label);}
+$GLOBALS['drafts']=[['id'=>7,'document_ref'=>'IF004991','document_sha'=>str_repeat('b',64)]];
+rejects(fn()=>rs8_v718_assert_reference('receiving',1,'if-004991',null,0,0,0,true),'manual reference conflicts with pending draft');
+rejects(fn()=>rs8_v718_assert_reference('receiving',1,'IF004992',str_repeat('b',64)),'identical file conflicts with pending draft');
+check(rs8_v718_assert_reference('receiving',1,'IF004991',str_repeat('b',64),0,7)===0,'approved draft may resume itself');
+$GLOBALS['drafts']=[];$GLOBALS['records']=[['id'=>4,'status'=>'posted','expected_ref'=>'IF004991','doc_no'=>'INB-000004']];
+rejects(fn()=>rs8_v718_assert_reference('receiving',1,'if004991',null,0,0,0,true),'manual duplicate existing transaction blocked');
+rejects(fn()=>rs8_v718_require_unique_posting('receiving',['id'=>5,'location_id'=>1,'expected_ref'=>'IF004991']),'existing duplicate pending posting blocked');
+$GLOBALS['records']=[];check(rs8_v718_assert_reference('receiving',1,'IF004992')===0,'new unique reference accepted');
+$GLOBALS['files']=[['stored_name'=>'missing.pdf','byte_size'=>1,'mime_type'=>'application/pdf']];
+rejects(fn()=>rs8_v718_require_evidence('adjustment',1,'missing'),'database attachment without physical file rejected');
+$GLOBALS['files'][]=['stored_name'=>'readable.pdf','byte_size'=>1,'mime_type'=>'application/pdf'];
+rs8_v718_require_evidence('adjustment',1,'missing');check(true,'readable evidence accepted');
+$hash=str_repeat('c',64);
+$GLOBALS['pods']=[['details'=>'attachment=99; sha='.$hash]];
+$GLOBALS['podFile']=['stored_name'=>'readable.pdf','byte_size'=>1,'mime_type'=>'application/pdf'];
+$GLOBALS['source']=['sha256'=>$hash];check(rs8_v718_pod_id(1)===0,'original invoice hash cannot qualify as POD');
+$GLOBALS['source']=['sha256'=>str_repeat('d',64)];check(rs8_v718_pod_id(1)===99,'explicit readable POD accepted');
+$GLOBALS['podFile']['stored_name']='missing.pdf';check(rs8_v718_pod_id(1)===0,'missing POD rejected');

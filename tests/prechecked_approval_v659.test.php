@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__).'/app/prechecked_v659.php';
+require_once dirname(__DIR__).'/app/workflow_integrity_v718.php';
+require_once dirname(__DIR__).'/app/product_identity.php';
 function rs8_three_conditions_require_ready(): void {}
 $me=8;$account='admin';$assigned=[3];$stock=[1=>20,2=>0];$released=[];$queries=[];$events=[];
 $doc=['id'=>4,'workflow_mode'=>'prechecked','status'=>'requested','location_id'=>3,'created_by'=>5];

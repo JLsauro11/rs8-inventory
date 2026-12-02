@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require dirname(__DIR__).'/app/adjustments.php';
+require dirname(__DIR__).'/app/workflow_integrity_v718.php';
 function scalar(string $sql,array $params=[]): int {return (int)$GLOBALS['date_columns'];}
 function ck(bool $ok,string $message): void {if(!$ok)throw new RuntimeException('FAIL: '.$message);echo 'PASS: '.$message.PHP_EOL;}
 function rejects(callable $fn,string $message): void {try{$fn();}catch(InvalidArgumentException $e){ck(true,$message);return;}throw new RuntimeException('FAIL: '.$message);}
@@ -43,5 +44,5 @@ foreach($inserts as [$sql,$params]){
 }
 ck($inserts[0][1][3]==='short'&&$inserts[0][1][6]===-5,'short variance preserved');
 ck($inserts[1][1][3]==='over'&&$inserts[1][1][6]===3,'over variance preserved');
-ck(str_contains($GLOBALS['fixture_events'][0],'Document date: 2024-02-29 / Creation date: 2026-12-02'),'audit details retain both dates');
+ck(str_contains($GLOBALS['fixture_events'][1],'Document date: 2024-02-29 / Creation date: 2026-12-02'),'audit details retain both dates');
 echo 'All adjustment date tests passed.'.PHP_EOL;

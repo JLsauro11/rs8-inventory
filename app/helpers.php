@@ -340,7 +340,7 @@ function form_open(string $action, string $class='', bool $useGenericConfirm=tru
     // Dedicated prechecked approval forms already show their own single final confirmation.
     // Legacy requests keep the generic confirmation to preserve their separate reserve-only flow.
     if ($useGenericConfirm && isset($confirm[$action])) $extra.=' data-confirm="'.h($confirm[$action]).'"';
-    return '<form action="index.php" method="post"'.(in_array($action,['receiving_create','outbound_create'],true)?' enctype="multipart/form-data"':'').' class="'.h($class).'"'.$extra.'>'.csrf().here_field().'<input type="hidden" name="action" value="'.h($action).'">';
+    return '<form action="index.php" method="post"'.(in_array($action,['receiving_create','outbound_create','attachment_upload'],true)?' enctype="multipart/form-data"':'').' class="'.h($class).'"'.$extra.'>'.csrf().here_field().'<input type="hidden" name="action" value="'.h($action).'">';
 }
 function open_link(string $page,int $id,string $label='Open'): string { return '<a class="table-link" href="'.h(url($page,['id'=>$id])).'">'.h($label).' →</a>'; }
 function safe_return_path(): string {

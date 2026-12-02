@@ -11,7 +11,7 @@ function rs8_v718_assert_reference(string $kind,int $warehouse,string $ref,?stri
     assert_location_visible($warehouse);
     $key=rs8_v718_ref_key($ref);
     if($key==='')throw new RuntimeException('Enter a valid document reference containing letters or numbers.');
-    if(!rs8_packaging_schema_ready()||!rs8_intake_schema_ready())throw new RuntimeException('Complete the receipt and Product Verification database upgrades before creating a transaction.');
+    if(!rs8_packaging_schema_ready()||!rs8_intake_schema_ready()||!rs8_replacement_schema_ready())throw new RuntimeException('Complete the receipt and Product Verification database upgrades before creating a transaction.');
     foreach(all("SELECT id,document_ref,document_sha FROM product_intake_drafts WHERE direction=? AND location_id=? AND status NOT IN ('completed','cancelled')",[$kind,$warehouse]) as $draft){
         if((int)$draft['id']===$ownDraft)continue;
         if(rs8_v718_ref_key((string)$draft['document_ref'])===$key||($sha!==null&&hash_equals((string)$draft['document_sha'],$sha)))throw new RuntimeException('This document already has an active Product Verification request. Resume or resolve that request instead.');
@@ -43,8 +43,24 @@ function rs8_v718_assert_reference(string $kind,int $warehouse,string $ref,?stri
             if(rs8_v718_ref_key((string)$scan['document_ref'])===$key)throw new RuntimeException('This reference belongs to a scanned document. Use the controlled scanned replacement workflow.');
         }
     }
+    if($manual&&($_POST['manual_replace_confirmed']??'')==='yes'&&!$manualOriginal)throw new RuntimeException('No approved cancelled manual document with this reference was found. Clear the replacement confirmation for a new document.');
     return $manualOriginal;
 }
+
+/** Pre-existing pending documents must also be checked before their first
+ * stock posting. Ignore cancelled history; never permit two live documents. */
+function rs8_v718_require_unique_posting(string $kind,array $row): void {
+    [$table,$field]=match($kind){'receiving'=>['receivings','expected_ref'],'outbound'=>['outbounds','request_ref'],default=>throw new RuntimeException('Invalid document direction.')};
+    $key=rs8_v718_ref_key((string)($row[$field]??''));
+    if($key==='')return; // historical documents may lack an external reference
+    foreach(all("SELECT id,doc_no,$field FROM $table WHERE location_id=? AND id<>? AND status<>'cancelled' AND $field IS NOT NULL",[(int)$row['location_id'],(int)$row['id']]) as $other){
+        if(rs8_v718_ref_key((string)$other[$field])===$key)throw new RuntimeException('Another active transaction has the same document reference ('.$other['doc_no'].'). Resolve the duplicate before posting. No stock changed.');
+    }
+    foreach(all("SELECT id,document_ref FROM product_intake_drafts WHERE direction=? AND location_id=? AND status NOT IN ('completed','cancelled')",[$kind,(int)$row['location_id']]) as $draft){
+        if(rs8_v718_ref_key((string)$draft['document_ref'])===$key)throw new RuntimeException('An active Product Verification request has the same reference. Resolve it before posting. No stock changed.');
+    }
+}
+
 function rs8_v718_snapshot_id(int $bin,int $product=0): int {
     $sql='SELECT COALESCE(MAX(id),0) FROM stock_movements WHERE bin_id=?';$args=[$bin];
     if($product>0){$sql.=' AND product_id=?';$args[]=$product;}

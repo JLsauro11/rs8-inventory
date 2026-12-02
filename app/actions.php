@@ -520,6 +520,7 @@ function rs8_prechecked_post_receiving_locked(int $id,bool $automatic=false): vo
         if ($r['status']!=='counted') throw new RuntimeException('Record actual counts before posting the Item Receipt.');
         $lines=all('SELECT * FROM receiving_lines WHERE receiving_id=? ORDER BY id',[$id]);
         if (!$lines) throw new RuntimeException('Missing receiving lines.');
+        rs8_v718_require_unique_posting('receiving',$r);
         rs8_v718_require_receipt_source('receiving',$id);
         foreach($lines as $line) {
             if ($line['counted_qty']===null || !$line['bin_id']) throw new RuntimeException('Every line must be checked and assigned storage.');
@@ -641,6 +642,7 @@ function action_outbound_approve(): void {
     tx(function()use($id){
         $o=one('SELECT * FROM outbounds WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Request not found.');
         if ($o['status']!=='requested') throw new RuntimeException('Only pending requests can be approved.');
+        rs8_v718_require_unique_posting('outbound',$o);
         rs8_v718_require_receipt_source('outbound',$id);
         $lines=all('SELECT product_id,bin_id,SUM(qty_requested) AS needed FROM outbound_lines WHERE outbound_id=? GROUP BY product_id,bin_id ORDER BY product_id,bin_id',[$id]);
         if (!$lines) throw new RuntimeException('No items in request.');
@@ -711,6 +713,8 @@ function action_outbound_dispatch(): void {
         $o=one('SELECT * FROM outbounds WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Request not found.');
         if(($o['workflow_mode']??'legacy')==='prechecked')throw new RuntimeException('This physically prechecked release uses authorized posting and direct handover; repeat picking/checking is disabled.');
         if ($o['status']!=='checked'||!$o['dr_ref']||$o['dr_voided']) throw new RuntimeException('Checked non-void DR required before dispatch.');
+        rs8_v718_require_unique_posting('outbound',$o);
+        rs8_v718_require_receipt_source('outbound',$id);
         $lines=all('SELECT * FROM outbound_lines WHERE outbound_id=? ORDER BY product_id,bin_id',[$id]);
         $ref=docno('IF',$id); $total=0;
         if (!$o['location_id']) throw new RuntimeException('Legacy release requires warehouse reconciliation.');
@@ -931,6 +935,8 @@ function action_audit_count(): void {
     tx(function()use($id,$summary){
         $a=one('SELECT * FROM audits WHERE id=? FOR UPDATE',[$id]) ?? throw new RuntimeException('Audit not found.');
         if (!in_array($a['status'],['counting','investigating'],true)) throw new RuntimeException('Audit cannot be recounted at this stage.');
+        rs8_v718_assert_single_audit((int)$a['bin_id'],$id);
+        rs8_v718_require_snapshot('audit',$a,(int)$a['bin_id']);
         $lines=all('SELECT * FROM audit_lines WHERE audit_id=?',[$id]);
         if (!$lines) throw new RuntimeException('Add at least one item to the audit count.');
         foreach($lines as $l){
@@ -975,7 +981,9 @@ function action_audit_approve(): void {
         rs8_v718_require_snapshot('audit',$a,(int)$a['bin_id']);
         if ((int)$a['counted_by']===u_id()) throw new RuntimeException('Separation of duties: approver must be DIFFERENT from person who submitted count.');
         $lines=all('SELECT * FROM audit_lines WHERE audit_id=? ORDER BY product_id',[$id]);
-        foreach($lines as $l){if($l['counted_qty']===null)throw new RuntimeException('Audit has an uncounted line.');if((int)$l['counted_qty']!==(int)$l['system_qty']){rs8_v718_require_evidence('audit',$id,'Restore readable count evidence before approval.');break;}}
+        $diff=false;
+        foreach($lines as $l){if($l['counted_qty']===null)throw new RuntimeException('Audit has an uncounted line.');if((int)$l['counted_qty']!==(int)$l['system_qty'])$diff=true;}
+        if($diff)rs8_v718_require_evidence('audit',$id,'Restore readable count evidence before approval.');
         foreach($lines as $l){
             $now=lock_stock((int)$l['product_id'],(int)$a['bin_id']);
             if ($now!==(int)$l['system_qty']) throw new RuntimeException('Stock changed after audit snapshot for product #'.$l['product_id'].'. Start a fresh count before approval; stale correction blocked.');
