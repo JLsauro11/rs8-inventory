@@ -178,16 +178,16 @@ function rs8_cancel_form(string $kind,int $id,string $label='Submit cancellation
         $link=rs8_can_review_cancellation() ? ' <a class="btn secondary small-btn" href="'.h(url('approvals',['cancellation'=>(int)$pending['id']])).'#cancellation-request-'.(int)$pending['id'].'">Review cancellation request &rarr;</a>' : ' <a class="table-link" href="'.h(url('approvals',['cancellation'=>(int)$pending['id']])).'#cancellation-request-'.(int)$pending['id'].'">View request status &rarr;</a>';
         return '<div class="alert warning rs8-pending-cancellation"><strong>Cancellation request #'.(int)$pending['id'].' is pending.</strong> The document is unchanged until an authorized decision.'.$link.'</div>';
     }
-    $s=form_open('cancellation_request','stack-form');
+    $s=form_open('cancellation_request',$unposted?'stack-form rs8-unposted-cancel-form':'stack-form');
     if($direct)$s=str_replace('<form ','<form data-confirm="Cancel this unposted document? Confirm that physical goods are correctly accounted for and no dispatch or receipt posting needs reversal. This document cannot be approved afterwards." ',$s);
     if($pending)$s.='<p class="note">Resolve existing cancellation request #'.(int)$pending['id'].' directly. The original requester and reason are retained.</p>';
     $s.='<input type="hidden" name="record_type" value="'.h($kind).'"><input type="hidden" name="id" value="'.$id.'">';
     if($document!==null)$s.='<input type="hidden" name="cancel_expected_status" value="'.h($document['status']).'">';
     if($direct)$s.='<input type="hidden" name="cancel_direct" value="yes">';
-    $s.='<label class="field"><span>'.($unposted?'Reason for cancellation (required)':'Reason for cancellation / void (required)').'</span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="2" placeholder="Explain why this document must be cancelled."></textarea><small class="rs8-cancel-reason-help">Enter at least 8 characters to enable the action.</small></label>';
+    $s.='<label class="field"><span>'.($unposted?'Reason for cancellation (required)':'Reason for cancellation / void (required)').'</span><textarea name="cancel_reason" required minlength="8" maxlength="500" rows="2" placeholder="Enter cancellation reason..."></textarea>'.($unposted?'':'<small class="rs8-cancel-reason-help">Enter at least 8 characters to enable the action.</small>').'</label>';
     $admin=rs8_can_review_cancellation();
-    $s.='<p class="note">'.($direct?($kind==='outbound'?'Cancels immediately. Any unshipped reservation is released; ensure picked goods are returned to their correct bins. No physical stock quantity changes.':'Cancels immediately after validation. No stock movement is recorded; ensure the actual receipt is correctly accounted for.'):($admin?'Admin submission is approved and applied immediately after validation. A dispatched DR-only void does not restore stock.':'Request only; stock and document status do not change until an Admin approves.')).'</p>';
-    return $s.'<p class="rs8-void-form-message" data-void-form-message role="status" aria-live="polite" data-state="waiting">Enter a reason (at least 8 characters) to continue.</p><button class="btn danger" type="submit" data-cancel-submit disabled>'.h($direct?'Cancel unposted document':($admin?'Approve and cancel / void now':$label)).'</button></form>';
+    $s.='<p class="note">'.($direct?($kind==='outbound'?'No stock deduction. Reservations are released; return any picked goods to their correct bins.':'No stock addition. Ensure received goods are correctly accounted for.'):($admin?'Admin submission is approved and applied immediately after validation. A dispatched DR-only void does not restore stock.':'Request only; stock and document status do not change until an Admin approves.')).'</p>';
+    return $s.'<p class="rs8-void-form-message" data-void-form-message role="status" aria-live="polite" data-state="waiting">'.($unposted?'Enter at least 8 characters to enable cancellation.':'Enter a reason (at least 8 characters) to continue.').'</p><button class="btn danger" type="submit" data-cancel-submit disabled>'.h($direct?'Cancel document':($admin?'Approve and cancel / void now':$label)).'</button></form>';
 }
 
 
@@ -195,6 +195,5 @@ function rs8_cancel_form(string $kind,int $id,string $label='Submit cancellation
 function rs8_unposted_cancel_panel(string $kind,array $document): string {
     if(!can_transact()||!rs8_unposted_cancel_state($kind,$document))return '';
     $direct=is_role('admin')||rs8_supervisor_direct_cancel_allowed($kind,$document);
-    $label=$direct?'Cancel document':'Request cancellation';
-    return '<details class="rs8-unposted-cancel"><summary><strong>'.h($label).'</strong><span>'.($direct?'Before stock posting':'Admin review required').'</span></summary><div class="rs8-unposted-cancel-body">'.rs8_cancel_form($kind,(int)$document['id'],'Submit cancellation request',$document).'</div></details>';
+    return '<section class="rs8-unposted-cancel" aria-label="Cancellation"><div class="rs8-decision-panel-head"><h4>Cancellation</h4><span>'.($direct?'Before stock posting':'Admin review required').'</span></div>'.rs8_cancel_form($kind,(int)$document['id'],'Submit cancellation request',$document).'</section>';
 }

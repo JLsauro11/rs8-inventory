@@ -62,7 +62,8 @@ function rs8InitCancellationForms(doc, win) {
             const previewOK = !needsPreview || !!preview;
             const ready = reasonOK && confirmed && previewOK && complete && recordOK;
             approve.disabled = !ready;
-            const missingReason = 'Enter a reason (at least 8 characters) to enable ' + (requestOnly || approve.hasAttribute('data-cancel-submit') ? 'this action.' : 'approval.');
+            const unposted = form.classList.contains('rs8-unposted-cancel-form');
+            const missingReason = unposted ? 'Enter at least 8 characters to enable cancellation.' : 'Enter a reason (at least 8 characters) to enable ' + (requestOnly || approve.hasAttribute('data-cancel-submit') ? 'this action.' : 'approval.');
             const hint = !reasonOK ? missingReason :
                 !previewOK ? 'Approval blocked: stock preview unavailable. Reload the request.' :
                 blocked ? 'Approval blocked: insufficient unreserved stock or invalid projected balance.' :
@@ -71,7 +72,7 @@ function rs8InitCancellationForms(doc, win) {
                 evidenceMissing ? 'Enter correction movement IDs for every affected line.' :
                 !recordOK ? 'Confirm the record-only correction evidence.' :
                 !confirmed ? 'Confirm that the original posting and supporting records have been reviewed.' :
-                form.querySelector('[name="cancel_direct"][value="yes"]') ? 'Ready to cancel the unposted document.' :
+                unposted ? (form.querySelector('[name="cancel_direct"][value="yes"]') ? 'Ready to cancel.' : 'Ready to submit cancellation request.') :
                 requestOnly ? 'Ready to submit to Admin for review.' : 'Ready to continue. The server will validate the decision.';
             if (message) {
                 message.textContent = hint;

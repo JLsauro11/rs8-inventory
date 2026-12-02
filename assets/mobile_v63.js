@@ -261,6 +261,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const listSections=[];
   document.querySelectorAll('.main-content section.card').forEach(card=>{
     if(card.closest('dialog,[hidden]')) return;
+    // Active inventory decisions must stay visible, including on mobile.
+    if(card.querySelector('.rs8-pending-decision')) return;
     const table=Array.from(card.querySelectorAll('.table-wrap table')).find(candidate=>
       candidate.closest('section.card')===card && !candidate.closest('form,dialog'));
     const cardList=card.dataset.rs8CardList

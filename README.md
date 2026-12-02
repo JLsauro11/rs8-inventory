@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.14
+# RS8 Inventory Control v7.15
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -65,3 +65,6 @@ All four existing source endpoints share private-file checks and clear recovery 
 
 ## v7.14 — Assigned Supervisor pre-posting cancellation
 Assigned Warehouse Supervisors can directly cancel unposted Receiving and Releasing records from the original document. This includes legacy expected/counted and requested/approved/picking/checked states, provided there is no posting/dispatch marker or stock movement. Admin Officers remain request-only; posted stock voids and DR-only void decisions remain Admin-only, with other cancellation queue decisions unchanged. Direct submissions revalidate the displayed status, warehouse, locked document and ledger. A compatible pending legacy cancellation may be finalized by the assigned Supervisor on the original document, preserving the original requester and reason. Cancellation changes status, releases any unshipped reservation through existing reservation logic, and writes request/decision audit history atomically without moving stock. Pending actions appear beside approval in an expandable cancellation panel; mobile stacks the two independently. No new database migration/reset required. Run php tests/unposted_cancellation_v714.test.php and validate the deployed workflow with a staging database.
+
+## v7.15 — Permanent transaction decision controls
+Receiving and Releasing use always-visible, independent approval and cancellation panels with aligned action buttons, consistent spacing, shorter instructions and responsive stacking. Active prechecked review sections are excluded from generic table collapse; history/list disclosures remain unchanged. The reason requirement remains explicit, with a single live validation message in unposted cancellation forms. Existing approval/cancellation endpoints, role checks, transaction locking, ledger checks and required confirmations remain unchanged. No database migration or reset required.
