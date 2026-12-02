@@ -17,9 +17,10 @@ $files=entity_attachments('adjustment',$id);
 <section class="card"><div class="card-head"><div><h3><?=h($a['doc_no'])?> — <?=h($record['name'])?></h3><p>Warehouse count discrepancy and approval evidence</p></div><span class="tag">SHORT / OVER</span></div>
 <div class="rs8-adjustment-facts">
 <div><small>Warehouse</small><b><?=h($record['location_name'])?></b></div><div><small>Bin / Condition</small><b><?=h($record['bin_code'].' / '.strtoupper($record['bin_type']))?></b></div>
-<div><small>Requested by</small><b><?=h($record['requester'])?></b></div><div><small>Created</small><b><?=fmt_date($a['created_at'])?></b></div>
+<div><small>Requested by</small><b><?=h($record['requester'])?></b></div><div><small>Recorded in system</small><b><?=fmt_date($a['created_at'])?></b></div>
+<div><small>Document Date</small><b><?=h(rs8_adjustment_date_label($a['document_date']??null))?></b></div><div><small>Creation Date</small><b><?=h(rs8_adjustment_date_label($a['creation_date']??null))?></b></div>
 <div><small>Submitted</small><b><?=fmt_date($a['submitted_at'])?></b></div><div><small>Reviewed by</small><b><?=h($record['reviewer']??'Not yet reviewed')?></b></div>
-</div><div class="rs8-adjustment-reason"><strong>Investigation / reason</strong><p><?=nl2br(h($a['reason']))?></p></div>
+</div><?php if(empty($a['document_date'])||empty($a['creation_date'])):?><p class="note">Manual dates were not recorded for this legacy adjustment.</p><?php endif;?><div class="rs8-adjustment-reason"><strong>Investigation / reason</strong><p><?=nl2br(h($a['reason']))?></p></div>
 <?php if($a['review_note']):?><div class="rs8-adjustment-reason"><strong>Reviewer notes</strong><p><?=nl2br(h($a['review_note']))?></p></div><?php endif;?>
 <?php if($a['cancel_reason']):?><div class="rs8-adjustment-reason"><strong>Cancellation reason</strong><p><?=nl2br(h($a['cancel_reason']))?></p></div><?php endif;?>
 <div class="alert warning">Only <strong>Posted</strong> status changes Current Stocks. Changes to system stock after the count will BLOCK approval; recount rather than approving a stale request.</div>

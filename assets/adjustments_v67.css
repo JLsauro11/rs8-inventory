@@ -114,3 +114,9 @@
 .rs8-adjustment-form .rs8-lookup-trigger{background-color:#fff;background-repeat:no-repeat;background-position:right 12px center}
 .rs8-adjustment-batch-form .rs8-adjustment-checkbox input{width:18px;height:18px;min-width:18px}
 #rs8-adjustment-table .ref-line .table-link{white-space:normal}
+
+
+/* v7.17: date-only metadata, aligned with the existing warehouse fields. */
+.rs8-adjustment-date-note{margin:-3px 0 0;line-height:1.45;font-size:12px}
+.rs8-adjustment-form .field input[type=date]{min-height:44px;min-width:0;max-width:100%;box-sizing:border-box}
+@media(max-width:600px){.rs8-adjustment-form .field input[type=date]{font-size:16px}}

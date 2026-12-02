@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.16
+# RS8 Inventory Control v7.17
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -73,3 +73,6 @@ Receiving and Releasing use always-visible, independent approval and cancellatio
 Select up to 50 products in one warehouse/bin and enter each actual count. The client shows each system quantity and derives Short/Over; the server rechecks all counts, active requests, stock snapshots, reservations and audits in one atomic transaction. Each product keeps its existing ADJ record, ledger source and cancellation controls. From the adjustment list, select up to 50 same-bin records to upload a shared count sheet, submit drafts, or independently approve pending records together. Every selected record must pass the existing safeguards; otherwise the entire batch rolls back. Shared evidence is linked explicitly to each selected draft. The selection is not a new persistent batch document. No schema change or reset required. Picker and native warehouse/bin selectors share a chevron; closing the create dialog clears unsaved counts, restoring only the original Fix Stock preselection, if any.
 
 Batch approval requires explicit review of every selected item and supporting document, verifies readable evidence, and preserves independent approval. New multi-item draft validation errors return to the open modal without discarding the entered quantities. The list exposes saved system/actual counts and a link to the latest evidence; individual record review remains available.
+
+## v7.17 — Inventory Adjustment Dates
+New adjustment drafts (single or multiple products) require a valid Document Date and Creation Date. Creation Date defaults to the current application date and is editable; Document Date must be entered. Both date-only metadata fields apply to every selected item. No artificial chronology is imposed. Existing `created_at`, submission/approval/posting times and stock movement times remain system-controlled. Historical manual dates remain NULL, displayed as an em dash rather than invented. The adjustment list supports filtering by Document Date, Creation Date and actual recording date. Run the additive v7.17 Inventory Adjustment Dates migration in System Maintenance before creating new adjustments on an existing database. Existing review, approval and cancellation workflows remain available before migration. No inventory reset required.

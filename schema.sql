@@ -262,6 +262,8 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
   cancel_reason VARCHAR(500) NULL,
   cancelled_by INT UNSIGNED NULL,
   cancelled_at DATETIME NULL,
+  document_date DATE NULL DEFAULT NULL,
+  creation_date DATE NULL DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY ux_adjustment_active (active_key),
   INDEX idx_adjustment_location_status (location_id,status,created_at),

@@ -16,6 +16,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const searchStatus=form.querySelector('[data-adjust-search-status]'),items=form.querySelector('[data-adjust-items]');
     const preview=form.querySelector('[data-adjust-preview]'),btn=form.querySelector('[data-adjust-create]');
     const reason=form.querySelector('[name="reason"]'),confirm=form.querySelector('[name="confirm_count"]');
+    const documentDate=form.querySelector('[name="document_date"]'),creationDate=form.querySelector('[name="creation_date"]');
+    const validDate=field=>!!field&&/^\d{4}-\d{2}-\d{2}$/.test(field.value)&&field.validity.valid;
     const selected=new Map();let saving=false;
     const errorBox=form.querySelector('[data-adjust-error]');
     const el=(tag,cls,text)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;};
@@ -81,9 +83,10 @@ document.addEventListener('DOMContentLoaded',()=>{
         if(delta===null)waiting++;else if(delta>0)overs++;else if(delta<0)shorts++;else zero++;
       }
       trigger.querySelector('span').textContent=selected.size===0?'Select items...':selected.size===1?names.get(selected.keys().next().value):selected.size+' items selected';
-      const ready=binReady&&selected.size>0&&!waiting&&!zero&&reason.value.trim().length>=10&&confirm.checked;
+      const datesValid=validDate(documentDate)&&validDate(creationDate);
+      const ready=binReady&&datesValid&&selected.size>0&&!waiting&&!zero&&reason.value.trim().length>=10&&confirm.checked;
       btn.disabled=saving||!ready;
-      const message=!binReady?'Select a warehouse and storage bin.':!selected.size?'Select one or more products (up to 50).':waiting?'Enter a valid actual count for every selected item.':zero?'Remove items with no variance before creating drafts.':reason.value.trim().length<10?'Enter a reason of at least 10 characters.':!confirm.checked?'Confirm that all physical counts were verified.':'Ready to create drafts. Stock remains unchanged.';
+      const message=!binReady?'Select a warehouse and storage bin.':!datesValid?'Enter valid Document Date and Creation Date.':!selected.size?'Select one or more products (up to 50).':waiting?'Enter a valid actual count for every selected item.':zero?'Remove items with no variance before creating drafts.':reason.value.trim().length<10?'Enter a reason of at least 10 characters.':!confirm.checked?'Confirm that all physical counts were verified.':'Ready to create drafts. Stock remains unchanged.';
       preview.replaceChildren(el('strong','',selected.size+' selected · '+shorts+' Short · '+overs+' Over'),el('span','',message));
     }
     function clearCounts(){for(const line of selected.values())line.actual.value='';confirm.checked=false;recalc();}
@@ -92,6 +95,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();showPanel(false);trigger.focus();}if(e.key==='Enter'&&e.target===search)e.preventDefault();});
     warehouse?.addEventListener('change',()=>{limitBins();clearCounts();});bin?.addEventListener('change',clearCounts);
     reason.addEventListener('input',recalc);confirm.addEventListener('change',recalc);
+    for(const date of [documentDate,creationDate]){date?.addEventListener('input',recalc);date?.addEventListener('change',recalc);}
     function reset(){selected.clear();items.replaceChildren();errorBox.hidden=true;errorBox.textContent='';showPanel(false);limitBins();if(productData.initial!==null&&productData.initial!==undefined)addItem(String(productData.initial));recalc();}
     form.addEventListener('reset',()=>requestAnimationFrame(reset));
     form.addEventListener('rs8:modal-reset',()=>requestAnimationFrame(reset));

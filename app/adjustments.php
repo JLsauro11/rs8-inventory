@@ -14,6 +14,31 @@ function rs8_adjustments_schema_ready(): bool {
 function rs8_require_adjustments(): void {
     if (!rs8_adjustments_schema_ready()) throw new RuntimeException('Inventory Adjustment is not enabled yet. Ask Admin to run System Maintenance (v6.7) after backing up the database.');
 }
+/** v7.17: manually entered business dates are separate from real audit timestamps. */
+function rs8_adjustment_dates_schema_ready(): bool {
+    try {
+        return (int)scalar("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='inventory_adjustments' AND COLUMN_NAME IN ('document_date','creation_date') AND DATA_TYPE='date' AND IS_NULLABLE='YES'")===2;
+    } catch(Throwable $e){return false;}
+}
+function rs8_adjustment_require_dates_schema(): void {
+    if(!rs8_adjustment_dates_schema_ready())throw new RuntimeException('Ask Admin to install the v7.17 Inventory Adjustment Dates upgrade in System Maintenance before creating a new adjustment.');
+}
+function rs8_adjustment_business_date(mixed $raw,string $label): string {
+    if(!is_string($raw)||!preg_match('/^([1-9]\d{3})-(\d{2})-(\d{2})$/D',$raw,$m)||!checkdate((int)$m[2],(int)$m[3],(int)$m[1]))throw new InvalidArgumentException('Enter a valid '.$label.' (YYYY-MM-DD).');
+    return $raw;
+}
+function rs8_adjustment_business_dates(array $post): array {
+    return [
+        'document_date'=>rs8_adjustment_business_date($post['document_date']??null,'Document Date'),
+        'creation_date'=>rs8_adjustment_business_date($post['creation_date']??null,'Creation Date'),
+    ];
+}
+function rs8_adjustment_date_label(?string $value): string {
+    if($value===null||$value==='')return '—';
+    try{$valid=rs8_adjustment_business_date($value,'date');}
+    catch(InvalidArgumentException $e){return '—';}
+    return DateTimeImmutable::createFromFormat('!Y-m-d',$valid)->format('M d, Y');
+}
 /** Server-authoritative direction: NEVER accept the adjustment type from the browser. */
 function rs8_adjustment_kind_from_counts(int $current,int $actual): string {
     if ($current<0 || $actual<0 || $actual>999999999) throw new RuntimeException('Invalid non-negative whole-number count.');
@@ -61,7 +86,7 @@ function rs8_adjustment_batch_ids(mixed $raw): array {
     sort($ids,SORT_NUMERIC);return $ids;
 }
 /** Must run within the caller's transaction. Existing per-product ledger identity is retained. */
-function rs8_adjustment_draft_locked(int $location,int $bin,int $product,int $actual,string $reason,?int $snapshot=null): int {
+function rs8_adjustment_draft_locked(int $location,int $bin,int $product,int $actual,string $reason,?int $snapshot,array $dates): int {
     $binRow=assert_bin($bin);assert_active_product($product);
     one('SELECT id FROM bins WHERE id=? FOR UPDATE',[$bin]);
     if ((int)$binRow['location_id']!==$location) throw new RuntimeException('Selected bin does not belong to the selected warehouse.');
@@ -76,12 +101,12 @@ function rs8_adjustment_draft_locked(int $location,int $bin,int $product,int $ac
     // Database UNIQUE(active_key) prevents concurrent duplicate draft / pending requests.
     $key=$product.':'.$bin;
     if (one("SELECT id FROM inventory_adjustments WHERE active_key=? LIMIT 1",[$key])) throw new RuntimeException('An open adjustment already exists for this product and bin. Complete or cancel it first.');
-    q("INSERT INTO inventory_adjustments(location_id,bin_id,product_id,adjustment_type,system_qty,actual_qty,qty_change,reason,active_key,status,created_by) VALUES (?,?,?,?,?,?,?,?,?,'draft',?)",
-        [$location,$bin,$product,$kind,$current,$actual,$delta,$reason,$key,u_id()]);
+    q("INSERT INTO inventory_adjustments(location_id,bin_id,product_id,adjustment_type,system_qty,actual_qty,qty_change,reason,active_key,status,created_by,document_date,creation_date) VALUES (?,?,?,?,?,?,?,?,?,'draft',?,?,?)",
+        [$location,$bin,$product,$kind,$current,$actual,$delta,$reason,$key,u_id(),$dates['document_date'],$dates['creation_date']]);
     $id=(int)db()->lastInsertId();
     $ref=docno('ADJ',$id);
     q('UPDATE inventory_adjustments SET doc_no=? WHERE id=?',[$ref,$id]);
-    audit_event('adjustment_drafted','adjustment',$id,$ref.' / '.strtoupper($kind).' / '.($delta>0?'+':'').$delta.' (NO stock posted)');
+    audit_event('adjustment_drafted','adjustment',$id,$ref.' / '.strtoupper($kind).' / '.($delta>0?'+':'').$delta.' / Document date: '.$dates['document_date'].' / Creation date: '.$dates['creation_date'].' (NO stock posted)');
     return $id;
 }
 function rs8_adjustment_ajax_requested(): bool {
@@ -94,17 +119,19 @@ function rs8_adjustment_json_response(array $payload,int $status=200): never {
 function action_adjustment_create(): void {
     require_role('admin','warehouse_supervisor','admin_officer');
     rs8_require_adjustments();
+    rs8_adjustment_require_dates_schema();
+    $dates=rs8_adjustment_business_dates($_POST);
     $location=scoped_location_from_post();$bin=valid_id($_POST['bin_id']??null);
     $reason=req('reason',500);
     if(strlen($reason)<10)throw new RuntimeException('Explain the physical discrepancy in at least 10 characters.');
     if(($_POST['confirm_count']??'')!=='yes')throw new RuntimeException('Confirm that the actual quantities were physically counted in the selected bin.');
     $batch=($_POST['adjustment_mode']??'')==='batch';
     $items=$batch?rs8_adjustment_batch_items($_POST):[valid_id($_POST['product_id']??null)=>['actual'=>count_qty($_POST['actual_qty']??null,true),'snapshot'=>null]];
-    $ids=tx(function()use($items,$location,$bin,$reason){
+    $ids=tx(function()use($items,$location,$bin,$reason,$dates){
         $ids=[];
         foreach($items as $product=>$item){
             $name=assert_active_product((int)$product)['name'];
-            try{$ids[]=rs8_adjustment_draft_locked($location,$bin,(int)$product,$item['actual'],$reason,$item['snapshot']);}
+            try{$ids[]=rs8_adjustment_draft_locked($location,$bin,(int)$product,$item['actual'],$reason,$item['snapshot'],$dates);}
             catch(RuntimeException $e){if($e instanceof PDOException)throw $e;throw new RuntimeException($name.': '.$e->getMessage().' No drafts were saved.',0,$e);}
         }
         return $ids;
