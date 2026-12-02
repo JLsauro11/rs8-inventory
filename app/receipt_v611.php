@@ -209,8 +209,8 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
         rs8_receipt_verify_document_line_count(rs8_receipt_review_source_count($review));
         $filename=(string)$d['document_stored'];
         if(!preg_match('/^intake_[a-f0-9]{48}\.(?:pdf|jpg|png|webp)$/D',$filename))throw new RuntimeException('Saved document storage reference is invalid.');
-        $target=dirname(__DIR__).'/storage/uploads/'.$filename;
-        if(!is_file($target)||filesize($target)!==(int)$d['document_size']||!hash_equals((string)$d['document_sha'],hash_file('sha256',$target)))throw new RuntimeException('The saved document has changed or is missing. Contact Admin; no transaction was recorded.');
+        $source=rs8_source_inspect('uploads',$filename,(string)$d['document_sha'],(int)$d['document_size'],(string)$d['document_mime']);
+        if($source['state']!=='ready')throw new RuntimeException('The saved source is unavailable: '.rs8_source_state_label($source['state']).'. Open Product Verification to restore the original. No transaction was recorded.');
         return ['type'=>$type,'ref'=>$ref,'ref_key'=>hash('sha256',rs8_name_match_key($ref)),
             'direction'=>$direction,'location'=>$location,'original'=>$d['document_name'],'stored'=>$filename,
             'sha'=>$d['document_sha'],'mime'=>$d['document_mime'],'size'=>(int)$d['document_size'],
@@ -249,6 +249,7 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
     $stored=bin2hex(random_bytes(24)).'.'.$allowed[$mime];$target=$dir.'/'.$stored;
     $sha=hash_file('sha256',(string)$upload['tmp_name']);
     if(!move_uploaded_file((string)$upload['tmp_name'],$target))throw new RuntimeException('Failed to securely store receipt.');
+    if(!is_string($sha)||rs8_source_inspect('uploads',$stored,$sha,$size,$mime)['state']!=='ready'){@unlink($target);throw new RuntimeException('Receipt could not be verified in private storage. No transaction was recorded.');}
     return ['type'=>$type,'ref'=>$ref,'ref_key'=>hash('sha256',rs8_name_match_key($ref)),
         'direction'=>$direction,'location'=>$location,'original'=>$original,'stored'=>$stored,'target'=>$target,
         'sha'=>$sha,'mime'=>$mime,'size'=>$size,'review'=>json_encode($review,JSON_THROW_ON_ERROR),

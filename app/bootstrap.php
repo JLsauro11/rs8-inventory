@@ -62,6 +62,8 @@ require_once __DIR__.'/supervisor.php';
 require_once __DIR__.'/inventory_integrity_v708.php';
 require_once __DIR__.'/receipt_replacement_v708.php';
 require_once __DIR__.'/product_intake.php';
+require_once __DIR__.'/document_storage_v713.php';
+require_once __DIR__.'/document_viewer_v713.php';
 
 require_once __DIR__.'/prechecked_v659.php';
 require_once __DIR__.'/release_availability_v694.php';

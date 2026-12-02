@@ -289,7 +289,7 @@ function upload_slot(string $type,int $id): string {
     if ($canUpload) $out.='<form method="post" action="index.php" enctype="multipart/form-data" class="inline-form" data-modal-form data-modal-title="Upload supporting document">'.csrf().here_field().'<input type="hidden" name="action" value="attachment_upload"><input type="hidden" name="kind" value="'.h($type).'"><input type="hidden" name="id" value="'.$id.'"><input type="file" name="proof" accept="application/pdf,image/jpeg,image/png,image/webp" required><button class="btn secondary">Upload evidence</button></form>';
     $a=entity_attachments($type,$id);
     if (!$a) $out.='<p class="small muted">No supporting documents uploaded yet.</p>';
-    foreach($a as $f) $out.='<div class="attachment">📎 <a href="download.php?id='.(int)$f['id'].'">'.h($f['original_name']).'</a><span class="small muted">'.h($f['full_name']).' · '.fmt_date($f['created_at']).'</span></div>';
+    foreach($a as $f) $out.='<div class="attachment"><div class="rs8-attachment-ident"><strong>'.h($f['original_name']).'</strong><small class="muted">'.h($f['full_name']).' · '.fmt_date($f['created_at']).'</small></div><div class="rs8-attachment-actions"><a class="btn secondary small-btn" target="_blank" rel="noopener" href="download.php?id='.(int)$f['id'].'&amp;view=1">View source</a><a class="btn light small-btn" href="download.php?id='.(int)$f['id'].'">Download</a></div></div>';
     return $out.'</section>';
 }
 function form_open(string $action, string $class='', bool $useGenericConfirm=true): string {

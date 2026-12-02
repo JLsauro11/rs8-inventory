@@ -1030,6 +1030,7 @@ function action_attachment_upload(): void {
     $dir=rs8_private_storage_dir('uploads');
     $path=$dir.'/'.$stored;
     if (!move_uploaded_file($file['tmp_name'],$path)) throw new RuntimeException('Failed saving uploaded file. Check storage/uploads permissions.');
+    if(rs8_source_inspect('uploads',$stored,null,$size,$mime)['state']!=='ready'){@unlink($path);throw new RuntimeException('Uploaded evidence could not be verified in private storage.');}
     try {
         tx(function()use($id,$type,$original,$stored,$mime,$size){
             if ($type==='adjustment') {

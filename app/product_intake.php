@@ -120,6 +120,7 @@ function rs8_intake_submit(): void {
     $sha=hash_file('sha256',$file['tmp_name']);
     $original=substr(preg_replace('/[\x00-\x1f\x7f]/','',basename((string)$file['name']))?:'Document',0,240);
     if(!move_uploaded_file($file['tmp_name'],$target))throw new RuntimeException('Could not securely save document.');
+    if(!is_string($sha)||rs8_source_inspect('uploads',$stored,$sha,$size,$mime)['state']!=='ready'){@unlink($target);throw new RuntimeException('Source document could not be verified in private storage. No request was recorded.');}
     try {
         [$draftId,$approvalRoute]=tx(function()use($direction,$warehouse,$type,$ref,$form,$ocr,$prepared,$sha,$stored,$original,$mime,$size){
             // Prevent accidental duplicate pending scans in the same direction/warehouse.
