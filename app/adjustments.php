@@ -84,6 +84,13 @@ function rs8_adjustment_draft_locked(int $location,int $bin,int $product,int $ac
     audit_event('adjustment_drafted','adjustment',$id,$ref.' / '.strtoupper($kind).' / '.($delta>0?'+':'').$delta.' (NO stock posted)');
     return $id;
 }
+function rs8_adjustment_ajax_requested(): bool {
+    return ($_POST['action']??null)==='adjustment_create'&&($_SERVER['HTTP_X_RS8_ADJUSTMENT_REQUEST']??'')==='1';
+}
+function rs8_adjustment_json_response(array $payload,int $status=200): never {
+    http_response_code($status);header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');
+    echo json_encode($payload,JSON_INVALID_UTF8_SUBSTITUTE|JSON_UNESCAPED_UNICODE);exit;
+}
 function action_adjustment_create(): void {
     require_role('admin','warehouse_supervisor','admin_officer');
     rs8_require_adjustments();
@@ -104,10 +111,14 @@ function action_adjustment_create(): void {
     });
     if(count($ids)===1){
         flash('success','Adjustment '.docno('ADJ',$ids[0]).' saved as Draft. Upload physical count evidence, then submit for independent approval. Stock is unchanged.');
-        jump(url('adjustment',['id'=>$ids[0]]));
+        $redirect=url('adjustment',['id'=>$ids[0]]);
+        if(rs8_adjustment_ajax_requested())rs8_adjustment_json_response(['ok'=>true,'redirect'=>$redirect]);
+        jump($redirect);
     }
     flash('success',count($ids).' adjustment drafts saved together. Selected below: attach a shared count sheet, then submit for independent approval. Stock is unchanged.');
-    jump(url('adjustments',['batch_ids'=>implode(',',$ids)]));
+    $redirect=url('adjustments',['batch_ids'=>implode(',',$ids)]);
+    if(rs8_adjustment_ajax_requested())rs8_adjustment_json_response(['ok'=>true,'redirect'=>$redirect]);
+    jump($redirect);
 }
 /** Shared locked operation for single and batch requests. */
 function rs8_adjustment_submit_locked(int $id): void {
@@ -224,11 +235,25 @@ function action_adjustment_batch(): void {
         rs8_adjustment_batch_upload($ids);
         $message='Shared count evidence attached to '.count($ids).' drafts.';
     }elseif($operation==='submit'||$operation==='approve'){
-        if($operation==='approve')require_role('admin','warehouse_supervisor');
+        if($operation==='approve'){
+            require_role('admin','warehouse_supervisor');
+            if(($_POST['confirm_batch_review']??'')!=='yes')throw new RuntimeException('Confirm that every selected count, reason and supporting document was reviewed.');
+        }
         $note=$operation==='approve'?opt('approval_note',500):'';
         tx(function()use($ids,$operation,$note){
             $rows=rs8_adjustment_batch_lock($ids,$operation==='submit'?'draft':'pending_approval');
             if($operation==='approve')foreach($rows as $row)if((int)$row['created_by']===u_id())throw new RuntimeException('Independent approval required: '.$row['doc_no'].' was created by you. No stock posted.');
+            // Verify actual evidence is readable before any selected record changes state.
+            $checkedFiles=[];
+            foreach($rows as $row){
+                $hasEvidence=false;
+                foreach(all("SELECT stored_name,byte_size,mime_type FROM attachments WHERE record_type='adjustment' AND record_id=? ORDER BY id DESC",[(int)$row['id']]) as $e){
+                    $key=$e['stored_name'].'|'.$e['byte_size'].'|'.$e['mime_type'];
+                    if(!array_key_exists($key,$checkedFiles))$checkedFiles[$key]=rs8_source_inspect('uploads',(string)$e['stored_name'],null,(int)$e['byte_size'],(string)$e['mime_type'])['state']==='ready';
+                    if($checkedFiles[$key]){$hasEvidence=true;break;}
+                }
+                if(!$hasEvidence)throw new RuntimeException($row['doc_no'].': no readable physical-count evidence. Restore or attach the original file. No batch changes applied.');
+            }
             foreach($rows as $row){
                 try{
                     if($operation==='submit')rs8_adjustment_submit_locked((int)$row['id']);

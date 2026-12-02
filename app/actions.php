@@ -76,6 +76,9 @@ function do_post(): never {
                 ? 'Cannot reach the inventory user database. Restore the original live config.php and verify the database is available; do not rerun Setup on an existing installation.'
                 : 'Database error. Check duplicate references, database configuration, and required fields.')
             : $e->getMessage();
+        if(rs8_adjustment_ajax_requested()){
+            rs8_adjustment_json_response(['ok'=>false,'message'=>$friendly],$e instanceof PDOException?500:422);
+        }
         // Reviewed Excel imports must stay inside the open modal after any
         // server-side validation error. Return structured JSON instead of
         // flashing and redirecting (which loses the uploaded file and choices).

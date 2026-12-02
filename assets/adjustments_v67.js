@@ -16,7 +16,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     const searchStatus=form.querySelector('[data-adjust-search-status]'),items=form.querySelector('[data-adjust-items]');
     const preview=form.querySelector('[data-adjust-preview]'),btn=form.querySelector('[data-adjust-create]');
     const reason=form.querySelector('[name="reason"]'),confirm=form.querySelector('[name="confirm_count"]');
-    const selected=new Map();
+    const selected=new Map();let saving=false;
+    const errorBox=form.querySelector('[data-adjust-error]');
     const el=(tag,cls,text)=>{const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;};
     function limitBins(){
       const loc=warehouse?.value||'';
@@ -29,7 +30,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(open){renderOptions();search.focus({preventScroll:true});}
       else {search.value='';}
     }
-    function renderOptions(){
+    function renderOptions(focusId=null){
+      const scroll=choices.scrollTop;
       const filter=search.value.trim().toLocaleLowerCase();
       const matches=options.filter(o=>o.name.toLocaleLowerCase().includes(filter));
       choices.replaceChildren();
@@ -37,9 +39,11 @@ document.addEventListener('DOMContentLoaded',()=>{
         const label=el('label','rs8-adjustment-choice');
         const check=el('input');check.type='checkbox';check.value=option.id;check.checked=selected.has(option.id);
         check.disabled=!check.checked&&selected.size>=50;
-        check.addEventListener('change',()=>{if(check.checked)addItem(option.id);else removeItem(option.id);renderOptions();});
+        check.addEventListener('change',()=>{if(check.checked)addItem(option.id);else removeItem(option.id);renderOptions(option.id);});
         label.append(check,el('span','',option.name));choices.append(label);
       }
+      choices.scrollTop=scroll;
+      if(typeof focusId==='string')Array.from(choices.querySelectorAll('input')).find(x=>x.value===focusId)?.focus({preventScroll:true});
       if(!matches.length)choices.append(el('p','note','No matching products.'));
       searchStatus.textContent=matches.length>100?'Showing 100 of '+matches.length+' matches. Refine your search.':matches.length+' matching items';
     }
@@ -78,7 +82,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       trigger.querySelector('span').textContent=selected.size===0?'Select items...':selected.size===1?names.get(selected.keys().next().value):selected.size+' items selected';
       const ready=binReady&&selected.size>0&&!waiting&&!zero&&reason.value.trim().length>=10&&confirm.checked;
-      btn.disabled=!ready;
+      btn.disabled=saving||!ready;
       const message=!binReady?'Select a warehouse and storage bin.':!selected.size?'Select one or more products (up to 50).':waiting?'Enter a valid actual count for every selected item.':zero?'Remove items with no variance before creating drafts.':reason.value.trim().length<10?'Enter a reason of at least 10 characters.':!confirm.checked?'Confirm that all physical counts were verified.':'Ready to create drafts. Stock remains unchanged.';
       preview.replaceChildren(el('strong','',selected.size+' selected · '+shorts+' Short · '+overs+' Over'),el('span','',message));
     }
@@ -88,10 +92,24 @@ document.addEventListener('DOMContentLoaded',()=>{
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();showPanel(false);trigger.focus();}if(e.key==='Enter'&&e.target===search)e.preventDefault();});
     warehouse?.addEventListener('change',()=>{limitBins();clearCounts();});bin?.addEventListener('change',clearCounts);
     reason.addEventListener('input',recalc);confirm.addEventListener('change',recalc);
-    function reset(){selected.clear();items.replaceChildren();showPanel(false);limitBins();if(productData.initial!==null)addItem(String(productData.initial));recalc();}
+    function reset(){selected.clear();items.replaceChildren();errorBox.hidden=true;errorBox.textContent='';showPanel(false);limitBins();if(productData.initial!==null&&productData.initial!==undefined)addItem(String(productData.initial));recalc();}
     form.addEventListener('reset',()=>requestAnimationFrame(reset));
     form.addEventListener('rs8:modal-reset',()=>requestAnimationFrame(reset));
-    form.addEventListener('submit',event=>{recalc();if(btn.disabled)event.preventDefault();});
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();recalc();
+      if(btn.disabled||!form.reportValidity())return;
+      const data=new FormData(form);saving=true;errorBox.hidden=true;recalc();
+      const label=btn.textContent;btn.textContent='Saving drafts…';
+      try{
+        const response=await fetch(form.action,{method:'POST',body:data,credentials:'same-origin',redirect:'error',headers:{'X-RS8-Adjustment-Request':'1','Accept':'application/json'}});
+        const result=await response.json();
+        if(result.ok===true&&typeof result.redirect==='string'&&/^index\.php(?:\?[a-zA-Z0-9_=&%+.,-]*)?$/.test(result.redirect)){
+          window.location.assign(result.redirect);return;
+        }
+        errorBox.textContent=typeof result.message==='string'?result.message:'Unable to confirm the save. Check the adjustment list before retrying.';
+      }catch(_){errorBox.textContent='Unable to confirm the save. Check the adjustment list before retrying.';}
+      finally{saving=false;btn.textContent=label;recalc();if(errorBox.textContent)errorBox.hidden=false;}
+    });
     reset();
   }
   const batch=document.getElementById('rs8-adjustment-batch-form');
@@ -99,21 +117,27 @@ document.addEventListener('DOMContentLoaded',()=>{
   const checks=[...document.querySelectorAll('[data-adjust-batch-item]')];
   const operation=batch.querySelector('[name="batch_operation"]'),evidence=batch.querySelector('[data-adjust-batch-evidence]');
   const proof=batch.querySelector('[name="proof"]'),verified=batch.querySelector('[name="confirm_batch_evidence"]');
-  const note=batch.querySelector('[data-adjust-batch-note]'),noteInput=batch.querySelector('[name="approval_note"]');
+  const note=batch.querySelector('[data-adjust-batch-note]'),noteInput=batch.querySelector('[name="approval_note"]'),reviewed=batch.querySelector('[name="confirm_batch_review"]');
+  const controls=batch.querySelector('[data-adjust-batch-controls]');
   const btn=batch.querySelector('[data-adjust-batch-submit]'),message=batch.querySelector('[data-adjust-batch-message]'),count=batch.querySelector('[data-adjust-batch-count]');
   function sync(){
     const picked=checks.filter(x=>x.checked),op=operation.value;
-    count.textContent=picked.length+' selected';evidence.hidden=op!=='evidence';proof.disabled=op!=='evidence';proof.required=op==='evidence';verified.disabled=op!=='evidence';verified.required=op==='evidence';note.hidden=op!=='approve';noteInput.disabled=op!=='approve';
+    count.textContent=picked.length+' selected';controls.hidden=!picked.length;
+    evidence.hidden=!picked.length||op!=='evidence';proof.disabled=evidence.hidden;proof.required=!evidence.hidden;verified.disabled=evidence.hidden;verified.required=!evidence.hidden;
+    note.hidden=!picked.length||op!=='approve';noteInput.disabled=note.hidden;reviewed.disabled=note.hidden;reviewed.required=!note.hidden;
     const sameBin=picked.every(x=>x.dataset.location===picked[0]?.dataset.location&&x.dataset.bin===picked[0]?.dataset.bin);
     const required=op==='approve'?'pending_approval':'draft';
-    const error=!picked.length?'Select adjustment records in the list.':picked.length>50?'Select no more than 50 records.':!sameBin?'Select records from the same warehouse and storage bin.':!op?'Choose a batch action.':picked.some(x=>x.dataset.status!==required)?'All selected records must be '+(required==='draft'?'Draft':'Awaiting approval')+'.':op==='approve'&&picked.some(x=>x.dataset.own==='1')?'Independent approval required. Remove your own requests.':op==='submit'&&picked.some(x=>Number(x.dataset.evidence)<1)?'Attach supporting evidence to every selected draft first.':op==='evidence'&&(!proof.files.length||!verified.checked)?'Choose a count sheet and confirm it covers every selected record.':'';
+    const error=!picked.length?'Select adjustment records in the list.':picked.length>50?'Select no more than 50 records.':!sameBin?'Select records from the same warehouse and storage bin.':!op?'Choose a batch action.':picked.some(x=>x.dataset.status!==required)?'All selected records must be '+(required==='draft'?'Draft':'Awaiting approval')+'.':op==='approve'&&picked.some(x=>x.dataset.own==='1')?'Independent approval required. Remove your own requests.':(op==='submit'||op==='approve')&&picked.some(x=>Number(x.dataset.evidence)<1)?'Attach supporting evidence to every selected draft first.':op==='approve'&&!reviewed.checked?'Confirm review of every selected count and its evidence.':op==='evidence'&&(!proof.files.length||!verified.checked)?'Choose a count sheet and confirm it covers every selected record.':'';
     btn.disabled=!!error;
     message.textContent=error||(op==='approve'?'All selected adjustments will be validated and posted together.':op==='submit'?'Submit all selected drafts together. No stock changes yet.':'Attach this count sheet to every selected draft.');
     batch.dataset.confirm=op==='approve'?'Approve and POST all '+picked.length+' selected adjustments? If any validation fails, the entire batch is rolled back.':op==='submit'?'Submit all '+picked.length+' selected adjustments for independent approval?':'Attach the same verified count sheet to all '+picked.length+' selected draft records?';
   }
-  checks.forEach(x=>x.addEventListener('change',sync));
+  checks.forEach(x=>x.addEventListener('change',()=>{reviewed.checked=false;verified.checked=false;sync();}));
+  operation.addEventListener('change',()=>{reviewed.checked=false;verified.checked=false;sync();});
   batch.addEventListener('input',sync);batch.addEventListener('change',sync);
-  batch.querySelector('[data-adjust-batch-clear]').addEventListener('click',()=>{checks.forEach(x=>x.checked=false);sync();});
+  batch.querySelector('[data-adjust-batch-clear]').addEventListener('click',()=>{checks.forEach(x=>x.checked=false);operation.value='';reviewed.checked=false;verified.checked=false;sync();});
   batch.addEventListener('submit',e=>{sync();if(btn.disabled)e.preventDefault();});
+  const initial=checks.filter(x=>x.checked);
+  if(initial.length&&initial.every(x=>x.dataset.status==='draft'))operation.value=initial.every(x=>Number(x.dataset.evidence)>0)?'submit':'evidence';
   window.addEventListener('pageshow',sync);sync();
 });

@@ -108,3 +108,9 @@
  .rs8-adjustment-batch-controls>.btn{width:100%}
  .rs8-adjustment-form .field input,.rs8-adjustment-form .field textarea,.rs8-adjustment-picker-trigger{font-size:16px}
 }
+
+.rs8-adjustment-form [data-adjust-error][hidden]{display:none!important}
+.rs8-adjustment-error{margin:0;overflow-wrap:anywhere}
+.rs8-adjustment-form .rs8-lookup-trigger{background-color:#fff;background-repeat:no-repeat;background-position:right 12px center}
+.rs8-adjustment-batch-form .rs8-adjustment-checkbox input{width:18px;height:18px;min-width:18px}
+#rs8-adjustment-table .ref-line .table-link{white-space:normal}

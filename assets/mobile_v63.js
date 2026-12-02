@@ -104,6 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'rs8-release-lines': ['product','requested','available pcs','stock check','physically shipped','actions'],
         'rs8-inbound': ['document','official reference','status','open'],
         'rs8-outbound': ['request / dr','official reference','customer name','status','open'],
+        'rs8-adjustment-table': ['select','reference / date','item description / bin','variance','status','actions'],
         'rs8-notification-list': ['select','notification','read status','action'],
         'rs8-transfer-history': ['reference','item','qty (pcs)','status','action']
       };
