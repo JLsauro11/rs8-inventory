@@ -2,7 +2,7 @@
 declare(strict_types=1);
 require_role('admin');
 $tab=(string)($_GET['tab']??'upgrades');
-if (!in_array($tab,['upgrades','reset','timezone','integrity'],true)) $tab='upgrades';
+if (!in_array($tab,['upgrades','reset','timezone','integrity','documents'],true)) $tab='upgrades';
 $statuses=rs8_maintenance_statuses();
 $installed=array_filter($statuses,static fn($s)=>$s['state']==='installed');
 $remaining=array_filter($statuses,static fn($s)=>$s['state']!=='installed');
@@ -21,8 +21,11 @@ $allCount=count($statuses);
   <a href="<?=h(url('system_maintenance',['tab'=>'reset']))?>" class="rs8-maint-tab <?=$tab==='reset'?'is-active':''?>" <?=$tab==='reset'?'aria-current="page"':''?>><span aria-hidden="true">&#9888;</span><span>System Data Reset<small>Clear operational records safely</small></span></a>
   <a href="<?=h(url('system_maintenance',['tab'=>'timezone']))?>" class="rs8-maint-tab <?=$tab==='timezone'?'is-active':''?>" <?=$tab==='timezone'?'aria-current="page"':''?>><span aria-hidden="true">&#9201;</span><span>Timezone Check<small>Verify PHP, MySQL and dated tables</small></span></a>
   <a href="<?=h(url('system_maintenance',['tab'=>'integrity']))?>" class="rs8-maint-tab <?=$tab==='integrity'?'is-active':''?>" <?=$tab==='integrity'?'aria-current="page"':''?>><span aria-hidden="true">&#10003;</span><span>Inventory Integrity<small>Read-only stock and void reconciliation</small></span></a>
+  <a href="<?=h(url('system_maintenance',['tab'=>'documents']))?>" class="rs8-maint-tab <?=$tab==='documents'?'is-active':''?>" <?=$tab==='documents'?'aria-current="page"':''?>><span aria-hidden="true">&#128196;</span><span>Document Storage<small>Check missing source files</small></span></a>
 </nav>
-<?php if($tab==='integrity'):?>
+<?php if($tab==='documents'):?>
+  <?php require __DIR__.'/document_storage.php';?>
+<?php elseif($tab==='integrity'):?>
   <?php require __DIR__.'/inventory_integrity.php';?>
 <?php elseif($tab==='timezone'):?>
   <?php require __DIR__.'/timezone_status.php';?>

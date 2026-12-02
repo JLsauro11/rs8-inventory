@@ -1,0 +1,30 @@
+/* v7.13: consistent separation between adjacent workflow sections, without
+   changing card layouts, button colors, table cells or hidden modal state. */
+.main-content :is(.card,.rs8-section-body) > :is(.action-row,.info-panel,.alert,.table-wrap,.stack-form,.form-grid,.danger-zone,.rs8-intake-list) + :is(.danger-zone,.info-panel,.alert,.table-wrap,.stack-form,.form-grid,.rs8-intake-list){margin-block-start:16px}
+.main-content > :is(.card,.thin-card,.danger-zone,.grid-2,.grid-3) + .danger-zone,
+.main-content > .danger-zone + :is(.card,.thin-card,.danger-zone,.grid-2,.grid-3){margin-block-start:18px}
+.main-content .danger-zone > :is(h3,h4,p.note) + form{margin-block-start:12px}
+.main-content .danger-zone > :is(h3,h4) + p.note{margin-block-start:8px}
+.main-content .rs8-source-actions + .danger-zone{margin-block-start:18px}
+.main-content .rs8-source-warning{margin-block:16px}
+.main-content .attachment{gap:12px;align-items:center}
+.rs8-attachment-ident{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+.rs8-attachment-ident>small{display:block;margin-block-start:4px}
+.rs8-attachment-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.rs8-attachment-actions .btn{min-height:40px;white-space:normal;text-align:center;color:#344761}
+.rs8-storage-group{margin-block-start:14px;border:1px solid #dce4ed;border-radius:10px;padding:14px;min-width:0}
+.rs8-storage-group summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-height:32px}
+.rs8-storage-group[open]>summary{margin-block-end:12px}
+.rs8-storage-group td{overflow-wrap:anywhere}
+.rs8-storage-group .table-wrap{overflow-x:auto;max-width:100%}
+@media(max-width:640px){
+  .main-content :is(.card,.rs8-section-body) > :is(.action-row,.info-panel,.alert,.table-wrap,.stack-form,.form-grid,.danger-zone,.rs8-intake-list) + :is(.danger-zone,.info-panel,.alert,.table-wrap,.stack-form,.form-grid,.rs8-intake-list){margin-block-start:14px}
+  .rs8-attachment-ident{flex-basis:100%}
+  .rs8-attachment-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .rs8-attachment-actions .btn{min-height:44px}
+  .rs8-source-actions{gap:10px}
+  .rs8-storage-group{padding:12px}
+  .rs8-storage-group summary{min-height:44px}
+}
+@media(max-width:360px){.rs8-attachment-actions{grid-template-columns:minmax(0,1fr)}}
+@media print{.rs8-source-actions,.rs8-attachment-actions{display:none!important}}

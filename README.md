@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.12
+# RS8 Inventory Control v7.13
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -59,3 +59,6 @@ Remove the optional count-all checkbox and omit physical-count inputs from ordin
 
 ## v7.12 — Standalone Product Verification request detail
 Opening a Product Verification request now displays only its detail page, with a Back to Product Verification action at the top. The existing product_requests?id= URL, authorization checks, review forms, notification links, submit/decision redirects and resume-transaction links are preserved. The request list is not queried or rendered in detail mode. Invalid or inaccessible requests have a safe empty state. Mobile action buttons wrap or stack. No stock, approval-policy, or schema changes are required.
+
+## v7.13 — Original document sources and consistent workflow spacing
+All four existing source endpoints share private-file checks and clear recovery notices. PDFs and images have inline view and download actions. Archived XLSX downloads retain checksum protection. Admin may restore a missing hash-backed file only by uploading exactly the original bytes; existing files cannot be overwritten. Ordinary attachments without an unambiguous saved original checksum must be restored using the exact private stored filename from a trusted backup. Resume checks and new upload verification use the same storage logic. System Maintenance > Document Storage provides an on-demand read-only report of missing/unreadable sources and size mismatches; individual source access verifies checksum when available and format. It does not hash every file in the report. Shared layout spacing separates action rows, forms and danger zones, including the Product Verification source/cancellation area. No migration or inventory reset required. Back up config, database AND storage before deploying; never clean/delete ignored runtime storage on deployment. If a live original file was deleted, code alone cannot recreate it; restore the exact file or its backup. No storage relocation is performed. Run php tests/document_storage_v713.test.php; validate the actual deployed pages and private-file access under Hostinger before processing decisions.
