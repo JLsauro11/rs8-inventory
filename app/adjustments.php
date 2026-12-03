@@ -125,7 +125,10 @@ function rs8_adjustment_draft_locked(int $location,int $bin,int $product,int $ac
     return $id;
 }
 function rs8_adjustment_ajax_requested(): bool {
-    return ($_POST['action']??null)==='adjustment_create'&&($_SERVER['HTTP_X_RS8_ADJUSTMENT_REQUEST']??'')==='1';
+    return ($_POST['action']??null)==='adjustment_create'&&(
+        ($_POST['_rs8_adjustment_ajax']??null)==='1' ||
+        ($_SERVER['HTTP_X_RS8_ADJUSTMENT_REQUEST']??'')==='1'
+    );
 }
 function rs8_adjustment_json_response(array $payload,int $status=200): never {
     http_response_code($status);header('Content-Type: application/json; charset=utf-8');header('Cache-Control: no-store');

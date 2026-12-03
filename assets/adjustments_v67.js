@@ -1,5 +1,26 @@
 'use strict';
-/* v7.16: multi-item adjustment creation and explicit batch actions. */
+/* Multi-item adjustment creation and explicit batch actions. */
+function rs8AdjustmentResponseError(message){
+  const error=new Error(message);
+  error.name='RS8AdjustmentResponseError';
+  return error;
+}
+async function rs8ReadAdjustmentResponse(response){
+  const check=' Check the adjustment list before retrying.';
+  if(response.type==='opaqueredirect'||response.redirected||(response.status>=300&&response.status<400)){
+    throw rs8AdjustmentResponseError('The server redirected the save request. Your session may have expired.'+check);
+  }
+  let result;
+  try{result=await response.json();}
+  catch(_){
+    const status=response.status?' (HTTP '+response.status+')':'';
+    const message=response.status===403?'The hosting server rejected the save request':response.status===401?'Your session may have expired':'The server returned an unreadable save response';
+    throw rs8AdjustmentResponseError(message+status+'.'+check);
+  }
+  if(result&&result.ok===false&&typeof result.message==='string'&&result.message.trim())return result;
+  if(response.ok&&result&&result.ok===true&&typeof result.redirect==='string'&&/^index\.php\?page=adjustments?(?:&[a-zA-Z0-9_=&%+.,-]*)?$/.test(result.redirect))return result;
+  throw rs8AdjustmentResponseError('The server returned an unexpected save response'+(response.status?' (HTTP '+response.status+')':'')+'.'+check);
+}
 document.addEventListener('DOMContentLoaded',()=>{
   const format=n=>new Intl.NumberFormat('en-PH').format(n);
   const form=document.querySelector('form.rs8-adjustment-form');
@@ -102,16 +123,21 @@ document.addEventListener('DOMContentLoaded',()=>{
     form.addEventListener('submit',async event=>{
       event.preventDefault();recalc();
       if(btn.disabled||!form.reportValidity())return;
-      const data=new FormData(form);saving=true;errorBox.hidden=true;recalc();
+      // No files are uploaded by this form. Use normal URL-encoded fields and
+      // an explicit body marker so stripped custom headers cannot trigger redirects.
+      const data=new URLSearchParams(new FormData(form));data.set('_rs8_adjustment_ajax','1');
+      saving=true;errorBox.hidden=true;errorBox.textContent='';recalc();
       const label=btn.textContent;btn.textContent='Saving drafts…';
       try{
-        const response=await fetch(form.action,{method:'POST',body:data,credentials:'same-origin',redirect:'error',headers:{'X-RS8-Adjustment-Request':'1','Accept':'application/json'}});
-        const result=await response.json();
-        if(result.ok===true&&typeof result.redirect==='string'&&/^index\.php(?:\?[a-zA-Z0-9_=&%+.,-]*)?$/.test(result.redirect)){
+        const response=await fetch(form.action,{method:'POST',body:data,credentials:'same-origin',redirect:'manual',headers:{'Accept':'application/json'}});
+        const result=await rs8ReadAdjustmentResponse(response);
+        if(result.ok===true){
           window.location.assign(result.redirect);return;
         }
-        errorBox.textContent=typeof result.message==='string'?result.message:'Unable to confirm the save. Check the adjustment list before retrying.';
-      }catch(_){errorBox.textContent='Unable to confirm the save. Check the adjustment list before retrying.';}
+        errorBox.textContent=result.message;
+      }catch(error){
+        errorBox.textContent=error?.name==='RS8AdjustmentResponseError'?error.message:'The connection was interrupted while saving. Check the adjustment list before retrying.';
+      }
       finally{saving=false;btn.textContent=label;recalc();if(errorBox.textContent)errorBox.hidden=false;}
     });
     reset();

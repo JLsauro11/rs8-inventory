@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.21
+# RS8 Inventory Control v7.22
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -92,3 +92,7 @@ Receiving and Releasing display a compact stock-effect summary, with the require
 ## v7.21 — Inventory Adjustment Document #
 
 The Create Short / Over adjustment form accepts an optional manual Document # (up to 100 characters), shared across all selected products. It is separate from the unique system-generated ADJ reference and appears in the adjustment list, detail and approval queue. Search by Document # in the adjustment list. Run the additive v7.21 Inventory Adjustment Document # upgrade under Administration > System Maintenance > Database Upgrades after verified backups and v7.17. Legacy records keep NULL; no stock, dates, references or historical ledger entries are rewritten. No inventory reset. Test on a staging copy before deploying.
+
+## v7.22 — Adjustment draft save response handling
+
+Adjustment creation uses URL-encoded fields and an explicit AJAX marker, with legacy custom-header support. Expired sessions return JSON rather than redirecting to login; validation messages are preserved, hosting/HTTP errors are distinguished from uncertain connection failures, and failed requests keep the form open. Uncertain saves are not retried automatically. PHP/MySQL errors are logged for diagnosis. The v7.21 Document # migration remains required; no additional schema upgrade or reset. Live hosting behavior still needs verification.

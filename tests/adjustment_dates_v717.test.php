@@ -59,4 +59,12 @@ ck(str_contains($GLOBALS['fixture_events'][1],'Document #: IA-00042'),'audit det
 ck(rs8_adjustment_draft_locked(7,2,102,21,'Verified test count',20,$dates)===3,'legacy optional-number call succeeds');
 $lastInsert=array_values(array_filter($GLOBALS['fixture_writes'],fn($w)=>str_starts_with($w[0],'INSERT INTO inventory_adjustments')))[2];
 ck($lastInsert[1][9]===null,'blank Document # persists as NULL');
+$_POST=['action'=>'adjustment_create','_rs8_adjustment_ajax'=>'1'];unset($_SERVER['HTTP_X_RS8_ADJUSTMENT_REQUEST']);
+ck(rs8_adjustment_ajax_requested(),'body marker identifies AJAX without custom header');
+$_POST=['action'=>'adjustment_create'];$_SERVER['HTTP_X_RS8_ADJUSTMENT_REQUEST']='1';
+ck(rs8_adjustment_ajax_requested(),'older AJAX header remains compatible');
+unset($_SERVER['HTTP_X_RS8_ADJUSTMENT_REQUEST']);
+ck(!rs8_adjustment_ajax_requested(),'normal form submission remains non-AJAX');
+$_POST=['action'=>'adjustment_approve','_rs8_adjustment_ajax'=>'1'];
+ck(!rs8_adjustment_ajax_requested(),'marker does not affect other actions');
 echo 'All adjustment date and document number tests passed.'.PHP_EOL;

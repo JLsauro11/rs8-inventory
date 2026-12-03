@@ -3,7 +3,10 @@ declare(strict_types=1);
 
 function do_post(): never {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') jump('index.php');
+    $adjustmentAjax=function_exists('rs8_adjustment_ajax_requested')&&rs8_adjustment_ajax_requested();
     try {
+        // An expired AJAX session must never redirect a draft request to an HTML login page.
+        if($adjustmentAjax&&!me())rs8_adjustment_json_response(['ok'=>false,'message'=>'Your session expired. Sign in in another tab, then reload the adjustment page before saving. No drafts were created by this request.'],401);
         guard_csrf();
         $action=req('action',80);
         if ($action==='login') { action_login(); jump(url('dashboard')); }
@@ -76,8 +79,16 @@ function do_post(): never {
                 ? 'Cannot reach the inventory user database. Restore the original live config.php and verify the database is available; do not rerun Setup on an existing installation.'
                 : 'Database error. Check duplicate references, database configuration, and required fields.')
             : $e->getMessage();
-        if(rs8_adjustment_ajax_requested()){
-            rs8_adjustment_json_response(['ok'=>false,'message'=>$friendly],$e instanceof PDOException?500:422);
+        if($adjustmentAjax){
+            if($e instanceof PDOException){
+                error_log('RS8 adjustment create database error: '.$e->getMessage());
+                rs8_adjustment_json_response(['ok'=>false,'message'=>'Database error while creating adjustment drafts. Check the adjustment list before retrying. Ask your administrator to check the PHP/MySQL error log.'],500);
+            }
+            if(!($e instanceof RuntimeException)&&!($e instanceof InvalidArgumentException)){
+                error_log('RS8 adjustment create error: '.get_class($e).' '.$e->getMessage());
+                rs8_adjustment_json_response(['ok'=>false,'message'=>'The server could not complete the adjustment request. Check the adjustment list before retrying. Ask your administrator to check the PHP error log.'],500);
+            }
+            rs8_adjustment_json_response(['ok'=>false,'message'=>$friendly],422);
         }
         // Reviewed Excel imports must stay inside the open modal after any
         // server-side validation error. Return structured JSON instead of
