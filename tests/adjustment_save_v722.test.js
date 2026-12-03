@@ -22,5 +22,7 @@ const response=(status,body,extra={})=>({status,ok:status>=200&&status<300,type:
   await assert.rejects(read(response(500,{ok:true,redirect:'index.php?page=adjustment&id=42'})),/unexpected/);
   assert.ok(src.includes('new URLSearchParams(new FormData(form))'));
   assert.ok(src.includes("data.set('_rs8_adjustment_ajax','1')"));
+  assert.ok(src.includes("form.getAttribute('action')||'index.php'"));
+  assert.ok(!src.includes('fetch(form.action,'));
   console.log('PASS: adjustment response handling, safe redirect, and URL-encoded AJAX marker');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -21,7 +21,7 @@
   "prior_migration_if_pending": "Complete v7.21 and earlier pending upgrades",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "URL-encoded adjustment AJAX request, structured session and server errors, safe response parsing. No stock logic change; live hosting not verified.",
+  "notes": "Fix hidden action field shadowing the AJAX endpoint (reproduced in Chromium), URL-encoded request and structured errors. No stock logic change; live hosting not verified.",
   "files": {
     ".gitignore": "a57fe2865c092c7918a3405f83888d019c7bccebaf20da3aafffbd4a21909395",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
@@ -40,7 +40,7 @@
     "app/initial_stock.php": "f1d643f08804e7d6374b174204059981c74ccf526f349cbea0fcb6b8755b1d35",
     "app/inventory_integrity_v708.php": "3adc5fffe4ed10ef9fb287e3034fb3c3792ef5ad8fc12bcb58c19b3393a3d131",
     "app/inventory.php": "165939a74681caba20e65847097dcb37ddda655279cd92b9c5a1fbf74d0a06a5",
-    "app/layout.php": "0ee54ffee37d0129e79bb948f4f1c856b0835f44d7dd8b7254bb0fa665112b75",
+    "app/layout.php": "c03c77e72e8fd81b5fdb0e5928aa6c91f9f174094f0006c883629fdc3acda08f",
     "app/notifications_v699.php": "3f7ec9fb3d15adb560ffc353201dc32e9203372cd710c42fbd3c17b669e9a8ed",
     "app/opening_balance.php": "97ecad0cf25a7cbc61aed4e7b2718f33afe8a904110f9bdc8bac4b8200925070",
     "app/packaging_v611.php": "c81f6e0ed2c1f602f091098cefa52755af46206a162be60f7a867954c603e743",
@@ -79,7 +79,7 @@
     "app/workflow_integrity_v718.php": "3c714435a25f59994ce31e198e28e29161f1a94a3e44128123599c95b0595b19",
     "app/xlsx_writer.php": "7865c82a557569b5812a9625daeebba1e21b0db6dfda0ddcb4abc07e78ac1117",
     "assets/adjustments_v67.css": "9c9bf5fe68ef720024fa7f739dee24153fd10968e2c34e702f3cf241d56ec6b6",
-    "assets/adjustments_v67.js": "891dd3fbc67f39a5f1c8f60886ad4f365b1942cfc4c2b1fd6c26a8358c79ae3b",
+    "assets/adjustments_v67.js": "883083996d342b8a3627765ad82e7af80184222f89767a69048b683004576191",
     "assets/app.css": "3f31762beada6a114f4719aebf4c6568f4c8f9ed411d3c79a4e877e6dbc68074",
     "assets/app.js": "d36d9e252c573f546fc11e878a59c73c797254fa56406dc2060ce9cf1d06bc04",
     "assets/apple-touch-icon.png": "105ffd752bf2ed5fd5b93bfbcba417921a1376c13a28d849ef9d5a612a769607",
@@ -264,7 +264,7 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "4d1848ffa9e30e31b95829f2b720d3655a056760ca489172b73bfb40b907ff1c",
+    "README.md": "5b86816a3314a05157759bf11e457f6a07127b92391fbb22c816907eef4317a1",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
@@ -393,7 +393,7 @@
     "upgrade_v7_17.php": "ee4a706dfc451d7de94fa74a92d97578bbcfad0983ae23d5ff3734982f75c6d2",
     "VERIFY_PROJECT.php": "5cd461f79be2b0b42926e3fcb6ddea9031b5d5336abb39d1c489f48c8fcd5e96",
     "upgrade_v7_21.php": "99830270fcb71e0f4138176a26f9a812804a413bf04a300e9eb4390df9abf704",
-    "tests/adjustment_save_v722.test.js": "9d42eafe61acc1830bba0a4428216160b5fbf07c35fe647ff854a0f56590cb44"
+    "tests/adjustment_save_v722.test.js": "dce45b6cc86a3c95869987f91d62097f6354e40a33633359d4b1e5128a266d17"
   },
   "preexisting_missing_snapshot_files": [],
   "changed_test_files": [

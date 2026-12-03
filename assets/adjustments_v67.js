@@ -129,7 +129,9 @@ document.addEventListener('DOMContentLoaded',()=>{
       saving=true;errorBox.hidden=true;errorBox.textContent='';recalc();
       const label=btn.textContent;btn.textContent='Saving drafts…';
       try{
-        const response=await fetch(form.action,{method:'POST',body:data,credentials:'same-origin',redirect:'manual',headers:{'Accept':'application/json'}});
+        // The hidden input named action shadows the native form.action property.
+        const endpoint=form.getAttribute('action')||'index.php';
+        const response=await fetch(endpoint,{method:'POST',body:data,credentials:'same-origin',redirect:'manual',headers:{'Accept':'application/json'}});
         const result=await rs8ReadAdjustmentResponse(response);
         if(result.ok===true){
           window.location.assign(result.redirect);return;
