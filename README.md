@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.20
+# RS8 Inventory Control v7.21
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -88,3 +88,7 @@ Keep prechecked approval forms inline instead of converting Receiving into a mod
 ## v7.20 — Approval summaries and aligned adjustment filters
 
 Receiving and Releasing display a compact stock-effect summary, with the required confirmation beside the approval action when the panel has enough width. Narrow panels wrap the controls. Inventory Adjustment has separate labelled search/type/status/warehouse and date rows, with an independent clear/count footer; date controls remain visible on mobile. The existing filter data hooks and approval handlers are unchanged. No database upgrade or reset required.
+
+## v7.21 — Inventory Adjustment Document #
+
+The Create Short / Over adjustment form accepts an optional manual Document # (up to 100 characters), shared across all selected products. It is separate from the unique system-generated ADJ reference and appears in the adjustment list, detail and approval queue. Search by Document # in the adjustment list. Run the additive v7.21 Inventory Adjustment Document # upgrade under Administration > System Maintenance > Database Upgrades after verified backups and v7.17. Legacy records keep NULL; no stock, dates, references or historical ledger entries are rewritten. No inventory reset. Test on a staging copy before deploying.

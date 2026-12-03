@@ -28,6 +28,7 @@ function rs8_maintenance_migrations(): array {
         'v7_01'=>['version'=>'v7.01','title'=>'Controlled stock voids and notification deletion','description'=>'Add approved compensating stock movements, transfer cancellation and per-user inbox dismissal. No existing stock or history is changed.','script'=>'upgrade_v7_01.php','post'=>'v701_confirm','checker'=>'rs8_v701_schema_ready'],
         'v7_08'=>['version'=>'v7.08','title'=>'Controlled receipt replacements','description'=>'Preserve original scan identities and allow one linked Admin replacement after a verified cancellation. No stock or ledger change during upgrade.','script'=>'upgrade_v7_08.php','post'=>'v708_confirm','checker'=>'rs8_replacement_schema_ready'],
         'v7_17'=>['version'=>'v7.17','title'=>'Inventory Adjustment Dates','description'=>'Add editable-on-entry Document Date and Creation Date metadata. Preserve all existing adjustment records, timestamps, stock balances and ledger history.','script'=>'upgrade_v7_17.php','post'=>'v717_confirm','checker'=>'rs8_adjustment_dates_schema_ready'],
+        'v7_21'=>['version'=>'v7.21','title'=>'Inventory Adjustment Document #','description'=>'Add an optional external document number shared by selected adjustment items. Preserve existing ADJ references, timestamps, stock balances and ledger history.','script'=>'upgrade_v7_21.php','post'=>'v721_confirm','checker'=>'rs8_adjustment_document_schema_ready'],
     ];
 }
 

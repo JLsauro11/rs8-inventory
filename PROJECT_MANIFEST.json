@@ -1,36 +1,35 @@
 {
-  "version": "7.20",
-  "base_version": "7.19",
+  "version": "7.21",
+  "base_version": "7.20",
   "date": "2026-12-03",
-  "release_name": "Approval summaries and aligned Inventory Adjustment filters",
-  "source_files_included": 369,
+  "release_name": "Inventory Adjustment Document #",
+  "source_files_included": 370,
   "changed_runtime_files": [
-    "app/helpers.php",
+    "app/adjustments.php",
     "pages/adjustments.php",
-    "pages/receiving.php",
-    "pages/releasing.php",
-    "assets/layout_spacing_v713.css",
-    "assets/mobile_v63.js",
-    "app/layout.php"
+    "pages/adjustment.php",
+    "pages/approvals.php",
+    "app/system_maintenance.php",
+    "schema.sql"
   ],
-  "new_runtime_files": [],
-  "new_test_files": [
-    "tests/review_filters_v720.test.js"
+  "new_runtime_files": [
+    "upgrade_v7_21.php"
   ],
+  "new_test_files": [],
   "new_documentation_files": [
     "README.md"
   ],
-  "database_migration_required": false,
-  "prior_migration_if_pending": "Complete v7.17 and earlier pending upgrades",
+  "database_migration_required": true,
+  "prior_migration_if_pending": "Complete v7.17 and earlier pending upgrades before v7.21",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "UI-only: posting/dispatch summaries and adjacent confirmation, structured Inventory Adjustment date filters. Existing stock, approval, cancellation and filter matching logic unchanged. Responsive wrapping; live deployment not verified.",
+  "notes": "Optional manual Document # stored per selected item, separate from system ADJ reference. Additive migration only; no inventory reset or historical data rewrite. Live deployment not verified.",
   "files": {
     ".gitignore": "a57fe2865c092c7918a3405f83888d019c7bccebaf20da3aafffbd4a21909395",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
     "app/.htaccess": "fa28d421a28ed9b6f4b997d5119c2b8adbacff6e2dd119a179b71230f9664934",
     "app/actions.php": "4fd55f07c0f0a33c4fe0acc9d74de715030ed2db8595a746d0e6d64b17aabd3a",
-    "app/adjustments.php": "5bb8f594382852b593f2152db1a0ada5dfffbc647c05cd6c47851167ec238bcb",
+    "app/adjustments.php": "68a76734d8720dbe8628df559647beba452c1815a66ddc95b5b3f87d2fef79bd",
     "app/audit_controls.php": "78dcc60d0b56409843ebc2358bed4853506e65f697d889b72ca71337e20b0faa",
     "app/bin_master_v675.php": "225047c437e0989a866edc6f7943f10c48f4d52d09122028a053a2935b0db5ac",
     "app/bin_master_v676.php": "8fc5933f6a06917fbed54a315a0bee1c6c7fdd0207995134615603c1295ddd08",
@@ -71,7 +70,7 @@
     "app/scope.php": "a201f0b04fd069505b8d1caad93218a7c6247353dbc136929082f1faa7be8c8e",
     "app/stock_resolution_workflow_v696.php": "b2ea9477a4a12b4d176363166900be8a1fe7607f306b63f61c0f8c8e37c1b5a4",
     "app/supervisor.php": "87979526b9710e20fcb44e8e82d6a7625e8cb26c4a0961d5757b099a2584b6af",
-    "app/system_maintenance.php": "266043897fcccfe1b145f4c2e7743c506475e4f023900ff7b049e211a6d3ffaf",
+    "app/system_maintenance.php": "1cced7632007a1e34f9f941d9635335cd96997ca6aa3741e93cfab7e8920666c",
     "app/system_reset.php": "b3d906e80c7f7dd0568a2729bb54f602d269ad9d5411852396c9419b39333d0a",
     "app/timezone_diagnostics.php": "d06306e2e6d404d4cc731776c5c28b7316f010f07d0f99e1695466c030c75bbc",
     "app/transaction_void_v701.php": "08c2df702c173238ad697554723a31855967e2ddb815c3f86e8216b61d1ead66",
@@ -204,9 +203,9 @@
     "pages/.htaccess": "fa28d421a28ed9b6f4b997d5119c2b8adbacff6e2dd119a179b71230f9664934",
     "pages/account.php": "58075ce68f0f45a1212af9cc79f69d5ecd82514f7f7ae312359e6f645c8ad986",
     "pages/activity.php": "80e646f472cbb12cfb99d97ba64da8d884cbb6b99ee1db1758914092b8df4463",
-    "pages/adjustment.php": "c60083396f580a20628995fb17f6087c43c5f705360f82ba2f86161a90b74e7a",
-    "pages/adjustments.php": "fb2e7ccfe698c82a9d7c6a502c9d85598cd565a3f0685ada8ea84e22780d46cf",
-    "pages/approvals.php": "6a4cdda61bed66c73abf6d708bd5507ab0388ff425810bba40e36fb7a474106a",
+    "pages/adjustment.php": "f6c626fe728921cbc792a65900c2df33643a611c48508d75a857b4973865025e",
+    "pages/adjustments.php": "69ca5726d74bcc62831744694793fc79ff9e04d0827185cc67a96d59b53e7174",
+    "pages/approvals.php": "05c9b7bb8df1e06c556311f78e2d22bdd25f95d75889617b84fb2221d7834edc",
     "pages/audit.php": "5a4d29f875dc5bf33b34a38b43900262cedc3dcd5a36ce95e45e42acc7f893b7",
     "pages/audits.php": "5254e451b5c9c9b0fca46468290f08b48bde915964a0d105ba325b683c6a8215",
     "pages/dashboard.php": "6570f553983f68fedcefcb6d868b50df0d61ce960f136f0fa487c42210b4e8b2",
@@ -267,17 +266,17 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "b457c6188ee49d9fb678eb7b3b69e12ab33e7a2dd087e56fc4d33ff87309d6d1",
+    "README.md": "010556f3805a26b877065c85039767fdec2c36bd3feb1b2d007c1f0ce6568630",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
-    "schema.sql": "44721d1cec51f28aed00c23b741a82a47cf34d0a87a1de9f7e934b3891fbba22",
+    "schema.sql": "80ea794f137e97f45fbfe6c1aeba4f7565d70e439ccaf641583a0a2d05fbe09e",
     "setup.php": "2933b8216d0f30ce7277141d42e7cb59791fe875d2555aba3c01fe306c0cc532",
     "storage/.htaccess": "fa28d421a28ed9b6f4b997d5119c2b8adbacff6e2dd119a179b71230f9664934",
     "storage/opening_imports/index.html": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "storage/product_imports/index.html": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "storage/uploads/.gitkeep": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "tests/adjustment_dates_v717.test.php": "7b9f1e4fea69651ce80c6fd25c66c33fb911df67b50fe87f54cea10da4fb0d47",
+    "tests/adjustment_dates_v717.test.php": "d92c3501a0da23dc0a44afcada46f9f7cf200f29109bcae51a9340d1e678de91",
     "tests/admin_cancellation_v705.test.php": "e1cee99a2617c5b2f3dc4f14521371fea03bdbf5aa98258ff4a350300ac52194",
     "tests/approval_single_prompt_v691_browser_test.py": "fa4623e29568abafc3dc12610ba1c5377a0b46a55a1b9159232c7472d08bb3d8",
     "tests/approval_single_prompt_v691.browser.html": "c49a1709d5b17e3f611ac0ad0518d55b17b0143a261d4a482443a4786f7d96fe",
@@ -394,10 +393,11 @@
     "upgrade_v7_01.php": "5135ef2768d72dbd997863c42772858dc38c022a246a5b0143fd8d8b3f7d26ff",
     "upgrade_v7_08.php": "9e8529b237a594fae259c694ab5759157654914d64499d0af001c52dcaa20975",
     "upgrade_v7_17.php": "ee4a706dfc451d7de94fa74a92d97578bbcfad0983ae23d5ff3734982f75c6d2",
-    "VERIFY_PROJECT.php": "5cd461f79be2b0b42926e3fcb6ddea9031b5d5336abb39d1c489f48c8fcd5e96"
+    "VERIFY_PROJECT.php": "5cd461f79be2b0b42926e3fcb6ddea9031b5d5336abb39d1c489f48c8fcd5e96",
+    "upgrade_v7_21.php": "99830270fcb71e0f4138176a26f9a812804a413bf04a300e9eb4390df9abf704"
   },
   "preexisting_missing_snapshot_files": [],
   "changed_test_files": [
-    "tests/inline_review_v719.test.js"
+    "tests/adjustment_dates_v717.test.php"
   ]
 }
