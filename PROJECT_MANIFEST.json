@@ -1,18 +1,21 @@
 {
-  "version": "7.22",
-  "base_version": "7.21",
+  "version": "7.23",
+  "base_version": "7.22",
   "date": "2026-12-03",
-  "release_name": "Adjustment draft save response handling",
-  "source_files_included": 371,
+  "release_name": "Admin direct posting of inventory adjustments",
+  "source_files_included": 372,
   "changed_runtime_files": [
-    "app/actions.php",
     "app/adjustments.php",
+    "app/helpers.php",
+    "pages/adjustments.php",
+    "pages/adjustment.php",
     "assets/adjustments_v67.js",
+    "assets/adjustments_v67.css",
     "app/layout.php"
   ],
   "new_runtime_files": [],
   "new_test_files": [
-    "tests/adjustment_save_v722.test.js"
+    "tests/adjustment_direct_post_v723.test.php"
   ],
   "new_documentation_files": [
     "README.md"
@@ -21,13 +24,13 @@
   "prior_migration_if_pending": "Complete v7.21 and earlier pending upgrades",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "Fix hidden action field shadowing the AJAX endpoint (reproduced in Chromium), URL-encoded request and structured errors. No stock logic change; live hosting not verified.",
+  "notes": "Admin-only direct post from new or existing drafts; readable evidence and atomic stock posting, existing independent approval and audit controls retained. Live deployment not verified.",
   "files": {
     ".gitignore": "a57fe2865c092c7918a3405f83888d019c7bccebaf20da3aafffbd4a21909395",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
     "app/.htaccess": "fa28d421a28ed9b6f4b997d5119c2b8adbacff6e2dd119a179b71230f9664934",
     "app/actions.php": "ddcd0523c91f75e8038e9e10a1f48e5733b48cfc5a2c5dd556ed84230fc80749",
-    "app/adjustments.php": "e3cb45e502b72addafafd0fd4a42c31e7bbd05ebe6b8f0e4f060a2fdf6764db2",
+    "app/adjustments.php": "de14353e4e5344ed9d34a725b317340f3eba7a9da28b9a7609890adeed0bab14",
     "app/audit_controls.php": "78dcc60d0b56409843ebc2358bed4853506e65f697d889b72ca71337e20b0faa",
     "app/bin_master_v675.php": "225047c437e0989a866edc6f7943f10c48f4d52d09122028a053a2935b0db5ac",
     "app/bin_master_v676.php": "8fc5933f6a06917fbed54a315a0bee1c6c7fdd0207995134615603c1295ddd08",
@@ -36,11 +39,11 @@
     "app/cancellation_queue_v703.php": "d004b2c094196cde9d8164912ceeed002df75072cee1ca4438f789b8b1bd8d06",
     "app/document_storage_v713.php": "3ee50292cf88b5a8faecf89009e611fe53677bca694c46813768317a167012f8",
     "app/document_viewer_v713.php": "c406e4de14ea7d065dd9a1f3320c1d0d7d700f91b3927defc4e631531ca8496d",
-    "app/helpers.php": "ba4c6074a0435b890f73b4751e82681beca405128b459a483e19c4c48b9b3730",
+    "app/helpers.php": "bcbb2b3dd77f3f8f311c3ec16318e03c032ed60a18d09cb5b290526204a60640",
     "app/initial_stock.php": "f1d643f08804e7d6374b174204059981c74ccf526f349cbea0fcb6b8755b1d35",
     "app/inventory_integrity_v708.php": "3adc5fffe4ed10ef9fb287e3034fb3c3792ef5ad8fc12bcb58c19b3393a3d131",
     "app/inventory.php": "165939a74681caba20e65847097dcb37ddda655279cd92b9c5a1fbf74d0a06a5",
-    "app/layout.php": "c03c77e72e8fd81b5fdb0e5928aa6c91f9f174094f0006c883629fdc3acda08f",
+    "app/layout.php": "4dc1cc3082c81ab431395552c386e2720df6ba91ea63a4906fecf349ef2eb621",
     "app/notifications_v699.php": "3f7ec9fb3d15adb560ffc353201dc32e9203372cd710c42fbd3c17b669e9a8ed",
     "app/opening_balance.php": "97ecad0cf25a7cbc61aed4e7b2718f33afe8a904110f9bdc8bac4b8200925070",
     "app/packaging_v611.php": "c81f6e0ed2c1f602f091098cefa52755af46206a162be60f7a867954c603e743",
@@ -78,8 +81,8 @@
     "app/void_reconciliation_v706.php": "59dece24e1b39bec701dd188d9a6c05c69572689672f858f8eb63fec24cfdf75",
     "app/workflow_integrity_v718.php": "3c714435a25f59994ce31e198e28e29161f1a94a3e44128123599c95b0595b19",
     "app/xlsx_writer.php": "7865c82a557569b5812a9625daeebba1e21b0db6dfda0ddcb4abc07e78ac1117",
-    "assets/adjustments_v67.css": "9c9bf5fe68ef720024fa7f739dee24153fd10968e2c34e702f3cf241d56ec6b6",
-    "assets/adjustments_v67.js": "883083996d342b8a3627765ad82e7af80184222f89767a69048b683004576191",
+    "assets/adjustments_v67.css": "223e5fe32e56a18df48653cc53af7833221eb90291f1ff8cfcc8dba6a8df6afc",
+    "assets/adjustments_v67.js": "25501903bf702c7fe9e49857fd4bf5eca091b6a14a9b6fa329cbbb14c64d8140",
     "assets/app.css": "3f31762beada6a114f4719aebf4c6568f4c8f9ed411d3c79a4e877e6dbc68074",
     "assets/app.js": "d36d9e252c573f546fc11e878a59c73c797254fa56406dc2060ce9cf1d06bc04",
     "assets/apple-touch-icon.png": "105ffd752bf2ed5fd5b93bfbcba417921a1376c13a28d849ef9d5a612a769607",
@@ -201,8 +204,8 @@
     "pages/.htaccess": "fa28d421a28ed9b6f4b997d5119c2b8adbacff6e2dd119a179b71230f9664934",
     "pages/account.php": "58075ce68f0f45a1212af9cc79f69d5ecd82514f7f7ae312359e6f645c8ad986",
     "pages/activity.php": "80e646f472cbb12cfb99d97ba64da8d884cbb6b99ee1db1758914092b8df4463",
-    "pages/adjustment.php": "f6c626fe728921cbc792a65900c2df33643a611c48508d75a857b4973865025e",
-    "pages/adjustments.php": "69ca5726d74bcc62831744694793fc79ff9e04d0827185cc67a96d59b53e7174",
+    "pages/adjustment.php": "d6f12d83fbcc2891c5b262ee3e62e42c7449b9966f268f6f78ac36189eda1cce",
+    "pages/adjustments.php": "81872dd5756e88d70624514958f00c3f95f58d2ccd762b0043fee54895d3b64b",
     "pages/approvals.php": "05c9b7bb8df1e06c556311f78e2d22bdd25f95d75889617b84fb2221d7834edc",
     "pages/audit.php": "5a4d29f875dc5bf33b34a38b43900262cedc3dcd5a36ce95e45e42acc7f893b7",
     "pages/audits.php": "5254e451b5c9c9b0fca46468290f08b48bde915964a0d105ba325b683c6a8215",
@@ -264,7 +267,7 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "5b86816a3314a05157759bf11e457f6a07127b92391fbb22c816907eef4317a1",
+    "README.md": "b06adee7f176e0ca46e3bc3f8b2b609444fbc4520c151e86f09279a4b191e99e",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
@@ -393,10 +396,11 @@
     "upgrade_v7_17.php": "ee4a706dfc451d7de94fa74a92d97578bbcfad0983ae23d5ff3734982f75c6d2",
     "VERIFY_PROJECT.php": "5cd461f79be2b0b42926e3fcb6ddea9031b5d5336abb39d1c489f48c8fcd5e96",
     "upgrade_v7_21.php": "99830270fcb71e0f4138176a26f9a812804a413bf04a300e9eb4390df9abf704",
-    "tests/adjustment_save_v722.test.js": "dce45b6cc86a3c95869987f91d62097f6354e40a33633359d4b1e5128a266d17"
+    "tests/adjustment_save_v722.test.js": "0f843433905496989a977abc9f0c945767e4c9b37dab5a569dc964064c8b73cd",
+    "tests/adjustment_direct_post_v723.test.php": "c4fd6e5aafe919a0c5cf944cc6ef2c2ec2b95e26583c3a9b90e3133ddbbca7d0"
   },
   "preexisting_missing_snapshot_files": [],
   "changed_test_files": [
-    "tests/adjustment_dates_v717.test.php"
+    "tests/adjustment_save_v722.test.js"
   ]
 }

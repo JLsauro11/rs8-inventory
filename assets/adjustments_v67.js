@@ -36,6 +36,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const search=form.querySelector('[data-adjust-search]'),choices=form.querySelector('[data-adjust-options]');
     const searchStatus=form.querySelector('[data-adjust-search-status]'),items=form.querySelector('[data-adjust-items]');
     const preview=form.querySelector('[data-adjust-preview]'),btn=form.querySelector('[data-adjust-create]');
+    const directBtn=form.querySelector('[data-adjust-direct-post]'),createProof=form.querySelector('[data-adjust-create-proof]');
     const reason=form.querySelector('[name="reason"]'),confirm=form.querySelector('[name="confirm_count"]');
     const documentDate=form.querySelector('[name="document_date"]'),creationDate=form.querySelector('[name="creation_date"]');
     const validDate=field=>!!field&&/^\d{4}-\d{2}-\d{2}$/.test(field.value)&&field.validity.valid;
@@ -106,8 +107,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       trigger.querySelector('span').textContent=selected.size===0?'Select items...':selected.size===1?names.get(selected.keys().next().value):selected.size+' items selected';
       const datesValid=validDate(documentDate)&&validDate(creationDate);
       const ready=binReady&&datesValid&&selected.size>0&&!waiting&&!zero&&reason.value.trim().length>=10&&confirm.checked;
-      btn.disabled=saving||!ready;
-      const message=!binReady?'Select a warehouse and storage bin.':!datesValid?'Enter valid Document Date and Creation Date.':!selected.size?'Select one or more products (up to 50).':waiting?'Enter a valid actual count for every selected item.':zero?'Remove items with no variance before creating drafts.':reason.value.trim().length<10?'Enter a reason of at least 10 characters.':!confirm.checked?'Confirm that all physical counts were verified.':'Ready to create drafts. Stock remains unchanged.';
+      const file=createProof?.files?.[0];
+      const fileValid=!file||(file.size>0&&file.size<=10485760);
+      btn.disabled=saving||!ready||!fileValid;
+      if(directBtn)directBtn.disabled=saving||!ready||!file||!fileValid;
+      const message=!binReady?'Select a warehouse and storage bin.':!datesValid?'Enter valid Document Date and Creation Date.':!selected.size?'Select one or more products (up to 50).':waiting?'Enter a valid actual count for every selected item.':zero?'Remove items with no variance before creating drafts.':reason.value.trim().length<10?'Enter a reason of at least 10 characters.':!confirm.checked?'Confirm that all physical counts were verified.':!fileValid?'Supporting document must be no larger than 10 MB.':directBtn&&file?'Ready to create drafts or post directly.':'Ready to create drafts. Stock remains unchanged.';
       preview.replaceChildren(el('strong','',selected.size+' selected · '+shorts+' Short · '+overs+' Over'),el('span','',message));
     }
     function clearCounts(){for(const line of selected.values())line.actual.value='';confirm.checked=false;recalc();}
@@ -115,32 +119,50 @@ document.addEventListener('DOMContentLoaded',()=>{
     search.addEventListener('input',renderOptions);
     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();showPanel(false);trigger.focus();}if(e.key==='Enter'&&e.target===search)e.preventDefault();});
     warehouse?.addEventListener('change',()=>{limitBins();clearCounts();});bin?.addEventListener('change',clearCounts);
-    reason.addEventListener('input',recalc);confirm.addEventListener('change',recalc);
+    reason.addEventListener('input',recalc);confirm.addEventListener('change',recalc);createProof?.addEventListener('change',recalc);
     for(const date of [documentDate,creationDate]){date?.addEventListener('input',recalc);date?.addEventListener('change',recalc);}
     function reset(){selected.clear();items.replaceChildren();errorBox.hidden=true;errorBox.textContent='';showPanel(false);limitBins();if(productData.initial!==null&&productData.initial!==undefined)addItem(String(productData.initial));recalc();}
     form.addEventListener('reset',()=>requestAnimationFrame(reset));
     form.addEventListener('rs8:modal-reset',()=>requestAnimationFrame(reset));
     form.addEventListener('submit',async event=>{
       event.preventDefault();recalc();
-      if(btn.disabled||!form.reportValidity())return;
-      // No files are uploaded by this form. Use normal URL-encoded fields and
-      // an explicit body marker so stripped custom headers cannot trigger redirects.
-      const data=new URLSearchParams(new FormData(form));data.set('_rs8_adjustment_ajax','1');
+      const direct=!!directBtn&&event.submitter===directBtn;
+      const activeButton=direct?directBtn:btn;
+      if(activeButton.disabled||!form.reportValidity())return;
+      const dialog=form.closest('dialog');
       saving=true;errorBox.hidden=true;errorBox.textContent='';recalc();
-      const label=btn.textContent;btn.textContent='Saving drafts…';
+      const label=activeButton.textContent;let navigating=false;
+      const closeButtons=[...(dialog?.querySelectorAll('[data-close-dialog]')||[])];
+      const previousDisabled=closeButtons.map(control=>control.disabled);
+      closeButtons.forEach(control=>control.disabled=true);
+      const blockCancel=event=>event.preventDefault();
+      dialog?.addEventListener('cancel',blockCancel);
       try{
+        if(direct){
+          if(!window.RS8EntryFeedback?.confirm)throw rs8AdjustmentResponseError('Confirmation is unavailable. Reload the page and try again.');
+          const accepted=await window.RS8EntryFeedback.confirm('Post all '+selected.size+' verified adjustments directly as Admin? Current Stocks and Movement History will update immediately. If any validation fails, nothing will be posted.',{form,title:'Create & Post adjustments?',confirmText:'Create & Post',cancelText:'Cancel'});
+          if(!accepted)return;
+        }
+        const payload=new FormData(form);
+        payload.set('adjustment_operation',direct?'direct_post':'draft');
+        if(direct)payload.set('confirm_direct_post','yes');
+        payload.set('_rs8_adjustment_ajax','1');
+        const withFile=!!createProof?.files?.length;
+        if(!withFile)payload.delete('proof');
+        const data=withFile?payload:new URLSearchParams(payload);
+        activeButton.textContent=direct?'Posting adjustments…':'Saving drafts…';
         // The hidden input named action shadows the native form.action property.
         const endpoint=form.getAttribute('action')||'index.php';
         const response=await fetch(endpoint,{method:'POST',body:data,credentials:'same-origin',redirect:'manual',headers:{'Accept':'application/json'}});
         const result=await rs8ReadAdjustmentResponse(response);
         if(result.ok===true){
-          window.location.assign(result.redirect);return;
+          window.location.assign(result.redirect);navigating=true;return;
         }
         errorBox.textContent=result.message;
       }catch(error){
         errorBox.textContent=error?.name==='RS8AdjustmentResponseError'?error.message:'The connection was interrupted while saving. Check the adjustment list before retrying.';
       }
-      finally{saving=false;btn.textContent=label;recalc();if(errorBox.textContent)errorBox.hidden=false;}
+      finally{if(!navigating){saving=false;activeButton.textContent=label;closeButtons.forEach((control,i)=>control.disabled=previousDisabled[i]);dialog?.removeEventListener('cancel',blockCancel);recalc();if(errorBox.textContent)errorBox.hidden=false;}}
     });
     reset();
   }
@@ -156,16 +178,16 @@ document.addEventListener('DOMContentLoaded',()=>{
     const picked=checks.filter(x=>x.checked),op=operation.value;
     count.textContent=picked.length+' selected';controls.hidden=!picked.length;
     evidence.hidden=!picked.length||op!=='evidence';proof.disabled=evidence.hidden;proof.required=!evidence.hidden;verified.disabled=evidence.hidden;verified.required=!evidence.hidden;
-    note.hidden=!picked.length||op!=='approve';noteInput.disabled=note.hidden;reviewed.disabled=note.hidden;reviewed.required=!note.hidden;
+    note.hidden=!picked.length||!['approve','direct_post'].includes(op);noteInput.disabled=note.hidden;reviewed.disabled=note.hidden;reviewed.required=!note.hidden;
     const sameBin=picked.every(x=>x.dataset.location===picked[0]?.dataset.location&&x.dataset.bin===picked[0]?.dataset.bin);
     const required=op==='approve'?'pending_approval':'draft';
-    const error=!picked.length?'Select adjustment records in the list.':picked.length>50?'Select no more than 50 records.':!sameBin?'Select records from the same warehouse and storage bin.':!op?'Choose a batch action.':picked.some(x=>x.dataset.status!==required)?'All selected records must be '+(required==='draft'?'Draft':'Awaiting approval')+'.':op==='approve'&&picked.some(x=>x.dataset.own==='1')?'Independent approval required. Remove your own requests.':(op==='submit'||op==='approve')&&picked.some(x=>Number(x.dataset.evidence)<1)?'Attach supporting evidence to every selected draft first.':op==='approve'&&!reviewed.checked?'Confirm review of every selected count and its evidence.':op==='evidence'&&(!proof.files.length||!verified.checked)?'Choose a count sheet and confirm it covers every selected record.':'';
+    const error=!picked.length?'Select adjustment records in the list.':picked.length>50?'Select no more than 50 records.':!sameBin?'Select records from the same warehouse and storage bin.':!op?'Choose a batch action.':picked.some(x=>x.dataset.status!==required)?'All selected records must be '+(required==='draft'?'Draft':'Awaiting approval')+'.':op==='approve'&&picked.some(x=>x.dataset.own==='1')?'Independent approval required. Remove your own requests.':(['submit','approve','direct_post'].includes(op))&&picked.some(x=>Number(x.dataset.evidence)<1)?'Attach supporting evidence to every selected draft first.':['approve','direct_post'].includes(op)&&!reviewed.checked?'Confirm review of every selected count and its evidence.':op==='evidence'&&(!proof.files.length||!verified.checked)?'Choose a count sheet and confirm it covers every selected record.':'';
     btn.disabled=!!error;
-    message.textContent=error||(op==='approve'?'All selected adjustments will be validated and posted together.':op==='submit'?'Submit all selected drafts together. No stock changes yet.':'Attach this count sheet to every selected draft.');
-    batch.dataset.confirm=op==='approve'?'Approve and POST all '+picked.length+' selected adjustments? If any validation fails, the entire batch is rolled back.':op==='submit'?'Submit all '+picked.length+' selected adjustments for independent approval?':'Attach the same verified count sheet to all '+picked.length+' selected draft records?';
+    message.textContent=error||(op==='direct_post'?'Admin direct posting: all selected drafts will update stock together.':op==='approve'?'All selected adjustments will be validated and posted together.':op==='submit'?'Submit all selected drafts together. No stock changes yet.':'Attach this count sheet to every selected draft.');
+    batch.dataset.confirm=op==='direct_post'?'Directly POST all '+picked.length+' selected drafts as Admin? Current Stocks and Movement History will update. If any validation fails, the entire batch is rolled back.':op==='approve'?'Approve and POST all '+picked.length+' selected adjustments? If any validation fails, the entire batch is rolled back.':op==='submit'?'Submit all '+picked.length+' selected adjustments for independent approval?':'Attach the same verified count sheet to all '+picked.length+' selected draft records?';
   }
-  checks.forEach(x=>x.addEventListener('change',()=>{reviewed.checked=false;verified.checked=false;sync();}));
-  operation.addEventListener('change',()=>{reviewed.checked=false;verified.checked=false;sync();});
+  checks.forEach(x=>x.addEventListener('change',()=>{delete batch.dataset.confirmed;reviewed.checked=false;verified.checked=false;sync();}));
+  operation.addEventListener('change',()=>{delete batch.dataset.confirmed;reviewed.checked=false;verified.checked=false;sync();});
   batch.addEventListener('input',sync);batch.addEventListener('change',sync);
   batch.querySelector('[data-adjust-batch-clear]').addEventListener('click',()=>{checks.forEach(x=>x.checked=false);operation.value='';reviewed.checked=false;verified.checked=false;sync();});
   batch.addEventListener('submit',e=>{sync();if(btn.disabled)e.preventDefault();});

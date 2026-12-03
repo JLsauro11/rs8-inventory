@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.22
+# RS8 Inventory Control v7.23
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -96,3 +96,7 @@ The Create Short / Over adjustment form accepts an optional manual Document # (u
 ## v7.22 — Adjustment draft save response handling
 
 Adjustment creation reads the form action attribute directly, avoiding the hidden action input shadowing the native form.action property. It uses URL-encoded fields and an explicit AJAX marker, with legacy custom-header support. Expired sessions return JSON rather than redirecting to login; validation messages are preserved, hosting/HTTP errors are distinguished from uncertain connection failures, and failed requests keep the form open. Uncertain saves are not retried automatically. PHP/MySQL errors are logged for diagnosis. The v7.21 Document # migration remains required; no additional schema upgrade or reset. Live hosting behavior still needs verification.
+
+## v7.23 — Admin direct posting of inventory adjustments
+
+Admin may choose Create Draft(s) or Create & Post after confirming verified physical counts and attaching a readable supporting document. Draft creation can also save optional shared evidence. Existing Draft records can use Direct post selected drafts in Batch actions (or Direct Post Adjustment in the detail view) after review confirmation and evidence verification. Existing attachments and pending approvals are preserved. Only Admin can direct-post, and only Draft records qualify; ordinary independent approval still prohibits self-approval. Creation, evidence metadata and all direct postings share a transaction; failed batches roll back and newly uploaded files are cleaned up. Existing bin, snapshot, cancellation, active audit, variance, reservation and duplicate movement checks remain in effect. Each posted record retains its ADJ reference, document metadata and actual posting actor, with explicit direct-post audit details. No new migration or reset. Live database and hosting tests still required.

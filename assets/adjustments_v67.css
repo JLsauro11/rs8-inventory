@@ -120,3 +120,6 @@
 .rs8-adjustment-date-note{margin:-3px 0 0;line-height:1.45;font-size:12px}
 .rs8-adjustment-form .field input[type=date]{min-height:44px;min-width:0;max-width:100%;box-sizing:border-box}
 @media(max-width:600px){.rs8-adjustment-form .field input[type=date]{font-size:16px}}
+.rs8-adjustment-create-actions{display:flex;gap:10px;flex-wrap:wrap}
+.rs8-adjustment-create-actions>.btn{flex:1 1 180px;min-width:0}
+@media(max-width:600px){.rs8-adjustment-create-actions{flex-direction:column}.rs8-adjustment-create-actions>.btn{flex:0 0 auto;width:100%}}

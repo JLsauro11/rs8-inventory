@@ -145,24 +145,55 @@ function action_adjustment_create(): void {
     $reason=req('reason',500);
     if(strlen($reason)<10)throw new RuntimeException('Explain the physical discrepancy in at least 10 characters.');
     if(($_POST['confirm_count']??'')!=='yes')throw new RuntimeException('Confirm that the actual quantities were physically counted in the selected bin.');
+    $operation=$_POST['adjustment_operation']??'draft';
+    if(!in_array($operation,['draft','direct_post'],true))throw new RuntimeException('Select a valid adjustment action.');
+    $direct=$operation==='direct_post';
+    if($direct){
+        require_role('admin');
+        if(($_POST['confirm_direct_post']??'')!=='yes')throw new RuntimeException('Confirm direct posting of the verified adjustment counts.');
+    }
+    $proof=$_FILES['proof']??null;
+    if(is_array($proof)&&($proof['error']??null)===UPLOAD_ERR_NO_FILE)$proof=null;
+    if($proof!==null&&!is_array($proof))throw new RuntimeException('Select a valid supporting document.');
+    if($direct&&$proof===null)throw new RuntimeException('Attach a supporting document before direct posting.');
     $batch=($_POST['adjustment_mode']??'')==='batch';
     $items=$batch?rs8_adjustment_batch_items($_POST):[valid_id($_POST['product_id']??null)=>['actual'=>count_qty($_POST['actual_qty']??null,true),'snapshot'=>null]];
-    $ids=tx(function()use($items,$location,$bin,$reason,$dates,$documentNumber){
-        $ids=[];
-        foreach($items as $product=>$item){
-            $name=assert_active_product((int)$product)['name'];
-            try{$ids[]=rs8_adjustment_draft_locked($location,$bin,(int)$product,$item['actual'],$reason,$item['snapshot'],$dates,$documentNumber);}
-            catch(RuntimeException $e){if($e instanceof PDOException)throw $e;throw new RuntimeException($name.': '.$e->getMessage().' No drafts were saved.',0,$e);}
-        }
-        return $ids;
-    });
+    $savedPath=null;
+    try{
+        $ids=tx(function()use($items,$location,$bin,$reason,$dates,$documentNumber,$proof,$direct,&$savedPath){
+            $ids=[];
+            foreach($items as $product=>$item){
+                $name=assert_active_product((int)$product)['name'];
+                try{$ids[]=rs8_adjustment_draft_locked($location,$bin,(int)$product,$item['actual'],$reason,$item['snapshot'],$dates,$documentNumber);}
+                catch(RuntimeException $e){if($e instanceof PDOException)throw $e;throw new RuntimeException($name.': '.$e->getMessage().' No drafts were saved.',0,$e);}
+            }
+            if($proof!==null)rs8_adjustment_store_evidence_locked($ids,$proof,$savedPath);
+            if($direct){
+                foreach($ids as $id){
+                    $row=rs8_adjustment_visible($id,true);
+                    try{rs8_adjustment_approve_locked($id,'Admin direct posting after verified physical count.',true);}
+                    catch(RuntimeException $e){if($e instanceof PDOException)throw $e;throw new RuntimeException($row['doc_no'].': '.$e->getMessage().' Entire batch rolled back.',0,$e);}
+                }
+            }
+            return $ids;
+        });
+    }catch(Throwable $e){
+        if($savedPath!==null)@unlink($savedPath);
+        throw $e;
+    }
+    if($direct){
+        flash('success',count($ids).' adjustment(s) posted directly by Admin to Current Stocks and Movement History.');
+        $redirect=count($ids)===1?url('adjustment',['id'=>$ids[0]]):url('adjustments');
+        if(rs8_adjustment_ajax_requested())rs8_adjustment_json_response(['ok'=>true,'redirect'=>$redirect]);
+        jump($redirect);
+    }
     if(count($ids)===1){
-        flash('success','Adjustment '.docno('ADJ',$ids[0]).' saved as Draft. Upload physical count evidence, then submit for independent approval. Stock is unchanged.');
+        flash('success','Adjustment '.docno('ADJ',$ids[0]).' saved as Draft. '.($proof===null?'Upload supporting evidence before posting.':'Supporting document attached.').' Stock is unchanged.');
         $redirect=url('adjustment',['id'=>$ids[0]]);
         if(rs8_adjustment_ajax_requested())rs8_adjustment_json_response(['ok'=>true,'redirect'=>$redirect]);
         jump($redirect);
     }
-    flash('success',count($ids).' adjustment drafts saved together. Selected below: attach a shared count sheet, then submit for independent approval. Stock is unchanged.');
+    flash('success',count($ids).' adjustment drafts saved together. '.($proof===null?'Attach shared evidence before posting.':'Shared supporting document attached.').' Stock is unchanged.');
     $redirect=url('adjustments',['batch_ids'=>implode(',',$ids)]);
     if(rs8_adjustment_ajax_requested())rs8_adjustment_json_response(['ok'=>true,'redirect'=>$redirect]);
     jump($redirect);
@@ -190,12 +221,22 @@ function action_adjustment_submit(): void {
     jump(url('adjustment',['id'=>$id]));
 }
 /** Shared locked operation for single and batch requests. */
-function rs8_adjustment_approve_locked(int $id,string $note): void {
+function rs8_adjustment_approve_locked(int $id,string $note,bool $direct=false): void {
+    if($direct)require_role('admin');
+    else require_role('admin','warehouse_supervisor');
     $a=rs8_adjustment_visible($id,true);
     rs8_block_pending_cancellation('adjustment',$id);
-    if ($a['status']!=='pending_approval') throw new RuntimeException('This adjustment is not pending approval. It may already be posted, cancelled, or rejected.');
-    if ((int)$a['created_by']===u_id()) throw new RuntimeException('Independent approval required: the requester cannot approve their own adjustment.');
+    if($direct){
+        if($a['status']!=='draft')throw new RuntimeException('Direct posting is only available for Draft adjustments.');
+        if($note==='')$note='Admin direct posting after verified physical count.';
+    }else{
+        if ($a['status']!=='pending_approval') throw new RuntimeException('This adjustment is not pending approval. It may already be posted, cancelled, or rejected.');
+        if ((int)$a['created_by']===u_id()) throw new RuntimeException('Independent approval required: the requester cannot approve their own adjustment.');
+    }
+    if(one("SELECT id FROM stock_movements WHERE source_type='adjustment' AND source_id=? LIMIT 1",[$id]))throw new RuntimeException('A stock movement already exists for this adjustment. Do not post it again.');
     assert_active_product((int)$a['product_id']);
+    $binRow=assert_bin((int)$a['bin_id']);
+    if((int)$binRow['location_id']!==(int)$a['location_id'])throw new RuntimeException('The saved warehouse and bin do not match.');
     rs8_v718_require_evidence('adjustment',$id,'Readable supporting physical count evidence is required.');
     one('SELECT id FROM bins WHERE id=? FOR UPDATE',[(int)$a['bin_id']]);
     rs8_adjustment_audit_block((int)$a['bin_id']);
@@ -206,9 +247,9 @@ function rs8_adjustment_approve_locked(int $id,string $note): void {
     $delta=rs8_adjustment_variance($actualCurrent,(int)$a['actual_qty'],(string)$a['adjustment_type']);
     if ($delta!==(int)$a['qty_change']) throw new RuntimeException('Saved variance does not match this request. No stock posted.');
     $movement=$delta<0?'adjust_short':'adjust_over';
-    move_stock((int)$a['product_id'],(int)$a['bin_id'],$delta,$movement,'adjustment',$id,null,(string)$a['doc_no'],(string)$a['reason'].' | approval: '.$note);
+    move_stock((int)$a['product_id'],(int)$a['bin_id'],$delta,$movement,'adjustment',$id,null,(string)$a['doc_no'],(string)$a['reason'].($direct?' | Admin direct post: ':' | approval: ').$note);
     q("UPDATE inventory_adjustments SET status='posted',active_key=NULL,reviewed_by=?,review_note=?,reviewed_at=NOW(),posted_at=NOW() WHERE id=?",[u_id(),$note,$id]);
-    audit_event('adjustment_posted','adjustment',$id,$a['doc_no'].' / '.strtoupper($a['adjustment_type']).' / '.($delta>0?'+':'').$delta.'; independently approved');
+    audit_event('adjustment_posted','adjustment',$id,$a['doc_no'].' / '.strtoupper($a['adjustment_type']).' / '.($delta>0?'+':'').$delta.($direct?'; Admin direct posting after evidence and stock validation':'; independently approved'));
 }
 function action_adjustment_approve(): void {
     require_role('admin','warehouse_supervisor');rs8_require_adjustments();
@@ -249,30 +290,36 @@ function rs8_adjustment_batch_lock(array $ids,string $requiredStatus): array {
     }
     return $rows;
 }
-function rs8_adjustment_batch_upload(array $ids): void {
-    if(($_POST['confirm_batch_evidence']??'')!=='yes')throw new RuntimeException('Confirm the count sheet covers every selected item.');
-    $file=$_FILES['proof']??null;
-    if(!is_array($file)||($file['error']??null)!==UPLOAD_ERR_OK||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name']))throw new RuntimeException('Select a valid supporting document.');
+/** Caller owns the transaction and removes only the new file if it rolls back. */
+function rs8_adjustment_store_evidence_locked(array $ids,array $file,?string &$savedPath): void {
+    if(($file['error']??null)!==UPLOAD_ERR_OK||!is_string($file['tmp_name']??null)||!is_uploaded_file($file['tmp_name'])||!is_string($file['name']??null))throw new RuntimeException('Select a valid supporting document. Check the upload size limit.');
     $size=filesize($file['tmp_name']);
     if($size===false||$size<1||$size>cfg('max_upload_bytes',10485760))throw new RuntimeException('File size must be between 1 byte and 10 MB.');
     $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     $allowed=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'];
     if(!isset($allowed[$mime]))throw new RuntimeException('Only PDF, JPG, PNG or WEBP files allowed.');
-    $original=substr(preg_replace('/[\x00-\x1F\x7F]/','',basename((string)$file['name'])),0,240)?:'uploaded-file.'.$allowed[$mime];
+    $original=substr(preg_replace('/[\x00-\x1F\x7F]/','',basename($file['name'])),0,240)?:'uploaded-file.'.$allowed[$mime];
     $stored=bin2hex(random_bytes(24)).'.'.$allowed[$mime];
-    $path=rs8_private_storage_dir('uploads').'/'.$stored;$saved=false;
+    $path=rs8_private_storage_dir('uploads').'/'.$stored;
+    if(!move_uploaded_file($file['tmp_name'],$path))throw new RuntimeException('Failed saving shared evidence. Check private storage permissions.');
+    $savedPath=$path;
+    if(rs8_source_inspect('uploads',$stored,null,$size,$mime)['state']!=='ready')throw new RuntimeException('Uploaded evidence could not be verified.');
+    foreach($ids as $id){
+        q('INSERT INTO attachments(record_type,record_id,original_name,stored_name,mime_type,byte_size,uploaded_by) VALUES(?,?,?,?,?,?,?)',['adjustment',$id,$original,$stored,$mime,$size,u_id()]);
+        audit_event('evidence_uploaded','adjustment',$id,'Shared physical count evidence: '.$original);
+    }
+}
+function rs8_adjustment_batch_upload(array $ids): void {
+    if(($_POST['confirm_batch_evidence']??'')!=='yes')throw new RuntimeException('Confirm the count sheet covers every selected item.');
+    $file=$_FILES['proof']??null;
+    if(!is_array($file))throw new RuntimeException('Select a valid supporting document.');
+    $savedPath=null;
     try{
-        tx(function()use($ids,$file,$size,$mime,$original,$stored,$path,&$saved){
+        tx(function()use($ids,$file,&$savedPath){
             rs8_adjustment_batch_lock($ids,'draft');
-            if(!move_uploaded_file($file['tmp_name'],$path))throw new RuntimeException('Failed saving shared evidence. Check private storage permissions.');
-            $saved=true;
-            if(rs8_source_inspect('uploads',$stored,null,$size,$mime)['state']!=='ready')throw new RuntimeException('Uploaded evidence could not be verified.');
-            foreach($ids as $id){
-                q('INSERT INTO attachments(record_type,record_id,original_name,stored_name,mime_type,byte_size,uploaded_by) VALUES(?,?,?,?,?,?,?)',['adjustment',$id,$original,$stored,$mime,$size,u_id()]);
-                audit_event('evidence_uploaded','adjustment',$id,'Shared physical count evidence: '.$original);
-            }
+            rs8_adjustment_store_evidence_locked($ids,$file,$savedPath);
         });
-    }catch(Throwable $e){if($saved)@unlink($path);throw $e;}
+    }catch(Throwable $e){if($savedPath!==null)@unlink($savedPath);throw $e;}
 }
 function action_adjustment_batch(): void {
     require_role('admin','warehouse_supervisor','admin_officer');rs8_require_adjustments();
@@ -281,14 +328,15 @@ function action_adjustment_batch(): void {
     if($operation==='evidence'){
         rs8_adjustment_batch_upload($ids);
         $message='Shared count evidence attached to '.count($ids).' drafts.';
-    }elseif($operation==='submit'||$operation==='approve'){
-        if($operation==='approve'){
-            require_role('admin','warehouse_supervisor');
+    }elseif(in_array($operation,['submit','approve','direct_post'],true)){
+        if($operation==='direct_post')require_role('admin');
+        if($operation==='approve'||$operation==='direct_post'){
+            if($operation==='approve')require_role('admin','warehouse_supervisor');
             if(($_POST['confirm_batch_review']??'')!=='yes')throw new RuntimeException('Confirm that every selected count, reason and supporting document was reviewed.');
         }
-        $note=$operation==='approve'?opt('approval_note',500):'';
+        $note=$operation==='submit'?'':opt('approval_note',500);
         tx(function()use($ids,$operation,$note){
-            $rows=rs8_adjustment_batch_lock($ids,$operation==='submit'?'draft':'pending_approval');
+            $rows=rs8_adjustment_batch_lock($ids,$operation==='approve'?'pending_approval':'draft');
             if($operation==='approve')foreach($rows as $row)if((int)$row['created_by']===u_id())throw new RuntimeException('Independent approval required: '.$row['doc_no'].' was created by you. No stock posted.');
             // Verify actual evidence is readable before any selected record changes state.
             $checkedFiles=[];
@@ -304,11 +352,11 @@ function action_adjustment_batch(): void {
             foreach($rows as $row){
                 try{
                     if($operation==='submit')rs8_adjustment_submit_locked((int)$row['id']);
-                    else rs8_adjustment_approve_locked((int)$row['id'],$note);
+                    else rs8_adjustment_approve_locked((int)$row['id'],$note,$operation==='direct_post');
                 }catch(RuntimeException $e){if($e instanceof PDOException)throw $e;throw new RuntimeException($row['doc_no'].': '.$e->getMessage().' Entire batch rolled back.',0,$e);}
             }
         });
-        $message=$operation==='submit'?count($ids).' adjustments submitted for independent approval. Stock is unchanged.':count($ids).' adjustments independently approved and posted exactly once.';
+        $message=$operation==='submit'?count($ids).' adjustments submitted for independent approval. Stock is unchanged.':count($ids).($operation==='direct_post'?' adjustments posted directly by Admin to Current Stocks and Movement History.':' adjustments independently approved and posted exactly once.');
     }else throw new RuntimeException('Select a valid batch action.');
     flash('success',$message);
     jump(url('adjustments',['batch_ids'=>implode(',',$ids)]));

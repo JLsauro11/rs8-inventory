@@ -17,6 +17,7 @@ $documentReady=rs8_adjustment_document_schema_ready();
 $preselected=[];$rawBatch=$_GET['batch_ids']??'';
 if(is_string($rawBatch)&&strlen($rawBatch)<=600&&preg_match('/^\d+(?:,\d+){0,49}$/D',$rawBatch))$preselected=array_map('intval',explode(',',$rawBatch));
 $canBatchApprove=can_supervise();
+$canDirectPost=is_role('admin');
 $allBins=all('SELECT b.id,b.location_id,b.code,b.type,l.name AS warehouse FROM bins b JOIN locations l ON l.id=b.location_id WHERE b.is_active=1 AND l.is_active=1 AND '.scope_condition('b.location_id').' ORDER BY l.name,b.type,b.code');
 $stockSnapshots=all('SELECT s.product_id,s.bin_id,s.qty FROM stock_balances s JOIN bins b ON b.id=s.bin_id WHERE '.scope_condition('b.location_id'));
 $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(int)$s['bin_id']]=(int)$s['qty'];
@@ -27,7 +28,7 @@ $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(
   <div class="stat-card"><div class="stat-label">Cancelled / Rejected</div><div class="stat-num"><?=number_format($rejected)?></div><div class="stat-sub">Retained for traceability</div></div>
 </div>
 <div class="grid-2 rs8-adjustment-grid">
-<section class="card"><div class="card-head"><div><h3>Short / Over adjustment records</h3><p>Requests remain unchanged until an independent Warehouse Supervisor/Admin approval.</p></div><span class="tag">STOCK CONTROL</span></div>
+<section class="card"><div class="card-head"><div><h3>Short / Over adjustment records</h3><p>Drafts do not change stock until independently approved or directly posted by an Admin.</p></div><span class="tag">STOCK CONTROL</span></div>
 <?=rs8_table_filters('rs8-adjustment-table',[
  ['key'=>'status','label'=>'Status','values'=>rs8_filter_options($rows,'status')],
  ['key'=>'kind','label'=>'Type','values'=>['short'=>'Short / OUT','over'=>'Over / IN']],
@@ -37,7 +38,7 @@ $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(
 <form action="index.php" method="post" enctype="multipart/form-data" id="rs8-adjustment-batch-form" class="rs8-adjustment-batch-form stack-form">
 <?=csrf().here_field()?><input type="hidden" name="action" value="adjustment_batch">
 <div class="rs8-adjustment-batch-head"><strong>Batch actions</strong><span data-adjust-batch-count>0 selected</span><button type="button" class="btn light small-btn" data-adjust-batch-clear>Clear selection</button></div>
-<div class="rs8-adjustment-batch-controls" data-adjust-batch-controls hidden><label class="field"><span>Action</span><select name="batch_operation" required data-rs8-no-search><option value="">Select action</option><option value="evidence">Attach shared evidence</option><option value="submit">Submit selected for approval</option><?php if($canBatchApprove):?><option value="approve">Approve &amp; post selected</option><?php endif;?></select></label><button type="submit" class="btn primary" data-adjust-batch-submit disabled>Apply to selected</button></div>
+<div class="rs8-adjustment-batch-controls" data-adjust-batch-controls hidden><label class="field"><span>Action</span><select name="batch_operation" required data-rs8-no-search><option value="">Select action</option><option value="evidence">Attach shared evidence</option><option value="submit">Submit selected for approval</option><?php if($canBatchApprove):?><option value="approve">Approve &amp; post selected</option><?php endif;?><?php if($canDirectPost):?><option value="direct_post">Direct post selected drafts</option><?php endif;?></select></label><button type="submit" class="btn primary" data-adjust-batch-submit disabled>Apply to selected</button></div>
 <div class="rs8-adjustment-batch-evidence" data-adjust-batch-evidence hidden><label class="field"><span>Physical count sheet (PDF / image)</span><input type="file" name="proof" accept="application/pdf,image/jpeg,image/png,image/webp" disabled></label><label class="rs8-adjustment-checkbox"><input type="checkbox" name="confirm_batch_evidence" value="yes" disabled><span>This evidence covers every selected product and its verified count.</span></label></div>
 <div class="rs8-adjustment-batch-evidence" data-adjust-batch-note hidden><label class="field"><span>Approval note (optional)</span><textarea name="approval_note" maxlength="500" rows="2" disabled></textarea></label><label class="rs8-adjustment-checkbox"><input type="checkbox" name="confirm_batch_review" value="yes" disabled><span>I reviewed every selected actual count, discrepancy reason and supporting document.</span></label></div>
 <p class="note" data-adjust-batch-message role="status" aria-live="polite">Select draft or pending records from the same warehouse and bin (up to 50).</p>
@@ -51,7 +52,7 @@ $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(
 <?php if($canCreate&&(!$datesReady||!$documentReady)):?>
 <section class="card"><div class="card-head"><h3>New Inventory Adjustment</h3><span class="tag">UPGRADE REQUIRED</span></div><p class="alert warning">Install the required Inventory Adjustment database upgrades (v7.17 Dates and v7.21 Document #) before creating new drafts. Existing adjustments remain available.</p><?php if(is_role('admin')):?><a class="btn primary" href="index.php?page=system_maintenance&amp;tab=upgrades">Open Database Upgrades &rarr;</a><?php endif;?></section>
 <?php elseif($canCreate):?>
-<section class="card rs8-inline-action-card rs8-adjustment-create" data-rs8-inline-action="adjustment_create"><div class="card-head"><div><h3>New Inventory Adjustment</h3><p>Select a warehouse, bin and multiple products. Enter each verified physical count.</p></div><span class="tag">STEP 1 / DRAFT</span></div>
+<section class="card rs8-inline-action-card rs8-adjustment-create" data-rs8-inline-action="adjustment_create"><div class="card-head"><div><h3>New Inventory Adjustment</h3><p>Select a warehouse, bin and multiple products. Enter each verified physical count.</p></div><span class="tag">SHORT / OVER</span></div>
 <?=form_open('adjustment_create','stack-form rs8-adjustment-form')?><div class="rs8-adjustment-form-grid">
 <?=location_input_html('location_id',$stockFixContext?(int)$stockFixContext['record']['location_id']:null)?><label class="field"><span>Storage Bin / Condition</span><select name="bin_id" data-adjust-bin required><option value="">Select warehouse first</option><?php foreach($allBins as $b):?><option value="<?=(int)$b['id']?>" data-location-id="<?=(int)$b['location_id']?>" <?= $stockFixContext && (int)$b['id']===(int)$stockFixContext['bin_id']?'selected':'' ?>><?=h($b['warehouse'].' / '.$b['code'].' ['.strtoupper($b['type']).']')?></option><?php endforeach;?></select></label>
 <?=field('Document Date','document_date','date','',true,'min="1000-01-01" max="9999-12-31"')?>
@@ -75,10 +76,16 @@ $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(
 <noscript><p class="alert warning">JavaScript is required to select and verify multiple adjustment items.</p></noscript>
 <label class="field"><span>Reason / discrepancy investigation (all selected items)</span><textarea name="reason" maxlength="500" minlength="10" required placeholder="E.g. physical count found 5 fewer units; checked receiving and dispatch references."></textarea></label>
 <label class="rs8-adjustment-checkbox"><input type="checkbox" name="confirm_count" value="yes" required><span>I physically verified every selected item's actual count in the selected warehouse/bin.</span></label>
-<p class="alert warning rs8-adjustment-error" data-adjust-error role="alert" hidden></p><button type="submit" class="btn primary" data-adjust-create disabled>Create Draft(s) &rarr;</button><p class="note">No stock changes until independent approval. Attach one shared count sheet and submit selected drafts together, or review individual records.</p>
+<label class="field"><span>Supporting Document <?= $canDirectPost?'(required for direct posting)':'(optional for draft)'?></span><input type="file" name="proof" data-adjust-create-proof accept="application/pdf,image/jpeg,image/png,image/webp"><small class="muted">PDF, JPG, PNG or WEBP · max 10 MB. One file covers all selected items.</small></label>
+<p class="alert warning rs8-adjustment-error" data-adjust-error role="alert" hidden></p>
+<div class="rs8-adjustment-create-actions">
+<button type="submit" name="adjustment_operation" value="draft" class="btn <?= $canDirectPost?'secondary':'primary'?>" data-adjust-create disabled>Create Draft(s)</button>
+<?php if($canDirectPost):?><button type="submit" name="adjustment_operation" value="direct_post" class="btn primary" data-adjust-direct-post disabled>Create &amp; Post &rarr;</button><?php endif;?>
+</div>
+<p class="note"><?= $canDirectPost?'Drafts leave stock unchanged. Create &amp; Post immediately updates Current Stocks and Movement History after verification.':'Drafts leave stock unchanged until independently approved.'?></p>
 </form></section>
 <?php endif;?>
-<section class="card" data-rs8-info-for="adjustment-rules"><div class="card-head"><h3>Adjustment controls</h3><span class="tag">AUDITED</span></div><p class="note">Short deducts physical stock. Over adds stock. A discrepancy is NOT the same as a transfer to Damaged or a missing Receiving/Dispatch record.</p><ul class="checklist"><li>One open request per product and bin.</li><li>Attach evidence before submitting.</li><li>Requester cannot approve their own request.</li><li>Approval rechecks current stock, reservations and active audits.</li><li>Only approved requests create stock movements.</li></ul></section>
+<section class="card" data-rs8-info-for="adjustment-rules"><div class="card-head"><h3>Adjustment controls</h3><span class="tag">AUDITED</span></div><p class="note">Short deducts physical stock. Over adds stock. A discrepancy is NOT the same as a transfer to Damaged or a missing Receiving/Dispatch record.</p><ul class="checklist"><li>One open request per product and bin.</li><li>Attach evidence before submitting.</li><li>Independent approval cannot be performed by the requester. Admin may explicitly direct-post a verified Draft.</li><li>Approval rechecks current stock, reservations and active audits.</li><li>Only posted requests create stock movements.</li></ul></section>
 </div></div>
 <script type="application/json" id="rs8-adjustment-products"><?=json_encode(['options'=>product_options(),'initial'=>$stockFixContext?(int)$stockFixContext['product_id']:null],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?></script>
 <script type="application/json" id="rs8-adjustment-snapshots"><?=json_encode($stockMap,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT)?></script>
