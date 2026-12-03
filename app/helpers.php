@@ -362,27 +362,32 @@ function current_url(): string {
 function here_field(): string { return '<input type="hidden" name="return_to" value="'.h(current_url()).'">'; }
 
 /** Consistent client-side filters for rendered, scoped inventory tables (v5.6). */
-function rs8_table_filters(string $id, array $filters=[], string $placeholder='Search records...',array $dateFields=[]): string {
-    $out='<div class="rs8-table-filters" data-filters-for="'.h($id).'">';
-    $out.='<label class="rs8-filter-search"><span class="sr-only">Search '.h($id).'</span><input type="search" placeholder="'.h($placeholder).'" data-table-search="'.h($id).'" autocomplete="off"></label>';
+function rs8_table_filters(string $id, array $filters=[], string $placeholder='Search records...',array $dateFields=[],bool $structured=false): string {
+    $out='<div class="rs8-table-filters'.($structured?' rs8-adjustment-filter-bar':'').'" data-filters-for="'.h($id).'"'.($structured?' role="search" aria-label="Inventory adjustment filters"':'').'>';
+    if($structured)$out.='<div class="rs8-adjustment-filter-main">';
+    $out.='<label class="rs8-filter-search"><span'.($structured?'':' class="sr-only"').'>'.($structured?'Search':'Search '.h($id)).'</span><input type="search" placeholder="'.h($placeholder).'" data-table-search="'.h($id).'" autocomplete="off"></label>';
     foreach($filters as $filter) {
         $key=(string)$filter['key'];$title=(string)$filter['label'];$values=(array)($filter['values']??[]);
         if (!$values) continue;
-        $out.='<label class="rs8-filter-select"><span class="sr-only">'.h($title).'</span><select data-filter-table="'.h($id).'" data-filter-key="'.h($key).'"><option value="">All '.h($title).'</option>';
+        $out.='<label class="rs8-filter-select"><span'.($structured?'':' class="sr-only"').'>'.h($title).'</span><select'.($structured?' data-rs8-no-search':'').' data-filter-table="'.h($id).'" data-filter-key="'.h($key).'"><option value="">All '.h($title).'</option>';
         foreach($values as $value=>$label) $out.='<option value="'.h((string)$value).'">'.h((string)$label).'</option>';
         $out.='</select></label>';
     }
+    if($structured)$out.='</div>';
     if($dateFields){
         $out.='<div class="rs8-filter-date-range" role="group" aria-label="Date range filters">';
         if(count($dateFields)>1){
-            $out.='<label class="rs8-filter-basis"><span>Date basis</span><select data-filter-date-basis aria-label="Choose date column">';
+            $out.='<label class="rs8-filter-basis"><span>Date basis</span><select data-filter-date-basis'.($structured?' data-rs8-no-search':'').' aria-label="Choose date column">';
             foreach($dateFields as $key=>$title)$out.='<option value="'.h((string)$key).'">'.h((string)$title).'</option>';
             $out.='</select></label>';
         }
-        $out.='<label class="rs8-filter-date"><span>From</span><input type="date" data-filter-date-from aria-label="From date"></label>';
-        $out.='<label class="rs8-filter-date"><span>To</span><input type="date" data-filter-date-to aria-label="To date"></label></div>';
+        $out.='<label class="rs8-filter-date"><span>'.($structured?'From date':'From').'</span><input type="date" data-filter-date-from aria-label="From date"></label>';
+        $out.='<label class="rs8-filter-date"><span>'.($structured?'To date':'To').'</span><input type="date" data-filter-date-to aria-label="To date"></label></div>';
     }
-    $out.='<button type="button" class="btn light small-btn" data-filter-reset="'.h($id).'">Clear filters</button><span class="rs8-filter-count" data-filter-count="'.h($id).'" aria-live="polite"></span></div>';
+    if($structured)$out.='<div class="rs8-adjustment-filter-footer">';
+    $out.='<button type="button" class="btn light small-btn" data-filter-reset="'.h($id).'">Clear filters</button><span class="rs8-filter-count" data-filter-count="'.h($id).'" aria-live="polite"></span>';
+    if($structured)$out.='</div>';
+    $out.='</div>';
     return $out;
 }
 /** Transaction ledgers: consistently labelled fields, even when there are zero records. */

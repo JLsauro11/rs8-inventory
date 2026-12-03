@@ -1,20 +1,21 @@
 {
-  "version": "7.19",
-  "base_version": "7.18",
-  "date": "2026-12-02",
-  "release_name": "Compact inline receiving and releasing approval layout",
-  "source_files_included": 368,
+  "version": "7.20",
+  "base_version": "7.19",
+  "date": "2026-12-03",
+  "release_name": "Approval summaries and aligned Inventory Adjustment filters",
+  "source_files_included": 369,
   "changed_runtime_files": [
     "app/helpers.php",
+    "pages/adjustments.php",
     "pages/receiving.php",
     "pages/releasing.php",
-    "assets/app.js",
     "assets/layout_spacing_v713.css",
+    "assets/mobile_v63.js",
     "app/layout.php"
   ],
   "new_runtime_files": [],
   "new_test_files": [
-    "tests/inline_review_v719.test.js"
+    "tests/review_filters_v720.test.js"
   ],
   "new_documentation_files": [
     "README.md"
@@ -23,7 +24,7 @@
   "prior_migration_if_pending": "Complete v7.17 and earlier pending upgrades",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "UI-only change: retain approval forms inline and prevent stretched modal triggers; responsive two-panel layout with visible checkbox. Backend posting and cancellation handlers unchanged.",
+  "notes": "UI-only: posting/dispatch summaries and adjacent confirmation, structured Inventory Adjustment date filters. Existing stock, approval, cancellation and filter matching logic unchanged. Responsive wrapping; live deployment not verified.",
   "files": {
     ".gitignore": "a57fe2865c092c7918a3405f83888d019c7bccebaf20da3aafffbd4a21909395",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
@@ -38,11 +39,11 @@
     "app/cancellation_queue_v703.php": "d004b2c094196cde9d8164912ceeed002df75072cee1ca4438f789b8b1bd8d06",
     "app/document_storage_v713.php": "3ee50292cf88b5a8faecf89009e611fe53677bca694c46813768317a167012f8",
     "app/document_viewer_v713.php": "c406e4de14ea7d065dd9a1f3320c1d0d7d700f91b3927defc4e631531ca8496d",
-    "app/helpers.php": "9e7203a15baabd2e827c00042305dc0390d54d2cb8e851bd4060714fac5feac8",
+    "app/helpers.php": "ba4c6074a0435b890f73b4751e82681beca405128b459a483e19c4c48b9b3730",
     "app/initial_stock.php": "f1d643f08804e7d6374b174204059981c74ccf526f349cbea0fcb6b8755b1d35",
     "app/inventory_integrity_v708.php": "3adc5fffe4ed10ef9fb287e3034fb3c3792ef5ad8fc12bcb58c19b3393a3d131",
     "app/inventory.php": "165939a74681caba20e65847097dcb37ddda655279cd92b9c5a1fbf74d0a06a5",
-    "app/layout.php": "8d5a6f7ab3c5a91bb1933235db28d233a0676b3e9a273c78ca1a9de0a96b204b",
+    "app/layout.php": "f719d46f4f8ed22d6bb7052aaec666d3c282550db3788a16aa2759e3a7bd9b04",
     "app/notifications_v699.php": "3f7ec9fb3d15adb560ffc353201dc32e9203372cd710c42fbd3c17b669e9a8ed",
     "app/opening_balance.php": "97ecad0cf25a7cbc61aed4e7b2718f33afe8a904110f9bdc8bac4b8200925070",
     "app/packaging_v611.php": "c81f6e0ed2c1f602f091098cefa52755af46206a162be60f7a867954c603e743",
@@ -100,12 +101,12 @@
     "assets/forms_v631.css": "e3b497657cd8ee950524f0ba8ff45065288a899fab389aee6a1be48564003afe",
     "assets/global_search_v699.js": "9c2b5f5efc9b04d82beea2badb79089c8421004fccecb0f6275bbaec17f50177",
     "assets/header_alignment_v64.css": "a66d0d2d41f0cb19eae1f3a58a29fe62e5ab3fd7ff92ba8317ad9a568d693500",
-    "assets/layout_spacing_v713.css": "ab12b36a409c437d2d8e87c2603b293f17ed5fc330686615101b59957b7b9ccc",
+    "assets/layout_spacing_v713.css": "308180f9f45f00b8c064b502d2bfd53c700e5ac34ece44eee07c5a0ec6dc8efc",
     "assets/maintenance_v612.css": "f6e41f9e6dea3cf159c79cc94a2c3042500f88bb70391bd72d44400502ebc478",
     "assets/manual_line_actions_v658.css": "07803bf1df71ae0f2ed81f9b84f5224bbd1c53e1dcb73df736750cd4d2cfb55c",
     "assets/manual_unit_hint_v679.js": "4e81b8c96cc611d8ad2087b4faef206814514c7ba6c1740e58b0b072a524f6d3",
     "assets/mobile_v63.css": "0fa3f8e111bad36ebb14bc9512b0f0ebb5c2eab1bf3ed65d36ec127b8808cb59",
-    "assets/mobile_v63.js": "fb55387a3af8bc748e4071c163c0a467eb31304b03cc7448e24f0349cd9ccbde",
+    "assets/mobile_v63.js": "bdd7224be52650e6bbf1339fa468e20b9b1edb4342ea540e836d5766d20264eb",
     "assets/modal_backdrop_v610.js": "2784d3aa021a1298d86f04fc62ef21475a1eb58e4e93d67af288ebf0fa3e42cb",
     "assets/modal_reset_v682.js": "ef7ff518e5acac56f77f0179953b8de24c54cca8bbbe4905b84ffcd9484e4b24",
     "assets/notifications_v699.css": "53ca5c9ec0d55f3b337f403cab7b8ad3549511af582d899e911869f53f4e6dcf",
@@ -204,7 +205,7 @@
     "pages/account.php": "58075ce68f0f45a1212af9cc79f69d5ecd82514f7f7ae312359e6f645c8ad986",
     "pages/activity.php": "80e646f472cbb12cfb99d97ba64da8d884cbb6b99ee1db1758914092b8df4463",
     "pages/adjustment.php": "c60083396f580a20628995fb17f6087c43c5f705360f82ba2f86161a90b74e7a",
-    "pages/adjustments.php": "d85206ff04b34b8635e22a02db6cf2d767c03490d02da55bd36e3a7c4f8507ec",
+    "pages/adjustments.php": "fb2e7ccfe698c82a9d7c6a502c9d85598cd565a3f0685ada8ea84e22780d46cf",
     "pages/approvals.php": "6a4cdda61bed66c73abf6d708bd5507ab0388ff425810bba40e36fb7a474106a",
     "pages/audit.php": "5a4d29f875dc5bf33b34a38b43900262cedc3dcd5a36ce95e45e42acc7f893b7",
     "pages/audits.php": "5254e451b5c9c9b0fca46468290f08b48bde915964a0d105ba325b683c6a8215",
@@ -219,9 +220,9 @@
     "pages/product_request_detail.php": "b68c81cd0dd989b7767d81ec1d5893ad6b5e4e39fb2108c9c013ec6747b53b3e",
     "pages/product_requests.php": "d5e522919c51c58472776100906e1bd1e5b1e5eafc6dbd3580e0d72705dd952d",
     "pages/products.php": "213bc804c2ce03edb5d4b671ce70add121157c7bd8ab73389937529cbee0e61f",
-    "pages/receiving.php": "748972fd165b185974d75c5bf9f388868b8189ef012464f1b9a3abaa36369dd9",
+    "pages/receiving.php": "15724259b586758093bf57cb00060d92b604a2e8593967c8059c271faef4979e",
     "pages/receivings.php": "822ee29b92926f1738b30d06ea9cbdd37874af8ab6ce5a82acfe0e0fa6af5b5a",
-    "pages/releasing.php": "e92244409e69290c8e81d2ed0127b9d998debe84f87c3db32bc53a0d49195a64",
+    "pages/releasing.php": "5ec243907424d8816e5f2419f76e579698ceb453f939a98748dd341e2f297b24",
     "pages/releasings.php": "7d240cab481bca1ecb264f037afb52e791975e27d0225e9c9fe742e8aca49b40",
     "pages/returns.php": "4726af7a5cde0a7feab9b6495dee90a0fd65d2c8216b56b877c302ef04ea7d7e",
     "pages/returnss.php": "1c0162eb293211dceef38a2605ffa62d49fea5d632137f23bf964ab84ff78935",
@@ -266,7 +267,7 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "06d3b44e631f3e6f075864ededdc474a336bab9ee82d708671826d6eab40a2f0",
+    "README.md": "b457c6188ee49d9fb678eb7b3b69e12ab33e7a2dd087e56fc4d33ff87309d6d1",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
@@ -300,7 +301,7 @@
     "tests/global_search_notifications_v699.test.py": "1a1375922e48f2444c9b586cf63049f29691531b2873b4cbfd22b4c2223db2da",
     "tests/import_swal_v686_browser_test.py": "f64ec2c03e52fbcd0282e1f56077cd9db35ed363fce8eb789664bee234bf7655",
     "tests/import_swal_v686.test.php": "36d39b414489eb84f330b898a99f37ceb6a4f88f9a971020de865b7a028f6d08",
-    "tests/inline_review_v719.test.js": "f02401cd75bb7fc0820d4ea24d054c79a4175fc531028cf797f8283aa55114a1",
+    "tests/inline_review_v719.test.js": "5ae1d67d94047e941793f053f4538cc4143100eb933d78183e460f1232d98bd1",
     "tests/inventory_integrity_v708.test.php": "bc8f79e11b98e3791bef46c632776a97916a8a88fc5302ddeb228ddf85e6518b",
     "tests/invoice_pdf_product_pages_v700.test.js": "5b4c88a938de9cd37b632806971d785fdf3dae8a1fc758fdd30a373e035f7e40",
     "tests/keep_open_v684_ajax_case.php": "6a5882221ebbe92b432965ff94ef445abea270e21df6456c63244b3d64286152",
@@ -344,6 +345,7 @@
     "tests/report_filters_v669.test.php": "238c26d3636b89c68a16f1ed5b11c22960308c1097b99f3d62441d6ea2668951",
     "tests/report_formats_v668.test.php": "c6a6ff0761043bd8be2c7127841e2cc8d635bfba845c75a77f01ff8ccdd748b9",
     "tests/report_ledger_v672.test.php": "33797e7a2dc5b95e1c9093721126df3440b846312998fa7239b9861ed83a7686",
+    "tests/review_filters_v720.test.js": "9ab352133106c0b58d564630e7889aef020209441878767836fc978f3e7dde53",
     "tests/role_approval_ui_v667.test.js": "03322bc385f6da950cff9d52da9cbdab9e21e0be89f19d94fbbc603666ae2d03",
     "tests/showing_range_v693_browser_test.py": "50c149379832d7e37c453618bcec9bd0b4586f97ac0aeb1625ccd3cd19362638",
     "tests/showing_range_v693.test.js": "f7a630f77d40e96ae511ba703dd666cf3b51279b7b019d11cb5aba7b77bac277",
@@ -395,5 +397,7 @@
     "VERIFY_PROJECT.php": "5cd461f79be2b0b42926e3fcb6ddea9031b5d5336abb39d1c489f48c8fcd5e96"
   },
   "preexisting_missing_snapshot_files": [],
-  "changed_test_files": []
+  "changed_test_files": [
+    "tests/inline_review_v719.test.js"
+  ]
 }

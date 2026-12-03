@@ -31,7 +31,7 @@ $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(
  ['key'=>'status','label'=>'Status','values'=>rs8_filter_options($rows,'status')],
  ['key'=>'kind','label'=>'Type','values'=>['short'=>'Short / OUT','over'=>'Over / IN']],
  ['key'=>'warehouse','label'=>'Warehouse','values'=>rs8_filter_options($rows,'location_code')]
-],'Search Item Description, reference, requester...',['creation'=>'Creation Date','document'=>'Document Date','created'=>'Recorded in system'])?>
+],'Search Item Description, reference, requester...',['creation'=>'Creation Date','document'=>'Document Date','created'=>'Recorded in system'],true)?>
 <?php if($canCreate):?>
 <form action="index.php" method="post" enctype="multipart/form-data" id="rs8-adjustment-batch-form" class="rs8-adjustment-batch-form stack-form">
 <?=csrf().here_field()?><input type="hidden" name="action" value="adjustment_batch">

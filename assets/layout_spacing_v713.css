@@ -61,3 +61,52 @@
 @media(max-width:640px){.rs8-v659-decision.rs8-pending-decision{gap:12px}.rs8-pending-decision>form.rs8-pending-approve,.rs8-pending-decision>.rs8-v659-awaiting,.rs8-pending-decision>.rs8-unposted-cancel{flex-basis:100%}}
 @media(max-width:480px){.rs8-pending-decision>form.rs8-pending-approve,.rs8-pending-decision>.rs8-v659-awaiting,.rs8-unposted-cancel{padding:12px}.rs8-decision-panel-head{gap:4px 8px}}
 @media print{.rs8-unposted-cancel{display:none!important}}
+
+
+/* v7.20: informative approval panels; confirmation stays next to the action.
+   Wrap within the card's real width, including narrow desktop sidebars. */
+.rs8-pending-decision .rs8-approval-summary{display:grid;gap:7px;min-width:0;padding:12px 14px;background:#f6f8fb;border:1px solid #e1e7ef;border-radius:10px}
+.rs8-pending-decision .rs8-approval-summary-head{display:flex;align-items:center;gap:7px;color:#344b64;font-size:12px}
+.rs8-pending-decision .rs8-approval-info-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 16px;width:16px;height:16px;border:1px solid #94a6b9;border-radius:50%;font-family:Georgia,serif;font-size:11px;font-weight:700;line-height:1;color:#526b84}
+.rs8-pending-decision .rs8-approval-summary-qty{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.rs8-pending-decision .rs8-approval-summary-qty strong{font-size:21px;line-height:1.25;color:#263b52;font-variant-numeric:tabular-nums}
+.rs8-pending-decision .rs8-approval-summary-qty span{font-size:11px;color:#62748a}
+.rs8-pending-decision .rs8-approval-summary p{font-size:12px;line-height:1.5;color:#596d84;margin:0;overflow-wrap:anywhere}
+.rs8-pending-decision .rs8-approval-action-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;min-width:0;margin-top:auto}
+.rs8-pending-decision .rs8-approval-action-row>.rs8-v659-confirm{flex:1 1 240px;min-width:0;margin:0;padding:9px 10px;line-height:1.45}
+.rs8-pending-decision .rs8-approval-action-row>button[type=submit]{flex:1 0 145px;width:auto;max-width:100%;height:auto;min-height:44px;padding:10px 14px;line-height:1.45;white-space:normal}
+@media(max-width:480px){.rs8-pending-decision .rs8-approval-action-row>.rs8-v659-confirm,.rs8-pending-decision .rs8-approval-action-row>button[type=submit]{flex-basis:100%}}
+
+/* v7.20: Inventory Adjustment uses a dedicated labelled toolbar.
+   Keep dates on their own row and retain all existing filter data hooks. */
+.rs8-table-filters.rs8-adjustment-filter-bar{container-name:rs8-adjustment-filters;container-type:inline-size;display:grid!important;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:12px!important;padding:14px!important;min-width:0;max-width:100%;box-sizing:border-box}
+.rs8-adjustment-filter-bar .rs8-adjustment-filter-main{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;min-width:0}
+.rs8-adjustment-filter-bar .rs8-filter-search{flex:2 1 220px!important}
+.rs8-adjustment-filter-bar .rs8-filter-select{flex:1 1 130px!important;max-width:none!important;width:auto!important}
+.rs8-adjustment-filter-bar .rs8-filter-date-range{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));align-items:end;gap:10px;min-width:0;width:100%;margin:0}
+.rs8-table-filters.rs8-adjustment-filter-bar :is(.rs8-filter-search,.rs8-filter-select,.rs8-filter-basis,.rs8-filter-date){display:flex!important;flex-direction:column;align-items:stretch;gap:6px;min-width:0!important;margin:0;max-width:100%}
+.rs8-adjustment-filter-bar label>span{font-size:11px;line-height:1.3;font-weight:750;color:#5b6f89}
+.rs8-table-filters.rs8-adjustment-filter-bar label> :is(input,select){display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%!important;height:44px!important;min-height:44px!important;padding:8px 12px;border:1px solid #d8e1ec;border-radius:9px;background-color:#fff;color:#283951;font-size:12px;line-height:1.4}
+.rs8-adjustment-filter-bar .rs8-filter-select::after{top:auto!important;bottom:19px;right:16px}
+.rs8-table-filters.rs8-adjustment-filter-bar .rs8-filter-basis{position:relative}
+.rs8-adjustment-filter-bar .rs8-filter-basis::after{content:"";position:absolute;right:16px;bottom:19px;width:8px;height:8px;border-right:2px solid #52647d;border-bottom:2px solid #52647d;transform:rotate(45deg);pointer-events:none}
+.rs8-table-filters.rs8-adjustment-filter-bar .rs8-filter-basis select{appearance:none!important;-webkit-appearance:none!important;background-image:none!important;padding-right:40px}
+.rs8-adjustment-filter-bar input[type=date]::-webkit-date-and-time-value{min-height:1.2em;text-align:left}
+.rs8-adjustment-filter-bar .rs8-adjustment-filter-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;padding-top:10px;border-top:1px solid #e1e8f1;min-width:0}
+.rs8-table-filters.rs8-adjustment-filter-bar [data-filter-reset]{display:inline-flex!important;align-items:center;justify-content:center;width:auto!important;min-height:36px}
+.rs8-adjustment-filter-bar .rs8-filter-count{margin:0!important;min-width:0;max-width:100%;text-align:right;color:#64758e}
+@container rs8-adjustment-filters (max-width:510px){
+ .rs8-adjustment-filter-bar .rs8-filter-search{flex-basis:100%!important}
+ .rs8-adjustment-filter-bar .rs8-filter-date-range{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rs8-adjustment-filter-bar .rs8-filter-basis{grid-column:1/-1}
+}
+@container rs8-adjustment-filters (max-width:340px){
+ .rs8-adjustment-filter-bar .rs8-filter-date-range{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px){
+ .rs8-table-filters.rs8-adjustment-filter-bar{padding:12px!important}
+ .rs8-table-filters.rs8-adjustment-filter-bar label> :is(input,select){font-size:16px!important;min-height:46px!important;height:46px!important}
+ .rs8-adjustment-filter-bar :is(.rs8-filter-select,.rs8-filter-basis)::after{bottom:20px}
+ .rs8-table-filters.rs8-adjustment-filter-bar [data-filter-reset]{min-height:44px}
+}
+@media print{.rs8-adjustment-filter-bar{display:none!important}}

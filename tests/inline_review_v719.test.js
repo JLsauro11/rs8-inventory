@@ -17,5 +17,5 @@ assert.ok(js.includes('form[data-modal-form]:not([data-rs8-approval-form])'));
 assert.match(css,/\.rs8-v659-decision\.rs8-pending-decision\{display:flex;flex-wrap:wrap/);
 assert.match(css,/\.rs8-pending-decision \.rs8-pending-approve>button\[type=submit\][^{]*\{flex:0 0 auto;/);
 assert.match(css,/\.rs8-pending-decision>\.rs8-modal-trigger\{flex:0 0 auto;align-self:flex-start/);
-assert.ok(layout.includes('assets/app.js?v=7.19')&&layout.includes('assets/layout_spacing_v713.css?v=7.19'));
+assert.ok(layout.includes('assets/app.js?v=7.19')&&layout.includes('assets/layout_spacing_v713.css?v=7.20'));
 console.log('PASS: inline approvals, required confirmation, compact buttons, responsive wrapping and cache busting.');

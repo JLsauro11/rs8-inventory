@@ -67,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Keep search immediately available; keep optional filters behind a single tap.
   document.querySelectorAll('.rs8-table-filters').forEach(toolbar => {
-    if (toolbar.classList.contains('rs8-document-filter-bar')) return;
+    if (toolbar.matches('.rs8-document-filter-bar,.rs8-adjustment-filter-bar')) return;
     if (!toolbar.querySelector('.rs8-filter-select')) return;
     const toggle=document.createElement('button');
     toggle.type='button'; toggle.className='rs8-filter-toggle';

@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.19
+# RS8 Inventory Control v7.20
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -84,3 +84,7 @@ No new schema migration or inventory reset. Continue to install any prior pendin
 ## v7.19 — Inline receiving/releasing review layout
 
 Keep prechecked approval forms inline instead of converting Receiving into a modal trigger. Approval and cancellation remain adjacent, with compact buttons, visible review confirmation, responsive wrapping and no collapsible panels. Existing permission checks, confirmation flow, stock posting and cancellation handlers are unchanged. CSS and JS cache versions updated; no new database upgrade or reset.
+
+## v7.20 — Approval summaries and aligned adjustment filters
+
+Receiving and Releasing display a compact stock-effect summary, with the required confirmation beside the approval action when the panel has enough width. Narrow panels wrap the controls. Inventory Adjustment has separate labelled search/type/status/warehouse and date rows, with an independent clear/count footer; date controls remain visible on mobile. The existing filter data hooks and approval handlers are unchanged. No database upgrade or reset required.
