@@ -42,7 +42,7 @@ $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(
 <p class="note" data-adjust-batch-message role="status" aria-live="polite">Select one batch to process or cancel.</p>
 </form>
 <?php endif;?>
-<div class="table-wrap"><table class="rs8-list-table" id="rs8-adjustment-table"><thead><tr><th class="bulk-select-head">Select</th><th>Reference / Date</th><th>Item Description / Bin</th><th>Type</th><th>Variance</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+<div class="table-wrap"><table class="rs8-list-table" id="rs8-adjustment-table"><thead><tr><th class="bulk-select-head">Select</th><th>Reference / Date</th><th>Item Description / Bin</th><th>Type</th><th>Variance</th><th>Status</th><th class="actions-head">Actions</th></tr></thead><tbody>
 <?php foreach($groups as $anchor=>$group):
 $r=$group[0];$short=0;$over=0;$minus=0;$plus=0;
 foreach($group as $line){$delta=(int)$line['qty_change'];if($delta<0){$short++;$minus+=$delta;}else{$over++;$plus+=$delta;}}
@@ -56,7 +56,7 @@ $ref=$grouped?docno('BATCH',(int)$anchor):$r['doc_no'];
 <td><?php if($short):?><?=badge('short')?><?php endif;?> <?php if($over):?><?=badge('over')?><?php endif;?></td>
 <td><?php if($minus):?><div class="num negative"><?=number_format($minus)?> PCS</div><?php endif;?><?php if($plus):?><div class="num positive">+<?=number_format($plus)?> PCS</div><?php endif;?></td>
 <td><?=badge($r['status'])?><?php if($pending):?><div class="ref-line">Cancellation pending</div><?php endif;?></td>
-<td class="actions-cell"><a class="btn light small-btn" href="<?=h(url('adjustment',['id'=>(int)$anchor]))?>">Open &rarr;</a></td></tr>
+<td class="actions-cell"><a class="btn light small-btn rs8-adjustment-open" href="<?=h(url('adjustment',['id'=>(int)$anchor]))?>">Open &rarr;</a></td></tr>
 <?php endforeach;?>
 <?php if(!$groups):?><tr><td colspan="7" class="empty">No adjustment batches yet.</td></tr><?php endif;?></tbody></table></div>
 </section>
