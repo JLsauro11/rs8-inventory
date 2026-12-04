@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
        text+=pageText+'\n';
        // Keep PDF text bounding boxes so Quantity/Units/Shipped can be counted
        // as document table cells instead of relying on OCR row names.
-       const height=page.getViewport({scale:1}).height;
+       const viewport=page.getViewport({scale:1});const height=viewport.height;
        const positioned=[],cells=[];
        for(const cell of content.items||[]){
          const raw=String(cell.str||'');if(!raw.trim())continue;
@@ -54,7 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
            positioned.push({text:match[0],confidence:100,bbox:{x0:x+w*start,x1:x+w*end,y0:y-fontH/2,y1:y+fontH/2}});
          }
        }
-       pageWords.push(positioned);pages.push({text:pageText,words:positioned,cells,digital:true});continue;
+       pageWords.push(positioned);pages.push({text:pageText,words:positioned,cells,digital:true,width:viewport.width,height});continue;
      }
      usedOcr=true;
      await ensureOcr();
@@ -82,6 +82,28 @@ document.addEventListener('DOMContentLoaded', () => {
      if(result?.level==='review')readabilityWarnings.push(`Page ${pageNo}: ${result.message}`);
      text+=chosen.text+'\n';const positioned=window.RS8ReceiptColumnCount?.asWords(chosen)||[];pageWords.push(positioned);pages.push({text:chosen.text,words:positioned,digital:false});
      canvas.width=0;canvas.height=0;
+   }
+   // Verify candidates against actual PDF pixels. Keep uncertain pages
+   // unclassified, so the original missing-table validation still applies.
+   const spatial=window.RS8ReceiptSpatial;
+   const emptyCandidates=spatial?.packingHeaderOnlyCandidates?.(pages)||[];
+   async function raster(pageIndex){
+     const source=await pdf.getPage(pageIndex+1),viewport=source.getViewport({scale:1});
+     const canvas=document.createElement('canvas');
+     canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+     const context=canvas.getContext('2d',{willReadFrequently:true});
+     try{
+       if(!context||canvas.width<1||canvas.height<1||canvas.width*canvas.height>4000000)throw new Error('PDF page dimensions cannot be verified.');
+       await source.render({canvasContext:context,viewport,background:'#ffffff'}).promise;
+       return {width:canvas.width,height:canvas.height,data:context.getImageData(0,0,canvas.width,canvas.height).data};
+     }finally{canvas.width=0;canvas.height=0;}
+   }
+   for(const candidate of emptyCandidates){
+     status('Verifying header-only PDF page '+(candidate.index+1)+' of '+pdf.numPages+'…');
+     try{
+       const original=await raster(candidate.source),extra=await raster(candidate.index);
+       pages[candidate.index].headerOnlyVerified=original.width===extra.width&&original.height===extra.height&&spatial.packingHeaderOnlyRaster(original.data,extra.data,extra.width,extra.height,candidate);
+     }catch(error){pages[candidate.index].headerOnlyVerified=false;}
    }
    if(usedOcr)status('Scanned PDF pages were processed using OCR. Carefully verify all values.');
    return {text,pageWords,pages,readabilityWarnings};
@@ -1140,7 +1162,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const pdfPacking=inferred==='packing_slip' && window.RS8ReceiptSpatial?.parsePdfPages(pdf.pages,options,counter);
         if(pdfPacking){
           spatialDraft=pdfPacking.parsed;columnDraft=pdfPacking.count;
-          qualityNotice=`Packing Slip: ${pdfPacking.count.count} product line(s) across ${pdfPacking.countedPages.length} PDF page(s) (${pdfPacking.pageCounts.join(' + ')}).`;
+          qualityNotice=`Packing Slip: ${pdfPacking.count.count} product line(s) on ${pdfPacking.countedPages.length} product page(s) (${pdfPacking.pageCounts.join(' + ')} across all pages).`;
+          if(pdfPacking.headerOnlyPages?.length)qualityNotice+=` Verified header-only page(s) ${pdfPacking.headerOnlyPages.join(', ')} contain no item rows; excluded from product count.`;
           if(pdfPacking.reviewPages.length)qualityNotice+=` Review page(s) ${pdfPacking.reviewPages.join(', ')} for unmatched products or incomplete cells.`;
           const review=pdfPacking.reviewPages.length>0||pdf.readabilityWarnings.length>0;
           showQuality({level:review?'review':'pass',headline:review?'Packing Slip pages need verification':'Packing Slip product pages identified',messages:[...pdf.readabilityWarnings,qualityNotice,'Verify every printed item, Shipped quantity and Units against the original before confirming.']});

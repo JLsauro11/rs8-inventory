@@ -201,6 +201,73 @@
    }
    return {rows:results,count:anchors.length,uncertain:results.some(r=>!r.productId||r.qty===null||!r.unit||!r.factor)};
  }
+ /** v7.31: recognize an extra header-only continuation without ever
+  * treating an unreadable/unknown product page as empty. All non-footer
+  * cells must be repeated header cells from an earlier product page.
+  * The PDF reader additionally compares the rendered header and empty body.
+  */
+ function packingHeaderOnlyCandidates(pages){
+   if(!Array.isArray(pages)||pages.length<2)return [];
+   const headers=pages.map(packingPdfHeader);
+   const candidates=[];
+   const cells=page=>(page.cells||[]).map(c=>({...c,text:String(c.text||'').normalize('NFKC').trim().replace(/\s+/g,' ')})).filter(c=>c.text);
+   const valid=c=>[c.x0,c.x1,c.y,c.h].every(Number.isFinite)&&c.x1>c.x0&&c.h>0;
+   const marker=/^(?:page\s+)?(\d{1,2})\s+of\s+(\d{1,2})$/i;
+   for(let i=1;i<pages.length;i++){
+     const page=pages[i];
+     if(!page.digital||headers[i]||headers.slice(i+1).some(Boolean))continue; // trailing repeated headers only
+     const ref=root.RS8ReceiptReference?.extractReference(page.text,'packing_slip');
+     if(!ref?.value||ref.ambiguous||ref.confidence!=='high'||!/\bpacking\s+slip\b/i.test(page.text||''))continue;
+     const all=cells(page);
+     if(!all.length||!all.every(valid))continue;
+     // PDF.js may split the footer into multiple adjacent text cells.
+     const bottom=all.filter(c=>c.y>(page.height||0)*.85);
+     if(!Number.isFinite(page.height)||!Number.isFinite(page.width)||page.height<=0||page.width<=0||!bottom.length)continue;
+     if(bottom.some(c=>Math.abs(c.y-bottom[0].y)>1))continue;
+     const mark=bottom.slice().sort((a,b)=>a.x0-b.x0).map(c=>c.text).join(' ').match(marker);
+     if(!mark||Number(mark[1])!==i+1||Number(mark[2])!==pages.length)continue;
+     const repeated=all.filter(c=>!bottom.includes(c));
+     if(!repeated.length)continue;
+     const headerBottom=Math.ceil(Math.max(...repeated.map(c=>c.y+c.h)));
+     if(headerBottom>=page.height*.70)continue;
+     const footer={x0:Math.floor(Math.min(...bottom.map(c=>c.x0))-3),x1:Math.ceil(Math.max(...bottom.map(c=>c.x1))+3),y0:Math.floor(Math.min(...bottom.map(c=>c.y-c.h))-3),y1:Math.ceil(Math.max(...bottom.map(c=>c.y+c.h*.5))+3)};
+     for(let k=0;k<i;k++){
+       const source=pages[k],header=headers[k];
+       if(!header||!source.digital||source.width!==page.width||source.height!==page.height||headerBottom>=header.item.y-3)continue;
+       const sourceRef=root.RS8ReceiptReference?.extractReference(source.text,'packing_slip');
+       if(sourceRef?.ambiguous||sourceRef?.value!==ref.value)continue;
+       const original=cells(source).filter(c=>valid(c)&&c.y+c.h<=headerBottom+1&&c.y<header.item.y);
+       // Match each candidate cell one-to-one. No address, reference,
+       // quantity, or other cell may be silently discarded.
+       const available=original.slice();
+       if(repeated.length!==available.length)continue;
+       let ok=true;
+       for(const c of repeated){
+         const n=available.findIndex(a=>a.text===c.text&&Math.abs(a.x0-c.x0)<=1&&Math.abs(a.x1-c.x1)<=1&&Math.abs(a.y-c.y)<=1&&Math.abs(a.h-c.h)<=1);
+         if(n<0){ok=false;break;}available.splice(n,1);
+       }
+       if(ok){candidates.push({index:i,source:k,headerBottom,footer});break;}
+     }
+   }
+   return candidates;
+ }
+ function packingHeaderOnlyRaster(source,page,width,height,candidate){
+   // Compare the *rendered* repeated header (including its logo); require
+   // the rest of the page to be white except its verified page-number box.
+   // A raster-only product table must not be skipped.
+   if(!source||!page||source.length!==width*height*4||page.length!==source.length||!candidate)return false;
+   const {headerBottom,footer}=candidate;
+   if(headerBottom<1||headerBottom>=height||footer.y0<headerBottom||footer.y1>height||footer.x0<0||footer.x1>width)return false;
+   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+     const at=(y*width+x)*4;
+     if(y<headerBottom){
+       if(Math.abs(source[at]-page[at])>8||Math.abs(source[at+1]-page[at+1])>8||Math.abs(source[at+2]-page[at+2])>8||page[at+3]!==255)return false;
+     }else if(!(x>=footer.x0&&x<footer.x1&&y>=footer.y0&&y<footer.y1)){
+       if(page[at]<248||page[at+1]<248||page[at+2]<248||page[at+3]!==255)return false;
+     }
+   }
+   return true;
+ }
  function parsePdfPages(pages,products,counter){
    if(!Array.isArray(pages)||!pages.length)return null;
    const headers=pages.map(packingPdfHeader);
@@ -216,7 +283,8 @@
        seen.add(Number(m[1]));
      }
    }
-   const rows=[],countedPages=[],reviewPages=[],pageCounts=[];
+   const rows=[],countedPages=[],reviewPages=[],pageCounts=[],headerOnlyPages=[];
+   const headerOnly=new Set(packingHeaderOnlyCandidates(pages).filter(c=>pages[c.index].headerOnlyVerified===true).map(c=>c.index));
    const references=new Set();
    for(let i=0;i<pages.length;i++){
      const page=pages[i],header=headers[i],pageNumber=i+1;
@@ -224,6 +292,9 @@
      if(reference?.ambiguous)throw new Error('Conflicting Packing Slip references on PDF page '+pageNumber+'.');
      if(reference?.value)references.add(reference.value);
      if(references.size>1)throw new Error('Different Packing Slip references found in the PDF. Upload one original document at a time.');
+     if(headerOnly.has(i)){
+       headerOnlyPages.push(pageNumber);pageCounts.push(0);continue;
+     }
      let parsed=null,count=0,uncertain=false;
      if(header?.kind==='shipped_first'){
        const result=pdfShippedFirst(page,header,products);
@@ -245,9 +316,9 @@
    if(!count||count>250||rows.length>250)throw new Error('Packing Slip exceeds the supported 250 item-line limit.');
    return {parsed:{rows,unmatched:rows.filter(r=>!r.productId).length,missingQuantities:rows.filter(r=>r.qty===null).length,
        hadTable:true,detectedCount:rows.length,mayBeIncomplete:reviewPages.length>0,source:'packing-pdf-pages'},
-     count:{count,type:'packing_slip',basis:'Shipped / Units rows across all PDF pages',confidence:reviewPages.length?'review':'high'},countedPages,reviewPages,pageCounts};
+     count:{count,type:'packing_slip',basis:'Shipped / Units rows across all PDF pages',confidence:reviewPages.length?'review':'high'},countedPages,reviewPages,pageCounts,headerOnlyPages};
  }
 
- root.RS8ReceiptSpatial={parseWords,wordsFromResult,parsePdfPages};
+ root.RS8ReceiptSpatial={parseWords,wordsFromResult,parsePdfPages,packingHeaderOnlyCandidates,packingHeaderOnlyRaster};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptSpatial;
 })(typeof window!=='undefined'?window:globalThis);

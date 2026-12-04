@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.30
+# RS8 Inventory Control v7.31
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -128,3 +128,7 @@ Receiving and Releasing share the same scanner. The new digital `Item | Shipped 
 ## v7.30 — Sales Invoice PDF overlapping text recovery
 
 The shared Receiving/Releasing invoice PDF parser checks original PDF.js cells when text overlaps an item title. It recovers repeated descriptions or independently identifiable exact titles; conflicting identities stay in operator review. Quantity anchors remain the source of row counts; unreadable quantities remain blank. Prices/amounts are never used as quantities. Repeated SKUs in separate printed Quantity rows remain separate. Clean invoice parsing, multi-page/summary-page handling, camera OCR, invoice family/date validation, packaging conversion, allocation, stock posting and duplicate checks remain unchanged. The existing four-page limit is retained. No database migration or reset. Tests use synthetic overlapping layouts and the existing sanitized invoice fixture; actual affected invoice upload needs verification.
+
+## v7.31 — Verified header-only Packing Slip continuation pages
+
+A trailing Packing Slip PDF page without an item table may be excluded from the item count only if its digital header cells and reference match an earlier product page, its printed page number matches the complete PDF, and a rendered comparison confirms the same header and a white body apart from its footer. All original pages remain attached and subject to operator verification. Unclassified, changed-reference, missing-page, unreadable or raster-content pages still fail the original validation. Applies to the shared Receiving/Releasing upload flow; no change to invoice parsing, stock posting, packaging or duplicate validation. No new database migration or reset.
