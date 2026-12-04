@@ -264,14 +264,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const aiEngine=window.RS8ReceiptAI,aiCsrf=form.querySelector('input[name="csrf"]')?.value||'';
   let aiReady=false,aiScanning=false,aiDraft=null,aiDraftSignature='',aiScanAccepted=false,retryAfterModel='';
   const recheck=widget.querySelector('[data-rs8-ai-recheck]');
-  const aiModelSelect=widget.querySelector('[data-rs8-ai-model]');
   const aiModelStates=widget.querySelector('[data-rs8-ai-model-states]');
   let aiSnapshot=[],aiStatusRequest=null,aiStatusAt=0;
-  if(aiModelSelect&&aiEngine){for(const id of aiEngine.MODELS){const option=document.createElement('option');option.value=id;option.textContent=aiEngine.label(id);aiModelSelect.append(option);}}
-  const selectedAiModel=()=>aiModelSelect?.value||'';
   function refreshAiControls(){
     chooseFile.disabled=!aiReady||aiScanning;openCamera.disabled=!aiReady||aiScanning;if(recheck)recheck.disabled=aiScanning;
-    if(aiModelSelect)aiModelSelect.disabled=aiScanning||!aiEngine;
     const retry=widget.querySelector('[data-rs8-scan]');if(retry)retry.disabled=!aiReady||aiScanning;
   }
   function setVisionStatus(state,message){
@@ -285,8 +281,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const state=aiEngine.modelStatus(m),seconds=m.deadline?Math.max(0,Math.ceil((m.deadline-now)/1000)):0;
       if(m.deadline&&!seconds)expired=true;
       const caption=state.label+(m.deadline?(seconds?' '+aiEngine.cooldownText(seconds):' · checking'):'');
-      const option=aiModelSelect&&Array.from(aiModelSelect.options).find(o=>o.value===m.id);
-      if(option){option.disabled=!m.ready;option.textContent=aiEngine.label(m.id)+' — '+caption;}
       if(aiModelStates){
         const row=document.createElement('div');row.className='rs8-ai-model-state';
         const name=document.createElement('span');name.className='rs8-ai-model-name';name.textContent=aiEngine.label(m.id);
@@ -316,19 +310,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const data=await aiEngine.status(aiCsrf);
         if(navigator.onLine===false)throw Error('Device is offline.');
         updateAiSnapshot(data);
-        const previousChoice=selectedAiModel();
-        // While a scan is running its captured preference belongs to the
-        // engine. Idle choices can switch to Auto without starting a scan.
-        let skipped='';
-        if(!aiScanning&&previousChoice&&!data.models?.some(m=>m.id===previousChoice&&m.ready)){
-          if(aiModelSelect){aiModelSelect.value='';setScanRetry();}
-          skipped=aiEngine.label(previousChoice)+' skipped. ';
-        }
-        const chosen=selectedAiModel();
-        const first=data.models?.find(m=>m.id===chosen&&m.ready)||data.models?.find(m=>m.ready);
+        const first=aiEngine.MODELS.map(id=>data.models?.find(m=>m.id===id)).find(m=>m?.ready);
         aiReady=!!data.available;
         if(!aiReady)throw Error('No AI available. Wait for cooldown or ask Admin to test connections.');
-        setVisionStatus('ready',skipped+'Ready: '+(first?.label||'AI Vision')+(chosen&&first?.id===chosen?' (preferred)':' (auto)')+'.');
+        setVisionStatus('ready','Auto AI: '+(first?.label||'AI Vision')+' ready.');
         return data;
       }catch(error){
         aiReady=false;aiStatusAt=Date.now();
@@ -340,7 +325,6 @@ document.addEventListener('DOMContentLoaded', () => {
     try{return await pending;}finally{if(aiStatusRequest===pending)aiStatusRequest=null;}
   }
   recheck?.addEventListener('click',()=>{void checkVision().catch(()=>{});});
-  aiModelSelect?.addEventListener('change',()=>{setScanRetry();void checkVision().catch(()=>{});});
   window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
   window.addEventListener('online',()=>{void checkVision().catch(()=>{});});
   // Countdown is local; status polling only reads the shared server state.
@@ -643,7 +627,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const scanAgain=widget.querySelector('[data-rs8-scan]');
   function setScanRetry(model=''){
     retryAfterModel=model;
-    if(scanAgain)scanAgain.textContent=selectedAiModel()?'↻ Scan with preferred AI':model?'↻ Try next available AI':'↻ Scan again';
+    if(scanAgain)scanAgain.textContent='↻ Scan again';
   }
   function invalidate(){
     verified.value='';audit.value='';if(pagesVerified)pagesVerified.value='';if(pdfCountProof)pdfCountProof.value='';applied.hidden=true;
@@ -661,7 +645,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // in-memory scan data; invalidate pending async scans so old results stay gone.
   function clearReceipt(){
     if(stagedDocument)return; // an approved request remains on the server
-    const resetAi=!!selectedAiModel();if(aiModelSelect)aiModelSelect.value='';
     scanSequence++;setScanRetry();
     file.value='';sourceMethod='upload';templateApproved=false;detectedTemplate=null;printedCustomerEdited=false;
     aiDraft=null;aiDraftSignature='';aiScanAccepted=false;aiScanning=false;resetCountReview();refreshAiControls();
@@ -702,7 +685,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const scanDetails=widget.querySelector('[data-rs8-scan-details]');if(scanDetails)scanDetails.open=false;
     if(statusEl){statusEl.hidden=true;statusEl.textContent='';statusEl.classList.remove('rs8-receipt-error');}
     invalidate();
-    if(resetAi)void checkVision().catch(()=>{});
+    void checkVision(true).catch(()=>{});
   }
   widget.addEventListener('rs8:receipt-clear',()=>scanner?.stop());
   widget.addEventListener('rs8:receipt-clear',clearReceipt);
@@ -1411,8 +1394,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!file.files?.[0]||aiScanning){if(!file.files?.[0])status('Choose an invoice or packing slip file first.',true);return;}
     templateApproved=false;detectedTemplate=null;photoPreflight=null;qualityNotice='';aiDraft=null;aiDraftSignature='';aiScanAccepted=false;resetCountReview();
     const selected=file.files[0],sequence=++scanSequence;
-    const selectedModel=selectedAiModel();
-    const startAfter=!selectedModel&&event?.type==='click'?retryAfterModel:'';
+    const startAfter=event?.type==='click'?retryAfterModel:'';
     setScanRetry();
     if(selected.size>10485760){status('Maximum document size is 10 MB.',true);return;}
     const button=widget.querySelector('[data-rs8-scan]');
@@ -1436,8 +1418,8 @@ document.addEventListener('DOMContentLoaded', () => {
         progress:message=>{if(alive())status(message);},
         onStatus:data=>{if(alive())updateAiSnapshot(data);},
         onCooldown:(id,seconds)=>{if(alive())markAiCooldown(id,seconds);},
-        onModel:id=>{if(!alive())return;if(selectedModel&&selectedModel!==id&&aiModelSelect){aiModelSelect.value='';setScanRetry();}setVisionStatus('ready','Scanning with '+aiEngine.label(id)+'…');},
-        force:event?.type==='click',startAfter,selectedModel,alive});
+        onModel:id=>{if(alive())setVisionStatus('ready','Scanning with '+aiEngine.label(id)+'…');},
+        force:event?.type==='click',startAfter,alive});
       if(!alive())return;
       const r=output.result;
       aiDraft=output;ocr.value=r.text;aiDraftSignature=ocr.value;syncReviewedOcr();shipToSignature=ocr.value;
@@ -1461,7 +1443,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(manualTimePanel)manualTimePanel.hidden=true;
       renderDocumentType();renderDocumentDate();fillShipToCustomer();
       if(error.retryNext&&error.scanModel)setScanRetry(error.scanModel);
-      status((error.message||'AI Vision failed.')+' No stock was recorded.'+(selectedModel?' Select another AI or scan again.':retryAfterModel?' Click Try next available AI only if you want another scan (uses another request).':' Retry when an AI model is available.'),true);
+      status((error.message||'AI Vision failed.')+' No stock was recorded.'+(retryAfterModel?' Scan again to automatically try the next available AI.':' Scan again when an AI is available.'),true);
       section.hidden=true;
     }finally{
       if(alive()){

@@ -12,9 +12,6 @@
 @media(max-width:700px){.rs8-ai-settings-grid{grid-template-columns:1fr}.rs8-ai-provider{padding:12px}}
 [data-rs8-ai-admin] [data-ai-settings] > button[type="submit"]{margin-top:16px}
 
-.rs8-ai-model-picker{display:grid;gap:5px;margin:10px 0;min-width:0}
-.rs8-ai-model-picker select{width:100%;min-width:0}
-.rs8-ai-model-picker small{color:#64748b;font-size:11px;line-height:1.4}
 
 /* Compact AI usage display; all diagnostics remain in the disclosure. */
 .rs8-ai-usage-table table{min-width:800px;font-variant-numeric:tabular-nums}

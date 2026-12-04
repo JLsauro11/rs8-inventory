@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.49
+# RS8 Inventory Control v7.50
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -213,3 +213,7 @@ Compact numeric usage/limit columns, short color-coded text statuses, and a brie
 ## v7.49 — Live cooldown countdown and automatic AI switching
 
 AI Vision, Receiving and Releasing now show per-model Available/Cooldown/Test required status and a live countdown. Visible pages refresh shared local status every 15 seconds and at cooldown expiry; the countdown never marks a model available until the server confirms it, and these reads do not call AI providers. Auto and manually preferred models skip confirmed cooldowns and switch to the next available model without waiting. A definite rate-limit/cooldown rejection during a scan can restart the complete original on another model, including when Groq had already processed earlier pages; partial results are never mixed across models and no new stock is posted. Manual selection remains strict for non-cooldown failures. Unknown network outcomes, incomplete output and validation errors still stop. If every model is unavailable, show the cooldown and require another user-initiated scan once ready; no background upload or automatic provider test. Verified healthy rate-limited models return after cooldown, while failed connections still require Admin Test. The server reports its actual protective 503/404 cooldown and honors the longer of provider-header and recorded reset intervals. No schema, billing, model quota limit, or inventory posting changes.
+
+## v7.50 — Automatic-only AI document selection
+
+Receiving and Releasing no longer show or use a manual model selector. New uploads and camera scans automatically choose the first ready model in the established priority order. The same model availability list and live cooldown timers remain visible; confirmed provider rejection/cooldown automatically advances to an eligible fallback. An explicit Scan again action after an incomplete or uncertain response rotates automatically without exposing any model picker. Failed connections still require a successful Admin Test, and a fully unavailable pool does not dispatch or queue background uploads. Existing document cache, page verification, provider quota enforcement, inventory posting and manual single-entry workflow are unchanged. Admin connection tests remain available. No schema migration, quota increase or inventory reset. Live hosting and API verification pending.

@@ -48,35 +48,25 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  const healthStatus=ready(ids[0],ids[1],ids[3]);healthStatus.models[2].reason='Connection test required';healthStatus.models[2].last_result='Network error';healthStatus.models[2].retry_after=0;
  const skipped=await ai.extract(image,{...opts,getStatus:async()=>healthStatus,startAfter:ids[1],send:async fd=>{calls.push(fd.get('model'));return {result:result(1,fd.get('model'))}}});
  assert.deepEqual(calls,[ids[3]]);assert.equal(skipped.model,ids[3]);
+ // When a failed model passes Admin Test, it becomes eligible again;
+ // auto priority is preserved. The legacy selection option cannot override it.
  calls=[];
- await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[2],getStatus:async()=>healthStatus,send:async fd=>{calls.push(fd.get('model'));return {result:result()}}}),/Connection test required/);
- assert.deepEqual(calls,[]);
- // Once the Admin test passes, the same model is selectable again.
- calls=[];
- const restored=await ai.extract(image,{...opts,selectedModel:ids[2],getStatus:async()=>ready(...ids),send:async fd=>{calls.push(fd.get('model'));return {result:result(1,ids[2])}}});
+ const restored=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[2],ids[3]),send:async fd=>{const id=fd.get('model');calls.push(id);return {result:result(1,id)}}});
  assert.deepEqual(calls,[ids[2]]);assert.equal(restored.model,ids[2]);
- // Explicit model selection is a real, fresh single-model request, regardless of auto priority or retry history.
  calls=[];
- const manual=await ai.extract(image,{...opts,selectedModel:ids[2],startAfter:ids[2],send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('force'),'yes');return {result:result(1,ids[2])}}});
- assert.deepEqual(calls,[ids[2]]);assert.equal(manual.model,ids[2]);
- calls=[];
- const manualCooldown=await ai.extract(image,{...opts,selectedModel:ids[1],send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[1])throw unavailable('429',60);return {result:result(1,id)}}});
- assert.deepEqual(calls,[ids[1],ids[0]]);assert.equal(manualCooldown.model,ids[0]);
- calls=[];
- await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[1],getStatus:async()=>ready(ids[0]),send:async fd=>{calls.push(fd.get('model'));return {result:result()}}}),/is unavailable/);
- assert.deepEqual(calls,[]);
- await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:'unapproved-model',send:async()=>{throw Error('Must not call')}}),/Unknown AI model selection/);
- await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[1],send:async()=>({result:result(1,ids[0]),cached:true})}),/did not come from the selected model/);
+ const automatic=await ai.extract(image,{...opts,selectedModel:ids[3],send:async fd=>{const id=fd.get('model');calls.push(id);return {result:result(1,id)}}});
+ assert.deepEqual(calls,[ids[0]]);assert.equal(automatic.model,ids[0]);
+ await assert.rejects(()=>ai.extract(image,{...opts,force:true,getStatus:async()=>ready(ids[1]),send:async()=>({result:result(1,ids[0]),cached:true})}),/did not come from the active model/);
  calls=[];
  const completeGroq=(fd,n=2)=>Number(fd.get('page_start'))<n?{partial:true,next_page:Number(fd.get('page_start'))+1}:{result:result(n,ids[3])};
  let scanId;
- const manualGroq=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async fd=>{
+ const automaticGroq=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),force:true,openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async fd=>{
    const start=Number(fd.get('page_start'));calls.push(start);assert.equal(fd.get('model'),ids[3]);assert.equal(fd.get('force'),'yes');assert.equal(fd.get('page_batch_size'),'1');assert.equal(fd.get('page_'+start).n,start);assert.equal(fd.has('page_'+(start===1?2:1)),false);
    if(!scanId)scanId=fd.get('scan_id');assert.equal(fd.get('scan_id'),scanId);return completeGroq(fd);
  }});
- assert.deepEqual(calls,[1,2]);assert.equal(manualGroq.model,ids[3]);
+ assert.deepEqual(calls,[1,2]);assert.equal(automaticGroq.model,ids[3]);
  // No new extraction may claim success before the final physical page.
- await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async()=>({result:result(2,ids[3])})}),/before all PDF pages/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async()=>({result:result(2,ids[3])})}),/before all PDF pages/);
  // Truncated JSON on page two must stop, not produce a partial draft or
  // automatically dispatch to another model (including in Auto).
  calls=[];
@@ -85,42 +75,47 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
    throw Object.assign(Error('Groq page 2 of 2: AI response was incomplete: output token limit reached.'),{kind:'incomplete',allowFailover:false});
  }}),/page 2 of 2.*output token limit/);
  assert.deepEqual(calls,[ids[3],ids[3]]);
- // Cooldown status and fallback work on all models, including a selected
- // Groq. Never wait or automatically resend to the cooling model.
+ // Cooldown status and fallback work on all models. Never wait or
+ // automatically resend to the cooling model.
  const providerQuota=(seconds=12)=>Object.assign(unavailable('Provider minute token quota exhausted',seconds),{providerMinuteQuota:true});
  const groqReader=async()=>({numPages:2,renderPage:async n=>({n})});
  const cooling=ready(ids[0],ids[3]);Object.assign(cooling.models[3],{ready:false,reason:'Provider minute token quota exhausted',health_verified:true,retry_after:15});
- assert.equal(ai.manualEligible(cooling.models[3]),false);assert.equal(ai.cooldownSeconds(cooling.models[3]),15);
+ assert.equal(ai.cooldownSeconds(cooling.models[3]),15);
  assert.equal(ai.modelStatus(cooling.models[3]).label,'Cooldown');assert.equal(ai.cooldownText(65),'01:05');assert.equal(ai.cooldownText(3601),'1h 00:01');
  assert.equal(ai.modelStatus({...cooling.models[3],retry_after:0}).label,'Test required');
  calls=[];let snapshots=0,chosenModels=[],events=[],messages=[];
- const prior=await ai.extract(pdf,{...opts,selectedModel:ids[3],getStatus:async()=>cooling,openPdf:groqReader,onStatus:()=>snapshots++,onModel:id=>chosenModels.push(id),progress:m=>messages.push(m),send:async fd=>{const id=fd.get('model');calls.push(id);assert.equal(fd.get('force'),'yes');assert.equal(fd.has('page_1'),false);return {result:result(2,id)}}});
+ const prior=await ai.extract(pdf,{...opts,startAfter:ids[2],force:true,getStatus:async()=>cooling,openPdf:groqReader,onStatus:()=>snapshots++,onModel:id=>chosenModels.push(id),progress:m=>messages.push(m),send:async fd=>{const id=fd.get('model');calls.push(id);assert.equal(fd.get('force'),'yes');assert.equal(fd.has('page_1'),false);return {result:result(2,id)}}});
  assert.deepEqual(calls,[ids[0]]);assert.equal(prior.model,ids[0]);assert.equal(snapshots,1);assert.deepEqual(chosenModels,[ids[0]]);assert.match(messages.join(' '),/on cooldown/);
  calls=[];chosenModels=[];
- const retried=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:groqReader,onCooldown:(id,seconds)=>events.push([id,seconds]),onModel:id=>chosenModels.push(id),send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[3])throw providerQuota();assert.equal(fd.get('document'),pdf);assert.equal(fd.has('page_start'),false);return {result:result(2,id)}}});
+ const retried=await ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:groqReader,onCooldown:(id,seconds)=>events.push([id,seconds]),onModel:id=>chosenModels.push(id),send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[3])throw providerQuota();assert.equal(fd.get('document'),pdf);assert.equal(fd.has('page_start'),false);return {result:result(2,id)}}});
  assert.deepEqual(calls,[ids[3],ids[0]]);assert.deepEqual(events,[[ids[3],12]]);assert.deepEqual(chosenModels,[ids[3],ids[0]]);assert.equal(retried.model,ids[0]);
  // If every model is unavailable, do not send anything or start a timer
  // that could unexpectedly upload a document after a later reset.
  const full=ready();Object.assign(full.models[3],{reason:'Provider minute token quota exhausted',health_verified:true,retry_after:15});
  calls=[];
- await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],getStatus:async()=>full,openPdf:groqReader,send:async fd=>{calls.push(fd.get('model'));return completeGroq(fd)}}),/All AI Vision models are unavailable/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>full,openPdf:groqReader,send:async fd=>{calls.push(fd.get('model'));return completeGroq(fd)}}),/All AI Vision models are unavailable/);
  assert.deepEqual(calls,[]);
  calls=[];
- await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],getStatus:async()=>ready(ids[3]),openPdf:groqReader,send:async fd=>{calls.push(fd.get('model'));throw providerQuota()}}),/could not prepare a reviewable document/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:groqReader,send:async fd=>{calls.push(fd.get('model'));throw providerQuota()}}),/could not prepare a reviewable document/);
  assert.deepEqual(calls,[ids[3]]);
- // Manual and Auto both switch on confirmed cooldown, but a transport
+ // Automatic selection switches on confirmed cooldown, but a transport
  // error with no affirmative server flag must never send again.
  calls=[];
  const autoQuota=await ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:groqReader,send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[3])throw providerQuota();return {result:result(2,id)}}});
  assert.deepEqual(calls,[ids[3],ids[0]]);assert.equal(autoQuota.model,ids[0]);
- for(const err of [Object.assign(Error('Network error'),{kind:'unavailable',retryAfter:12}),unavailable('Provider unavailable',0),Object.assign(Error('Incomplete JSON'),{kind:'incomplete',allowFailover:false})]){
+ for(const err of [Object.assign(Error('Network error'),{kind:'unavailable',retryAfter:12}),Object.assign(Error('Incomplete JSON'),{kind:'incomplete',allowFailover:false})]){
    calls=[];
-   await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:groqReader,send:async fd=>{calls.push(fd.get('model'));throw err}}),/Scan stopped/);
+   await assert.rejects(()=>ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:groqReader,send:async fd=>{calls.push(fd.get('model'));throw err}}),/Scan stopped/);
    assert.deepEqual(calls,[ids[3]]);
  }
  let active=true;calls=[];
- await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:groqReader,alive:()=>active,onCooldown:()=>{active=false},send:async fd=>{calls.push(fd.get('model'));throw providerQuota()}}),/Scan cancelled/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:groqReader,alive:()=>active,onCooldown:()=>{active=false},send:async fd=>{calls.push(fd.get('model'));throw providerQuota()}}),/Scan cancelled/);
  assert.deepEqual(calls,[ids[3]]);
+ // Both upload directions share the same widget with no model selector.
+ const markup=read('app/receipt_v611.php'),widget=read('assets/receipt_v611.js');
+ assert.equal(/data-rs8-ai-model(?:[\s=\]])/.test(markup),false);
+ assert.equal(/selectedAiModel|aiModelSelect|selectedModel/.test(widget),false);
+ assert.match(markup,/data-rs8-ai-model-states/);assert.match(widget,/onCooldown:/);assert.match(widget,/onModel:/);
  // A reviewable count discrepancy must not spend another model request.
  calls=[];
  const conflicting=result();conflicting.count_mismatches=[{page:1,declared:3,extracted:2}];conflicting.needs_review=1;
