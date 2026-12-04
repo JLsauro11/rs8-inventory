@@ -426,7 +426,8 @@ function rs8_ai_extract(array $post,array $uploads): array {
     // If admin withdrew consent or rotated keys while a request was in flight,
     // do not return stale proof as a new approved extraction.
     $state=rs8_ai_status();if(empty($state['approved']))throw new RS8AIError('AI processing approval was withdrawn.','setup');
-    rs8_ai_cache_put($sha,$source,$result);
+    // Browser-rendered pixels cannot independently be bound to the source PDF by this host.
+    if($provider!=='groq'||$original['mime']!=='application/pdf')rs8_ai_cache_put($sha,$source,$result);
     rs8_ai_grant_proof($sha,$source,$result);
     return ['result'=>$result,'cached'=>false];
 }

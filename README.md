@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.33
+# RS8 Inventory Control v7.34
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -140,3 +140,16 @@ The shared Receiving/Releasing scanner recognizes `Item | Shipped | Units` in or
 ## v7.33 — Independent Packing Slip column OCR and first-row recovery
 
 Original, enhanced and focused table readings are supplemented by independent Item, Shipped and Units strip OCR from the original image pixels. Crop bounds are derived from detected table headers and remapped to physical row coordinates; a sparse segmentation retry may recover a damaged header. Ambiguous unit glyphs (such as `pe`) are retained as row evidence but not accepted as verified PCS. A shorter scan can cross-check a longer scan only through a unique ordered product sequence, never index shifting. Conflicting quantities remain blank for review. The existing document template and reference validation, legacy layouts, PDF extraction, invoice conversion, stock and duplicate controls remain unchanged. No database migration/reset. Regression includes actual locally recognized OCR line/cell evidence from the reported image plus independent synthetic variation tests. Live browser OCR still requires verification.
+
+## v7.34 — AI Vision
+New document-assisted Receiving and Releasing use Gemini/Groq only. No OpenAI or silent Tesseract fallback. Existing manual entry, approved drafts, operator review and stock/duplicate/warehouse checks remain. No database migration or inventory reset.
+
+1. Back up the live database, storage and private config. Deploy the repository changes while preserving the live configuration and uploaded documents.
+2. PHP 8.1+, cURL, OpenSSL and Fileinfo, a strong private install_key, HTTPS, writable private storage and outbound HTTPS to generativelanguage.googleapis.com and api.groq.com are required. Suggested PHP settings: upload_max_filesize >=10M, post_max_size >=16M, memory_limit >=256M, max_execution_time >=60 seconds.
+3. Sign in as Admin, open AI Vision, enter the two provider API keys, check provider enablement and company data-processing/free-project approval, and confirm the Admin password. Never commit or share keys. Gemini free-tier content may be used for improvement; verify applicable company policy and provider terms. Verify Groq data controls separately.
+4. Test each enabled model (real API requests). Connection tests validate JSON responses, not document accuracy. Test IF005227/IF005228 if authorized and actual invoices/photographed delivery forms in both workflows. Confirm every product, quantity, unit, reference, date and page before posting.
+
+Priority: Gemini 3.5 Flash Lite (500 RPD/15 RPM/250000 input TPM), Gemini 3.1 Flash Lite (same), Gemini 3.8 Flash (20 RPD/5 RPM/250000 input TPM), Groq Qwen 3.8 27B (1000 RPD/30 RPM/8000 TPM/200000 TPD). These are agreed local guardrails, not guarantees of provider model access, independent quotas, account-wide balances or free billing. Verify actual project limits. The dashboard counts RS8 activity only. Gemini RPD resets at midnight Pacific; Groq local daily guard is rolling 24 hours. Provider 429 triggers cooldown and failover. Native PDF for Gemini, browser-rendered pages in groups of at most two for Groq (may wait for minute cooldown). Existing four-page, 250-row and 10MB limits remain; PDF.js is required for page counting/rendering.
+
+Complete native PDF/original-image extractions may be reused for 24 hours; forced rescan bypasses cache. Groq browser-rendered PDFs cannot populate the shared cache because server cannot independently bind rendered pixels to the original PDF. New uploads/drafts require an authenticated AI proof tied to original file hash, document type and raw source transcription. This does not establish AI accuracy. If all models unavailable, new upload/camera disabled, manual entry still available. No real API keys included; live provider and Hostinger testing required before production use.
+Provider docs: https://ai.google.dev/gemini-api/docs/rate-limits ; https://ai.google.dev/gemini-api/docs/document-processing ; https://ai.google.dev/gemini-api/terms ; https://console.groq.com/docs/rate-limits ; https://console.groq.com/docs/your-data .

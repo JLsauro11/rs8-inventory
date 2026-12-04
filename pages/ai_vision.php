@@ -7,7 +7,7 @@ require_role('admin');
   <h2>AI Vision</h2>
   <p class="note">Gemini and Groq extract documents for Receiving and Releasing. Inventory still requires operator verification. API keys never appear in the browser after saving.</p>
   <div role="status" aria-live="polite" data-ai-message class="note"></div>
-  <form data-ai-settings autocomplete="off">
+  <form data-ai-settings method="post" action="ai_vision_api.php" autocomplete="off">
     <?=csrf()?>
     <input type="hidden" name="action" value="settings">
     <div class="rs8-ai-settings-grid">
@@ -33,5 +33,5 @@ require_role('admin');
   <p class="note">Gemini daily requests reset at midnight Pacific time. Groq local token/request guard is a conservative rolling 24 hours. Gemini token counters track input tokens; Groq tracks combined reported tokens. Unknown/failed calls retain a conservative estimate. Provider 429 responses apply a cooldown. Quotas shown here are the agreed local caps, not a guarantee of independent model quotas.</p>
   <p><a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Gemini rate limits</a> · <a href="https://console.groq.com/settings/limits" target="_blank" rel="noopener noreferrer">Groq rate limits</a></p>
   <button type="button" class="btn secondary" data-ai-clear-cache>Clear extraction cache</button>
-  <p class="note">Complete extraction results may be reused for the exact same file for 24 hours. Cache does not contain original file bytes and does not bypass duplicate, warehouse or stock checks. Clearing it does not delete inventory documents.</p>
+  <p class="note">Complete native PDF and original-image extraction results may be reused for the exact same file for 24 hours. Browser-rendered Groq PDF batches do not populate the shared cache. Cache does not contain original file bytes and does not bypass duplicate, warehouse or stock checks. Clearing it does not delete inventory documents.</p>
 </section>

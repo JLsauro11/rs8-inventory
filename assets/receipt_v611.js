@@ -231,7 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       aiReady=true;
       const first=data.models?.find(m=>m.ready);
-      setVisionStatus('ready','AI Vision ready'+(first?' · '+first.label:'')+'.');
+      setVisionStatus('ready','AI Vision available for scan'+(first?' · '+first.label:'')+'.');
       return data;
     }catch(error){
       setVisionStatus('error',error.message||'AI Vision unavailable.');
@@ -241,6 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
   recheck?.addEventListener('click',()=>{void checkVision().catch(()=>{});});
   window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
   window.addEventListener('online',()=>{void checkVision().catch(()=>{});});
+  setInterval(()=>{if(!aiReady&&!aiScanning&&navigator.onLine!==false&&widget.getClientRects().length)void checkVision().catch(()=>{});},60000);
   const docType=widget.querySelector('[data-rs8-receipt-type]'),ref=widget.querySelector('[data-rs8-receipt-ref]');
   const statusEl=widget.querySelector('[data-rs8-receipt-status]');
   const ocr=widget.querySelector('[data-rs8-ocr-text]');

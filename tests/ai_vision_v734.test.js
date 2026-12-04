@@ -1,0 +1,37 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+class FormDataMock{constructor(){this.fields=new Map()}append(k,v){this.fields.set(k,v)}get(k){return this.fields.get(k)}has(k){return this.fields.has(k)}}
+async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
+ const w={};
+ for(const p of ['assets/receipt_reference_v617.js','assets/receipt_templates_v635.js','assets/receipt_parser_v617.js','assets/receipt_ai_v734.js'])Function('window','FormData',read(p))(w,FormDataMock);
+ const ai=w.RS8ReceiptAI,ids=ai.MODELS,products=[{id:1,name:'Example Part A'},{id:2,name:'Example Part B'}],image={name:'packing.jpg',type:'image/jpeg'},pdf={name:'packing.pdf',type:'application/pdf'};
+ function result(n=1,id=ids[0]){
+   const rows=[{name:'Example Part A',qty:110,unit:'pcs',factor:1,page:1},{name:'Example Part B',qty:200,unit:'pcs',factor:1,page:1}];
+   let text='Packing Slip\nIF005227\nTO-RS8-000123\n11/12/2026\nShip To\nExample OPC Warehouse\nItem Shipped Units\nExample Part A 110 pc\nExample Part B 200 pc\n1 of '+n;
+   for(let i=2;i<=n;i++)text+='\nPacking Slip\nIF005227\n'+i+' of '+n;
+   return {type:'packing_slip',variant:'packing_slip',reference:'IF005227',rows,text,row_count:2,page_count:n,page_counts:[2,...Array(n-1).fill(0)],needs_review:0,model:id};
+ }
+ const ready=(...models)=>({available:models.length>0,models:ids.map(id=>({id,ready:models.includes(id)}))}),opts={csrf:'mock',products,getStatus:async()=>ready(...ids),wait:async()=>{}};
+ let calls=[];
+ const x=await ai.extract(image,{...opts,send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[0]){const e=Error('429');e.retryAfter=60;throw e}if(id===ids[1])return {result:result(2,id)};return {result:result(1,id)}}});
+ assert.deepEqual(calls,ids.slice(0,3));assert.equal(x.model,ids[2]);assert.equal(x.parsed.rows[0].qty,110);assert.equal(x.parsed.rows[1].productId,'2');
+ const unresolved=result();unresolved.rows[0].qty=null;unresolved.rows[0].name='Unknown Part';unresolved.needs_review=1;
+ const y=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:unresolved})});
+ assert.equal(y.parsed.rows[0].qty,null);assert.equal(y.parsed.rows[0].productId,'');assert.equal(y.parsed.rows[0].quantityNeedsReview,true);
+ const repeat=result();repeat.rows[1]={...repeat.rows[0]};assert.equal(ai.format(repeat,products,'upload',w.RS8ReceiptTemplates).parsed.rows.length,2);
+ let renders=0,destroyed=0;
+ const z=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,renderPage:async()=>{renders++;throw Error('Native PDF must not render')},destroy:async()=>{destroyed++}}),send:async fd=>{assert.equal(fd.get('document'),pdf);assert.equal(fd.get('page_count'),'2');assert.equal(fd.has('page_1'),false);return {result:result(2),cached:true}}});
+ assert.equal(renders,0);assert.equal(destroyed,1);assert.equal(z.cached,true);
+ calls=[];let attempt=0;
+ const g=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{const start=fd.get('page_start');calls.push(start);assert.equal(fd.get('page_'+start).n,Number(start));assert.equal(fd.get('page_'+(Number(start)+1)).n,Number(start)+1);if(start==='1')return {partial:true,next_page:3};if(!attempt++){const e=Error('TPM');e.retryAfter=1;throw e}return {result:result(4,ids[3])}}});
+ assert.deepEqual(calls,['1','3','3']);assert.equal(g.result.page_count,4);
+ calls=[];
+ const m=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[0],ids[1]),openPdf:async()=>({numPages:2,readEvidence:async()=>[2,1]}),send:async fd=>{const id=fd.get('model');calls.push(id);const r=result(2,id);if(id===ids[1]){r.rows.push({name:'Example Part A',qty:1,unit:'pcs',factor:1,page:2});r.row_count=3;r.page_counts=[2,1]}return {result:r}}});
+ assert.deepEqual(calls,ids.slice(0,2));assert.equal(m.count.count,3);assert.equal(m.independentMismatch,false);
+ await assert.rejects(()=>ai.extract(image,{...opts,getStatus:async()=>ready(),send:async()=>{throw Error('Must not call')}}),/unavailable/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,openPdf:async()=>({numPages:5}),send:async()=>{throw Error('Must not call')}}),/four pages/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async()=>({partial:true,next_page:3})}),/complete supported document/);
+ return 'AI Vision mocked browser regressions passed';
+}
+module.exports=run;
+if(require.main===module)run().then(console.log).catch(e=>{console.error(e);process.exitCode=1});
