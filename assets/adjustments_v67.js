@@ -21,6 +21,15 @@ async function rs8ReadAdjustmentResponse(response){
   if(response.ok&&result&&result.ok===true&&typeof result.redirect==='string'&&/^index\.php\?page=adjustments?(?:&[a-zA-Z0-9_=&%+.,-]*)?$/.test(result.redirect))return result;
   throw rs8AdjustmentResponseError('The server returned an unexpected save response'+(response.status?' (HTTP '+response.status+')':'')+'.'+check);
 }
+// Only offer batch actions appropriate to the selected status and user role.
+function rs8AdjustmentBatchOptions(rows,canDirect,canApprove){
+  if(!rows.length||rows.length>50)return [];
+  const first=rows[0];
+  if(!rows.every(x=>x.location===first.location&&x.bin===first.bin))return [];
+  if(rows.every(x=>x.status==='draft'))return ['evidence',canDirect?'direct_post':'submit'];
+  if(canApprove&&rows.every(x=>x.status==='pending_approval'&&x.own!=='1'))return ['approve'];
+  return [];
+}
 document.addEventListener('DOMContentLoaded',()=>{
   const format=n=>new Intl.NumberFormat('en-PH').format(n);
   const form=document.querySelector('form.rs8-adjustment-form');
@@ -174,14 +183,26 @@ document.addEventListener('DOMContentLoaded',()=>{
   const note=batch.querySelector('[data-adjust-batch-note]'),noteInput=batch.querySelector('[name="approval_note"]'),reviewed=batch.querySelector('[name="confirm_batch_review"]');
   const controls=batch.querySelector('[data-adjust-batch-controls]');
   const btn=batch.querySelector('[data-adjust-batch-submit]'),message=batch.querySelector('[data-adjust-batch-message]'),count=batch.querySelector('[data-adjust-batch-count]');
+  const actionOptions=new Map(Array.from(operation.options,option=>[option.value,option.cloneNode(true)]));
+  const canDirect=actionOptions.has('direct_post'),canApprove=actionOptions.has('approve');
   function sync(){
-    const picked=checks.filter(x=>x.checked),op=operation.value;
+    const picked=checks.filter(x=>x.checked);
+    const allowed=rs8AdjustmentBatchOptions(picked.map(x=>x.dataset),canDirect,canApprove);
+    const values=['',...allowed.filter(value=>actionOptions.has(value))];
+    const previous=operation.value;
+    if(Array.from(operation.options,x=>x.value).join('|')!==values.join('|')){
+      operation.replaceChildren(...values.map(value=>actionOptions.get(value).cloneNode(true)));
+      operation.value=values.includes(previous)?previous:'';
+      if(operation.value!==previous){delete batch.dataset.confirmed;reviewed.checked=false;verified.checked=false;}
+    }
+    operation.disabled=!allowed.length;
+    const op=operation.value;
     count.textContent=picked.length+' selected';controls.hidden=!picked.length;
     evidence.hidden=!picked.length||op!=='evidence';proof.disabled=evidence.hidden;proof.required=!evidence.hidden;verified.disabled=evidence.hidden;verified.required=!evidence.hidden;
     note.hidden=!picked.length||!['approve','direct_post'].includes(op);noteInput.disabled=note.hidden;reviewed.disabled=note.hidden;reviewed.required=!note.hidden;
     const sameBin=picked.every(x=>x.dataset.location===picked[0]?.dataset.location&&x.dataset.bin===picked[0]?.dataset.bin);
     const required=op==='approve'?'pending_approval':'draft';
-    const error=!picked.length?'Select adjustment records in the list.':picked.length>50?'Select no more than 50 records.':!sameBin?'Select records from the same warehouse and storage bin.':!op?'Choose a batch action.':picked.some(x=>x.dataset.status!==required)?'All selected records must be '+(required==='draft'?'Draft':'Awaiting approval')+'.':op==='approve'&&picked.some(x=>x.dataset.own==='1')?'Independent approval required. Remove your own requests.':(['submit','approve','direct_post'].includes(op))&&picked.some(x=>Number(x.dataset.evidence)<1)?'Attach supporting evidence to every selected draft first.':['approve','direct_post'].includes(op)&&!reviewed.checked?'Confirm review of every selected count and its evidence.':op==='evidence'&&(!proof.files.length||!verified.checked)?'Choose a count sheet and confirm it covers every selected record.':'';
+    const error=!picked.length?'Select adjustment records in the list.':picked.length>50?'Select no more than 50 records.':!sameBin?'Select records from the same warehouse and storage bin.':!picked.every(x=>x.dataset.status===picked[0].dataset.status)?'Select records with the same status.':!allowed.length?(picked[0].dataset.status==='pending_approval'?'Pending records require an independent authorized reviewer.':'No batch action is available for these records.'):!op?'Choose a batch action.':picked.some(x=>x.dataset.status!==required)?'All selected records must be '+(required==='draft'?'Draft':'Awaiting approval')+'.':op==='approve'&&picked.some(x=>x.dataset.own==='1')?'Independent approval required. Remove your own requests.':(['submit','approve','direct_post'].includes(op))&&picked.some(x=>Number(x.dataset.evidence)<1)?'Attach supporting evidence to every selected draft first.':['approve','direct_post'].includes(op)&&!reviewed.checked?'Confirm review of every selected count and its evidence.':op==='evidence'&&(!proof.files.length||!verified.checked)?'Choose a count sheet and confirm it covers every selected record.':'';
     btn.disabled=!!error;
     message.textContent=error||(op==='direct_post'?'Admin direct posting: all selected drafts will update stock together.':op==='approve'?'All selected adjustments will be validated and posted together.':op==='submit'?'Submit all selected drafts together. No stock changes yet.':'Attach this count sheet to every selected draft.');
     batch.dataset.confirm=op==='direct_post'?'Directly POST all '+picked.length+' selected drafts as Admin? Current Stocks and Movement History will update. If any validation fails, the entire batch is rolled back.':op==='approve'?'Approve and POST all '+picked.length+' selected adjustments? If any validation fails, the entire batch is rolled back.':op==='submit'?'Submit all '+picked.length+' selected adjustments for independent approval?':'Attach the same verified count sheet to all '+picked.length+' selected draft records?';
@@ -192,6 +213,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   batch.querySelector('[data-adjust-batch-clear]').addEventListener('click',()=>{checks.forEach(x=>x.checked=false);operation.value='';reviewed.checked=false;verified.checked=false;sync();});
   batch.addEventListener('submit',e=>{sync();if(btn.disabled)e.preventDefault();});
   const initial=checks.filter(x=>x.checked);
-  if(initial.length&&initial.every(x=>x.dataset.status==='draft'))operation.value=initial.every(x=>Number(x.dataset.evidence)>0)?'submit':'evidence';
+  sync();
+  if(initial.length&&initial.every(x=>x.dataset.status==='draft')&&!operation.disabled){
+    const preferred=initial.every(x=>Number(x.dataset.evidence)>0)?(canDirect?'direct_post':'submit'):'evidence';
+    if(Array.from(operation.options).some(option=>option.value===preferred))operation.value=preferred;
+  }
   window.addEventListener('pageshow',sync);sync();
 });

@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.24
+# RS8 Inventory Control v7.25
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -104,3 +104,7 @@ Admin may choose Create Draft(s) or Create & Post after confirming verified phys
 ## v7.24 — Simplified individual Draft adjustment details
 
 Remove the redundant Submit for approval and Direct Post Adjustment controls and their confirmation checkbox from the individual Draft details page. Process existing drafts using Batch actions on All Adjustments, including single-record selection. Keep supporting document upload/view, cancellation, pending independent approval/rejection and posted movement/void controls. New Create & Post, server-side validation, evidence requirements and stock logic remain unchanged. No new migration or reset.
+
+## v7.25 — Contextual Inventory Adjustment batch actions
+
+For Admin Draft selections show only Attach shared evidence and Direct post selected drafts. Other operational users retain Attach shared evidence and Submit selected for approval. Approve & post selected appears only for eligible pending selections reviewed by an independent authorized user. Mixed statuses or warehouse/bin selections cannot be processed together. Existing evidence, posting, authorization and approval server rules remain unchanged. No new migration or reset.

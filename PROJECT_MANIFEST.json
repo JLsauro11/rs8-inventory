@@ -1,15 +1,17 @@
 {
-  "version": "7.24",
-  "base_version": "7.23",
+  "version": "7.25",
+  "base_version": "7.24",
   "date": "2026-12-04",
-  "release_name": "Simplified individual Draft adjustment details",
-  "source_files_included": 373,
+  "release_name": "Contextual Inventory Adjustment batch actions",
+  "source_files_included": 374,
   "changed_runtime_files": [
-    "pages/adjustment.php"
+    "pages/adjustments.php",
+    "assets/adjustments_v67.js",
+    "app/layout.php"
   ],
   "new_runtime_files": [],
   "new_test_files": [
-    "tests/adjustment_detail_v724.test.js"
+    "tests/adjustment_batch_options_v725.test.js"
   ],
   "new_documentation_files": [
     "README.md"
@@ -18,7 +20,7 @@
   "prior_migration_if_pending": "Complete v7.21 and earlier pending upgrades",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "UI-only removal of individual Draft submit/direct post controls. Batch processing, supporting documents, cancellation and existing server logic preserved. Live deployment not verified.",
+  "notes": "Admin draft dropdown limited to evidence and direct post; status and role aware options; backend rules unchanged. Live deployment not verified.",
   "files": {
     ".gitignore": "a57fe2865c092c7918a3405f83888d019c7bccebaf20da3aafffbd4a21909395",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
@@ -37,7 +39,7 @@
     "app/initial_stock.php": "f1d643f08804e7d6374b174204059981c74ccf526f349cbea0fcb6b8755b1d35",
     "app/inventory_integrity_v708.php": "3adc5fffe4ed10ef9fb287e3034fb3c3792ef5ad8fc12bcb58c19b3393a3d131",
     "app/inventory.php": "165939a74681caba20e65847097dcb37ddda655279cd92b9c5a1fbf74d0a06a5",
-    "app/layout.php": "4dc1cc3082c81ab431395552c386e2720df6ba91ea63a4906fecf349ef2eb621",
+    "app/layout.php": "5d3c9a059693d3b7aebd65756d2507a395154c2e9ffec252fbfb02e851f598b5",
     "app/notifications_v699.php": "3f7ec9fb3d15adb560ffc353201dc32e9203372cd710c42fbd3c17b669e9a8ed",
     "app/opening_balance.php": "97ecad0cf25a7cbc61aed4e7b2718f33afe8a904110f9bdc8bac4b8200925070",
     "app/packaging_v611.php": "c81f6e0ed2c1f602f091098cefa52755af46206a162be60f7a867954c603e743",
@@ -76,7 +78,7 @@
     "app/workflow_integrity_v718.php": "3c714435a25f59994ce31e198e28e29161f1a94a3e44128123599c95b0595b19",
     "app/xlsx_writer.php": "7865c82a557569b5812a9625daeebba1e21b0db6dfda0ddcb4abc07e78ac1117",
     "assets/adjustments_v67.css": "223e5fe32e56a18df48653cc53af7833221eb90291f1ff8cfcc8dba6a8df6afc",
-    "assets/adjustments_v67.js": "25501903bf702c7fe9e49857fd4bf5eca091b6a14a9b6fa329cbbb14c64d8140",
+    "assets/adjustments_v67.js": "f4d141f7df74c8db19d5da9e6c217fd208ddbe000bb08b275ddea0452a55162e",
     "assets/app.css": "3f31762beada6a114f4719aebf4c6568f4c8f9ed411d3c79a4e877e6dbc68074",
     "assets/app.js": "d36d9e252c573f546fc11e878a59c73c797254fa56406dc2060ce9cf1d06bc04",
     "assets/apple-touch-icon.png": "105ffd752bf2ed5fd5b93bfbcba417921a1376c13a28d849ef9d5a612a769607",
@@ -199,7 +201,7 @@
     "pages/account.php": "58075ce68f0f45a1212af9cc79f69d5ecd82514f7f7ae312359e6f645c8ad986",
     "pages/activity.php": "80e646f472cbb12cfb99d97ba64da8d884cbb6b99ee1db1758914092b8df4463",
     "pages/adjustment.php": "06aed6002219e387e013e02f1fcae7031656f7b82166b966865ac536a8e03327",
-    "pages/adjustments.php": "81872dd5756e88d70624514958f00c3f95f58d2ccd762b0043fee54895d3b64b",
+    "pages/adjustments.php": "720e4cafb0e5dcb3b030a6e41787095f53ba8daecf5d0a9cb37f106d6e086a20",
     "pages/approvals.php": "05c9b7bb8df1e06c556311f78e2d22bdd25f95d75889617b84fb2221d7834edc",
     "pages/audit.php": "5a4d29f875dc5bf33b34a38b43900262cedc3dcd5a36ce95e45e42acc7f893b7",
     "pages/audits.php": "5254e451b5c9c9b0fca46468290f08b48bde915964a0d105ba325b683c6a8215",
@@ -261,7 +263,7 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "4fd1a68c13f2ffea3caac984621c6e1cc25fa4ae5a371c8cc48842c28042dc55",
+    "README.md": "134a8b2bb1f03fc28d9b3e4e5cd25d30908113e8d0b61c5468f550115aa0a83e",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
@@ -392,7 +394,8 @@
     "upgrade_v7_21.php": "99830270fcb71e0f4138176a26f9a812804a413bf04a300e9eb4390df9abf704",
     "tests/adjustment_save_v722.test.js": "0f843433905496989a977abc9f0c945767e4c9b37dab5a569dc964064c8b73cd",
     "tests/adjustment_direct_post_v723.test.php": "c4fd6e5aafe919a0c5cf944cc6ef2c2ec2b95e26583c3a9b90e3133ddbbca7d0",
-    "tests/adjustment_detail_v724.test.js": "6b083b317d98aee681a721d57989f4c201b76d2626bcc1a634aa264d5de40810"
+    "tests/adjustment_detail_v724.test.js": "6b083b317d98aee681a721d57989f4c201b76d2626bcc1a634aa264d5de40810",
+    "tests/adjustment_batch_options_v725.test.js": "6f973728aa2a99b28555e16cf4cba5533197e356a82c950bd550aea07d545c3c"
   },
   "preexisting_missing_snapshot_files": [],
   "changed_test_files": []
