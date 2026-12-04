@@ -1,15 +1,20 @@
 {
-  "version": "7.35",
-  "base_version": "7.34",
+  "version": "7.36",
+  "base_version": "7.35",
   "date": "2026-12-04",
-  "release_name": "AI Vision password and save button spacing",
-  "source_files_included": 390,
+  "release_name": "Packing Slip sales-order date detection",
+  "source_files_included": 391,
   "changed_runtime_files": [
-    "assets/ai_vision_v734.css",
+    "assets/receipt_date_v623.js",
+    "assets/receipt_v611.js",
+    "assets/receipt_ai_v734.js",
+    "app/receipt_v611.php",
     "app/layout.php"
   ],
   "new_runtime_files": [],
-  "new_test_files": [],
+  "new_test_files": [
+    "tests/packing_sales_order_date_v736.test.js"
+  ],
   "new_documentation_files": [
     "README.md"
   ],
@@ -17,7 +22,7 @@
   "prior_migration_if_pending": "Complete v7.26 and earlier pending upgrades",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "Scoped CSS spacing fix and stylesheet cache bust; live visual check pending.",
+  "notes": "Actual IF005429 PDF text/coordinates checked; parser tests passed. No extra AI API calls; live browser and provider verification pending.",
   "files": {
     ".gitignore": "60618b5b1e63ea40406ecae5e20e0d31c007c538c7138fb693b434dcb12299a5",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
@@ -36,7 +41,7 @@
     "app/initial_stock.php": "f1d643f08804e7d6374b174204059981c74ccf526f349cbea0fcb6b8755b1d35",
     "app/inventory_integrity_v708.php": "39aaceda445ba5df27fe66e19df0878c0edbaeb8dda0ceb326cd03ccc2ee25e0",
     "app/inventory.php": "165939a74681caba20e65847097dcb37ddda655279cd92b9c5a1fbf74d0a06a5",
-    "app/layout.php": "3c8d38948f6a97b7027b15539eb43be4332c235124320535654777e266f36fdc",
+    "app/layout.php": "ff63cb88b57bbc321450720d9bdac44ef162e55fb98100939368040fe84aaf4a",
     "app/notifications_v699.php": "9ca8b5c983a2b2e809aada0dc3b4d04dc1df754cd9efa36cc500f7ef56f95b0e",
     "app/opening_balance.php": "97ecad0cf25a7cbc61aed4e7b2718f33afe8a904110f9bdc8bac4b8200925070",
     "app/packaging_v611.php": "c81f6e0ed2c1f602f091098cefa52755af46206a162be60f7a867954c603e743",
@@ -49,7 +54,7 @@
     "app/product_manual_review_v681.php": "64c3ee5d3894716fc559a0eb7ce17c66ef429e6fef26bdffc2f820870671ee11",
     "app/product_workflow_v56.php": "dde02eca131d8ca56c9af86a5e2332dc1121b772b6edece0893371fb660cda86",
     "app/receipt_replacement_v708.php": "49d1b6f04d09fdc830981cbb99e3f32edce6fa6efee0c31fcd6c4fb8e7cea0fd",
-    "app/receipt_v611.php": "86209777bafda63fe2c66057cd74b970969616c6e7edb2ad0d17fa55097d1e4e",
+    "app/receipt_v611.php": "5662733fafb3834064b3d0e5882592bbc5e68a65c3d7ddc6f1b6cd170177ce19",
     "app/release_availability_v694.php": "b8e67d8ca14f082e99071cf2a9ded978ad026fa49ad7af30b69b54ac9630b67f",
     "app/report_excel_parts_v674/_rels/.rels": "c545941ba36c15fcdce4ae4568c663f3ced1a2226ad5082d3fd66b178bfac11a",
     "app/report_excel_parts_v674/[Content_Types].xml": "ba5af858089dd3357b4e4408a86694ff0a62ec37f21ef57a3a09544dc0ab18c4",
@@ -126,7 +131,7 @@
     "assets/receipt_camera_v637.js": "cf24a506fafbfe349973c52b696c187d604f28623a2819ee1d96a67cab84acb6",
     "assets/receipt_compact_v625.css": "7220d79011141f6d1dc383e67c2ad3ae16f832091ce11dea4409e2ca842b6203",
     "assets/receipt_count_v619.js": "830c912fc82be8900f65a5cc683fe450348125399ced2062c81ef3eeb268515e",
-    "assets/receipt_date_v623.js": "e23ea4c4cf96ab787721de592ddbfe1c6c9867fdebd322b39ff009e2aa7df7f7",
+    "assets/receipt_date_v623.js": "49347127348c1bc33e42f90cefc19a2597e9812a4bb32c7f591ecf3026545874",
     "assets/receipt_image_quality_v620.css": "3f6468d89d0fc08c791a1febc89548d10063e20d9cce4323a64888ddeeea038c",
     "assets/receipt_image_quality_v620.js": "5e3e0516142646b7909cf2f021c20932c544a1341fc8abd1cb50f643604ef04e",
     "assets/receipt_invoice_v656.js": "736a10a97646552fba3d5cd2746b5cf6e1822e7b498c3f32e66fbbc9e71a2ba4",
@@ -145,7 +150,7 @@
     "assets/receipt_templates_v635.js": "4c5555e4ec8acb827de58a346e790a3efc50ce786c8b3792b8ca06a19aedfb34",
     "assets/receipt_ui_v614.css": "bc8d9af6431503cc10206de0d24fff38f4900f5d6fe4dc1673ebe510c82ca0c7",
     "assets/receipt_v611.css": "636e07df6913bca147d6caea1e9000f2bd5dafa57cac1ee0dcff14ace0227c7e",
-    "assets/receipt_v611.js": "b56f9971857931e9007f13a643d87ea1bf7d9194b7d738f8af2dd821b70bc2b1",
+    "assets/receipt_v611.js": "5750e6321353e3c332f547caef12974f8ac315b8ee1fe6fb710b0da12a557833",
     "assets/receiving_entry_v623.css": "f4539c49f8349bbabb315b6cf162f7a2d78f1b6ebbd6dc7df674fd86e70885ee",
     "assets/receiving_entry_v623.js": "28fe43460bfc386fbd090a6892c48cd503b507e45fcba0c66a9f45e67af58440",
     "assets/receiving_reset_v626.css": "7b00cf8d461381ac2c5dc0246cd1956c9c389ab74795fd2b6e8629096b806e81",
@@ -260,7 +265,7 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "73f65e08fb14ccb290a7acc2f7b2b3f4facb1d5914644a9c8aee7a5dd136af9f",
+    "README.md": "da0cbb4d50262b44ac950de6afc46557a4e571417c5edee60117b169c2911603",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
@@ -404,11 +409,12 @@
     "app/ai_vision_v734.php": "32d29ab11fce82637e339d3db340396cd0c36c85486de8560b6b9dfdf87ba917",
     "ai_vision_api.php": "4e432cc6174d45e3f4d6c4a7eb5cf8933c46bd45febb9a1e4bf4f6cccef448b9",
     "pages/ai_vision.php": "eaa6a92c198295b6fab6e64f5e7be41d0bef82957a1b6c51883da1fec1478b29",
-    "assets/receipt_ai_v734.js": "8266d71243839ed685a7f7c634f8dadc283e833675c234f9d7fdd6a58f4244de",
+    "assets/receipt_ai_v734.js": "01e7c4aef1a3815839effbf6b59c0a00144ace85ed7a25ad057391eb18755a65",
     "assets/ai_vision_admin_v734.js": "3bf6ca46863cd816e456a1419002da2c80e44d335588f03975788079da72075e",
     "assets/ai_vision_v734.css": "1a92270fc5331dd786736d3ffda2979c6e8a6213c60ee91299d00fa2f0b73d45",
     "tests/ai_vision_v734.test.js": "012c77d0a2f03dfea46926278ea2b8612f98dbd13c8852823fc9d2929761404e",
-    "tests/ai_vision_v734.test.php": "5e46c5e8eeb04295e329826c8f8017d47ca579d4a50ec524b9ea0a61ac868131"
+    "tests/ai_vision_v734.test.php": "5e46c5e8eeb04295e329826c8f8017d47ca579d4a50ec524b9ea0a61ac868131",
+    "tests/packing_sales_order_date_v736.test.js": "ddf8f51bf46a51ecc6295fc747edd3e44d1c46bd7cd9aa1f26d90324555fcf90"
   },
   "preexisting_missing_snapshot_files": [],
   "changed_test_files": []

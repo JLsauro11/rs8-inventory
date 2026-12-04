@@ -1,0 +1,27 @@
+'use strict';
+const assert=require('node:assert/strict');
+const dates=require('../assets/receipt_date_v623.js');
+const actual='Packing Slip\nIF005429\nDynamix Performance Blue Corporation SO-DYNMX-000088\nPurok 3 Mellgrito St., Rizal 11/21/2026\nSantiago City ISBL 3311\nPhilippines\nShip To\nRS8 Moto Corp\nCaloocan Metro Manila 1400\nPhilippines\nItem Ordered Shipped\nRs8 Redlak N-Max/Aerox V2/V3 576 576\nRs8 Redlak N-Max/Aerox V2/V3\n1 of 1';
+const read=(s,ref='IF005429',options)=>dates.extractDocumentDate(s,'packing_slip',ref,options);
+assert.equal(read(actual).value,'2026-11-21');
+assert.equal(read('Packing Slip\nIF005429\nSO-DYNMX-000088\n11/21/2026').value,'2026-11-21');
+assert.equal(read(actual.replace('SO-DYNMX-000088','SO-OTHERCO-123456').replace('11/21/2026','12/3/2026')).value,'2026-12-03');
+assert.equal(read(actual,'IF005430').value,'');
+assert.equal(read(actual.replace('SO-DYNMX-000088','TO-OTHER-000088')).value,'');
+assert.equal(read(actual.replace('11/21/2026','DUE DATE 11/21/2026')).value,'');
+assert.equal(read(actual.replace('11/21/2026','11/31/2026')).value,'');
+assert.equal(read('Packing Slip\nIF005429\nShip To\nSO-DYNMX-000088\n11/21/2026\nItem Ordered Shipped').value,'');
+assert.equal(read('Packing Slip\nIF005429\nItem Ordered Shipped\nSO-DYNMX-000088\n11/21/2026').value,'');
+assert.equal(read('Packing Slip\nIF005429\nSO-DYNMX-000088\n11/2X/2026\n12/21/2026').value,'');
+// Actual extracted PDF span origins; source stream order is not visual order.
+const spans=[['Packing Slip',376.11,69.60,156.92,27],['IF005429',376.11,101.80,68.53,15],['Dynamix Performance Blue Corporation',40.8,118.65,169,9],['SO-DYNMX-000088',376.11,118.65,80.47,9],['Purok 3 Mellgrito St., Rizal',40.8,134.10,110.02,9],['Santiago City ISBL 3311',40.8,143.10,99,9],['Philippines',40.8,152.10,46.26,9],['11/21/2026',376.11,134.10,47.81,9],['1 of 1',36,742.40,20.86,9],['Ship To',40.8,196.20,28.81,9],['RS8 Moto Corp',40.8,206.65,62.97,9],['Caloocan Metro Manila 1400',40.8,215.65,120.46,9],['Philippines',40.8,224.65,46.26,9],['Item',40.8,252.10,19.15,9],['Ordered',377.92,252.10,33.18,9],['Shipped',539.12,252.10,31.98,9],['576',395.68,272.15,15.42,9]];
+const words=spans.flatMap(([raw,x,y,width,h])=>[...raw.matchAll(/\S+/g)].map(m=>({text:m[0],bbox:{x0:x+width*m.index/raw.length,x1:x+width*(m.index+m[0].length)/raw.length,y0:y-h/2,y1:y+h/2}})));
+const header=dates.packingPdfHeaderLines(words);
+assert.ok(header.includes('SO-DYNMX-000088'));assert.ok(header.includes('11/21/2026'));assert.ok(!header.includes('576'));
+const missing=actual.replace('11/21/2026','');
+assert.equal(read(missing).value,'');
+assert.equal(read(missing,'IF005429',{packingPdfHeaders:[header]}).value,'2026-11-21');
+assert.equal(read(actual.replace('11/21/2026','11/22/2026'),'IF005429',{packingPdfHeaders:[header]}).ambiguous,true);
+assert.equal(read(actual,'IF005429',{packingPdfHeaders:[header.replace('IF005429','IF005430')]}).value,'');
+assert.equal(dates.extractDocumentDate('Sales Invoice\nINV-RS8-123456\n10/20/2026\n11/20/2026\nQuantity Item','invoice','INV-RS8-123456').value,'2026-10-20');
+console.log('PASS sales-order date variants, original PDF text coordinates, conflict and due-date guards');

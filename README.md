@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.35
+# RS8 Inventory Control v7.36
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -157,3 +157,7 @@ Provider docs: https://ai.google.dev/gemini-api/docs/rate-limits ; https://ai.go
 ## v7.35 — AI Vision form spacing
 
 Adds a 16px top margin to the AI Vision Save Configuration button, separating it from the Admin password input on desktop and mobile. CSS-only layout change with cache bust; no AI, authentication, quota, database or inventory logic changes.
+
+## v7.36 — Packing Slip sales-order date detection
+
+Recognizes complete SO sales-order header numbers near the matching official IF reference, including the Dynamix layout, without hardcoding a document number or date. Retains previous TO families and invoice/date rules. Embedded PDF text coordinates provide additional date evidence after successful AI extraction (including cached results), without an extra AI request. Conflicting dates require review. No migration/reset. Live browser verification pending.

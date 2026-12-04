@@ -101,7 +101,14 @@
            }
            if(independentMismatch&&adjusted>0&&adjusted<=250)prepared.count={...prepared.count,count:adjusted,basis:'Independent embedded PDF table row evidence (review required)'};
          }
-         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch};
+         // Original PDF text only corroborates metadata after successful AI
+         // extraction. Never modify the authenticated AI transcription.
+         let packingPdfHeaders=[];
+         if(result.type==='packing_slip'&&reader?.readPackingDateHeaders){
+           try{packingPdfHeaders=await reader.readPackingDateHeaders();}catch(error){}
+           check();
+         }
+         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders};
          // A structurally complete draft with illegible cells may be compared
          // with the next provider. Never mix quantities or row indices.
          const penalty=r=>Number(r.result.needs_review||0)+(r.independentMismatch?1000:0);

@@ -188,7 +188,10 @@ document.addEventListener('DOMContentLoaded', () => {
        return detected?.confidence==='high'&&Number.isSafeInteger(detected.count)&&detected.count>0?detected.count:null;
      });
    }
-   return {numPages:pdf.numPages,readEvidence,async renderPage(n){
+   return {numPages:pdf.numPages,readEvidence,async readPackingDateHeaders(){
+     if(!evidence.length)await readEvidence('packing_slip');
+     return evidence.map(words=>window.RS8ReceiptDate?.packingPdfHeaderLines(words)||'').filter(Boolean);
+   },async renderPage(n){
      const page=await pdf.getPage(n),unit=page.getViewport({scale:1});
      const scale=Math.min(2.5,2100/Math.max(unit.width,unit.height),Math.sqrt(3600000/(unit.width*unit.height)));
      const viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
@@ -303,7 +306,8 @@ document.addEventListener('DOMContentLoaded', () => {
       uploadDate.value='';if(manualTimePanel)manualTimePanel.hidden=true;
       renderDocumentDate();return;
     }
-    const found=window.RS8ReceiptDate.extractDocumentDate(text,docType.value,ref.value,{focusedHeader:detectedTemplate?.variant==='printed_delivery'?'':softHeaderDateEvidence});
+    const found=window.RS8ReceiptDate.extractDocumentDate(text,docType.value,ref.value,{focusedHeader:detectedTemplate?.variant==='printed_delivery'?'':softHeaderDateEvidence,
+      packingPdfHeaders:aiDraftSignature===ocr.value?aiDraft?.packingPdfHeaders:[]});
     const printed=detectedTemplate?.variant==='printed_delivery'&&sourceMethod==='camera';
     const fallbackAllowed=!found.value&&templateApproved&&!stagedDocument&&
       (docType.value==='invoice'||docType.value==='packing_slip');
@@ -316,7 +320,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(heading)heading.textContent=printed?'TIME date unreadable by OCR':'Document date unreadable by OCR';
       if(tagline)tagline.textContent='Enter the date from the original document above';
       if(hint)hint.textContent=printed?'Read the exact date beside TIME on the printed Delivery Form. Do not copy DUE DATE.':
-        'Read the issue/document date immediately below the official reference on the original '+(docType.value==='packing_slip'?'Packing Slip, directly below TO-RS8 or TO-RDSPD.':'Sales Invoice.');
+        'Read the issue/document date immediately below the official reference on the original '+(docType.value==='packing_slip'?'Packing Slip, below its transfer or sales-order reference.':'Sales Invoice.');
       if(attestText)attestText.textContent=printed?'I personally verified this date beside TIME on the original, not DUE DATE.':
         'I personally verified this document date against the original source.';
     }
