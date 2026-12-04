@@ -387,7 +387,7 @@ function rs8_ai_cache_put(string $sha,string $source,array $result): void {
     $files=glob(rs8_ai_dir().'/cache_*.json')?:[];
     foreach($files as $file)if(is_file($file)&&filemtime($file)<time()-RS8_AI_CACHE_TTL)@unlink($file);
 }
-function rs8_ai_grant_proof(string $sha,string $source,array $result): string {
+function rs8_ai_grant_proof(string $sha,string $source,array $result,bool $isPdf=false): string {
     // Bound to authenticated session, exact original bytes, type and raw
     // transcription. A new manual entry or existing approved draft is unchanged.
     $now=time();$proofs=$_SESSION['rs8_ai_proofs']??[];
@@ -395,7 +395,7 @@ function rs8_ai_grant_proof(string $sha,string $source,array $result): string {
     $textHash=hash('sha256',$result['text']);
     // Different model results can have identical transcriptions.
     $proofId=bin2hex(random_bytes(16));
-    $proofs[$sha.':'.$textHash.':'.$proofId]=['expires'=>$now+28800,'type'=>$result['type'],'reference'=>$result['reference'],'source'=>$source,'text_hash'=>$textHash,'count_review'=>!empty($result['count_mismatches'])];
+    $proofs[$sha.':'.$textHash.':'.$proofId]=['expires'=>$now+28800,'type'=>$result['type'],'reference'=>$result['reference'],'source'=>$source,'text_hash'=>$textHash,'count_review'=>!empty($result['count_mismatches']),'pdf_row_count'=>$isPdf?(int)($result['row_count']??0):0];
     $_SESSION['rs8_ai_proofs']=array_slice($proofs,-30,null,true);
     return $proofId;
 }
@@ -410,8 +410,16 @@ function rs8_ai_assert_proof(string $path,string $type): void {
     $p=is_string($hash)?($_SESSION['rs8_ai_proofs'][$key]??null):null;
     if(!is_array($p)||($p['expires']??0)<time()||($p['type']??'')!==$type||!hash_equals((string)$p['text_hash'],hash('sha256',$snapshot)))
         throw new RuntimeException('AI Vision verification is missing or expired for this original file. Re-scan it before saving.');
-    if(!empty($p['count_review'])&&($_POST['receipt_ai_count_verified']??'')!=='yes')
-        throw new RuntimeException('AI item count differs from the extracted rows. Recount the original document and confirm the product-line total before saving.');
+    if(!empty($p['count_review'])&&($_POST['receipt_ai_count_verified']??'')!=='yes'){
+        // Browser PDF corroboration is not server-side PDF parsing. Bind the
+        // count to the authenticated extraction of this exact PDF and require
+        // the operator's final items/count/pages attestation as before.
+        $pdfCount=(int)($p['pdf_row_count']??0);
+        $claimed=$_POST['receipt_ai_pdf_count_verified']??null;
+        $expected=$_POST['receipt_document_line_count']??null;
+        if($pdfCount<1||$pdfCount>250||!is_string($claimed)||!is_string($expected)||$claimed!==(string)$pdfCount||$expected!==(string)$pdfCount||($_POST['receipt_pages_verified']??'')!=='yes')
+            throw new RuntimeException('AI item count differs from the extracted rows. Recount the original document and confirm the product-line total before saving.');
+    }
     // This is a scan proof, NOT an inventory authorization. Existing operator
     // reference corrections, all page/line confirmations and stock controls remain.
 }
@@ -436,7 +444,7 @@ function rs8_ai_extract(array $post,array $uploads): array {
     $sha=$original['sha'];$provider=rs8_ai_models()[$id]['provider'];
     if(($post['force']??'')!=='yes'){
         $cached=rs8_ai_cache_get($sha,$source,$total);
-        if($cached){$proofId=rs8_ai_grant_proof($sha,$source,$cached);return ['result'=>$cached,'cached'=>true,'proof_id'=>$proofId];}
+        if($cached){$proofId=rs8_ai_grant_proof($sha,$source,$cached,$original['mime']==='application/pdf');return ['result'=>$cached,'cached'=>true,'proof_id'=>$proofId];}
     }
     if($provider==='gemini'){
         $pages=rs8_ai_validate_pages(rs8_ai_call($id,[$original],rs8_ai_prompt(1,$total,$total,$source),$total),1,$total,$total,$source);
@@ -475,6 +483,6 @@ function rs8_ai_extract(array $post,array $uploads): array {
     $state=rs8_ai_status();if(empty($state['approved']))throw new RS8AIError('AI processing approval was withdrawn.','setup');
     // Browser-rendered pixels cannot independently be bound to the source PDF by this host.
     if($provider!=='groq'||$original['mime']!=='application/pdf')rs8_ai_cache_put($sha,$source,$result);
-    $proofId=rs8_ai_grant_proof($sha,$source,$result);
+    $proofId=rs8_ai_grant_proof($sha,$source,$result,$original['mime']==='application/pdf');
     return ['result'=>$result,'cached'=>false,'proof_id'=>$proofId];
 }

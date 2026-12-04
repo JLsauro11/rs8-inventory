@@ -423,13 +423,13 @@ function rs8_receipt_widget(string $direction,int $replacementId=0): string {
        </article></template>
        <div class="rs8-intake-draft-action" data-rs8-request-area hidden>
         <p>Unmatched product? Review the original scanned document and save a pending product request. Supervisor/Admin approval is required before Receiving or Releasing can continue. No stock movement occurs now. Choose a warehouse first; Supplier Name is required only for the final Receiving entry.</p>
-        <label class="opening-attestation rs8-draft-attestation"><input type="checkbox" name="receipt_draft_confirmed" value="yes" data-rs8-draft-confirm><span>I compared the scanned item descriptions, quantities and document pages with the original. I understand this saves a pending request, not an inventory transaction.</span></label>
+        <label class="opening-attestation rs8-draft-attestation"><input type="checkbox" name="receipt_draft_confirmed" value="yes" data-rs8-draft-confirm><span>I compared the scanned item descriptions, quantities, product-line count and document pages with the original. I understand this saves a pending request, not an inventory transaction.</span></label>
         <button class="btn secondary" type="button" data-rs8-save-draft>Request New Product &amp; Save Draft</button>
        </div>
-       <label class="opening-attestation" data-rs8-transaction-attestation><input type="checkbox" data-rs8-review-confirm><span>I verified all items, quantities, and document pages.</span></label><input type="hidden" name="receipt_pages_verified" data-rs8-pages-verified value="">
+       <label class="opening-attestation" data-rs8-transaction-attestation><input type="checkbox" data-rs8-review-confirm><span>I verified all items, quantities, product-line count, and document pages.</span></label><input type="hidden" name="receipt_pages_verified" data-rs8-pages-verified value="">
        
       </div>
-      <input type="hidden" name="receipt_ocr_snapshot" value="" data-rs8-ocr-snapshot><input type="hidden" name="receipt_ai_proof_id" value="" data-rs8-ai-proof>
+      <input type="hidden" name="receipt_ocr_snapshot" value="" data-rs8-ocr-snapshot><input type="hidden" name="receipt_ai_proof_id" value="" data-rs8-ai-proof><input type="hidden" name="receipt_ai_pdf_count_verified" value="" data-rs8-ai-pdf-count>
       <input type="hidden" name="receipt_verified" value="" data-rs8-receipt-verified>
       <input type="hidden" name="receipt_line_audit" value="" data-rs8-receipt-audit>
       <div class="rs8-receipt-applied" data-rs8-receipt-applied hidden>Verified items added. Ready to create transaction.</div>

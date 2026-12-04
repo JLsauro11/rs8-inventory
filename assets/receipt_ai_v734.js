@@ -89,11 +89,15 @@
          const result=response?.result;
          if(result?.page_count!==number)throw Error('AI page count does not match the original.');
          const prepared=format(result,products,source,inspector);
-         let independentMismatch=false;
-         if(reader?.readEvidence&&Array.isArray(result.page_counts)&&result.page_counts.length===number){
-           const evidence=await reader.readEvidence(result.type);check();
+         let independentMismatch=false,pdfVerification=null;
+         if(reader?.readIndependent){
+           try{pdfVerification=await reader.readIndependent(result,products);}catch(_){}
+           check();
+         }
+         if((pdfVerification||reader?.readEvidence)&&Array.isArray(result.page_counts)&&result.page_counts.length===number){
+           const evidence=pdfVerification?.pageCounts||await reader.readEvidence(result.type);check();
            let adjusted=result.row_count;
-           for(let i=0;i<number;i++)if(Number.isSafeInteger(evidence[i])&&evidence[i]>0&&evidence[i]!==result.page_counts[i]){
+           for(let i=0;i<number;i++)if(Number.isSafeInteger(evidence[i])&&(pdfVerification?evidence[i]>=0:evidence[i]>0)&&evidence[i]!==result.page_counts[i]){
              adjusted+=evidence[i]-result.page_counts[i];independentMismatch=true;
            }
            if(independentMismatch&&adjusted>0&&adjusted<=250)prepared.count={...prepared.count,count:adjusted,basis:'Independent embedded PDF table row evidence (review required)'};
@@ -106,8 +110,10 @@
            check();
          }
          const countMismatches=Array.isArray(result.count_mismatches)?result.count_mismatches:[];
-         const countReview=independentMismatch||countMismatches.length>0;
-         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,proofId:response.proof_id||''};
+         const pdfCountReconciled=countMismatches.length>0&&pdfVerification?.matches===true&&!independentMismatch&&pdfVerification.total===result.row_count;
+         const countReview=independentMismatch||(countMismatches.length>0&&!pdfCountReconciled);
+         if(pdfCountReconciled)prepared.count={...prepared.count,count:pdfVerification.total,basis:'Verified against original digital PDF product rows',confidence:'high'};
+         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,pdfCountReconciled,proofId:response.proof_id||''};
          // One usable extraction per upload. Page coverage, template and
          // identity must pass validation; at least one product name must
          // be readable. Missing quantities, unmatched products, unknown

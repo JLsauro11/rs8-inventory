@@ -164,23 +164,29 @@ document.addEventListener('DOMContentLoaded', () => {
    lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
    const loading=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false});
    const pdf=await loading.promise;
-   const evidence=[];
+   const evidence=[],digitalPages=[];
    async function readEvidence(type){
      if(!evidence.length){
        for(let n=1;n<=pdf.numPages;n++){
          try{
-           const page=await pdf.getPage(n),content=await page.getTextContent(),view=page.getViewport({scale:1}),words=[];
+           const page=await pdf.getPage(n),content=await page.getTextContent(),view=page.getViewport({scale:1}),words=[],cells=[],lines=new Map();
            for(const cell of content.items||[]){
              const raw=String(cell.str||'');if(!raw.trim())continue;
              const x=Number(cell.transform?.[4]??0),y=view.height-Number(cell.transform?.[5]??0);
              const width=Math.max(1,Number(cell.width??raw.length*7)),h=Math.max(7,Math.abs(Number(cell.transform?.[3]??cell.height??12)));
+             cells.push({text:raw,x0:x,x1:x+width,y,h});
+             const baseline=Math.round(y/4)*4;
+             if(!lines.has(baseline))lines.set(baseline,[]);
+             lines.get(baseline).push({x,raw});
              for(const m of raw.matchAll(/\S+/g)){
                const start=m.index/Math.max(1,raw.length),end=(m.index+m[0].length)/Math.max(1,raw.length);
                words.push({text:m[0],confidence:100,bbox:{x0:x+width*start,x1:x+width*end,y0:y-h/2,y1:y+h/2}});
              }
            }
+           const text=[...lines].sort((a,b)=>a[0]-b[0]).map(([,v])=>v.sort((a,b)=>a.x-b.x).map(c=>c.raw).join(' ')).join('\n');
+           digitalPages.push({text,words,cells,digital:!!cells.length,width:view.width,height:view.height});
            evidence.push(words);
-         }catch(error){evidence.push([]);}
+         }catch(error){evidence.push([]);digitalPages.push({text:'',words:[],cells:[],digital:false});}
        }
      }
      return evidence.map(words=>{
@@ -188,7 +194,38 @@ document.addEventListener('DOMContentLoaded', () => {
        return detected?.confidence==='high'&&Number.isSafeInteger(detected.count)&&detected.count>0?detected.count:null;
      });
    }
-   return {numPages:pdf.numPages,readEvidence,async readPackingDateHeaders(){
+   async function readIndependent(result,products){
+     if(!evidence.length)await readEvidence(result.type);
+     const spatial=window.RS8ReceiptSpatial;
+     if(result.type==='packing_slip'){
+       async function raster(index){
+         const p=await pdf.getPage(index+1),viewport=p.getViewport({scale:1}),canvas=document.createElement('canvas');
+         canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+         try{
+           const context=canvas.getContext('2d',{willReadFrequently:true});
+           if(!context||canvas.width<1||canvas.height<1||canvas.width*canvas.height>4000000)throw Error('PDF dimensions');
+           await p.render({canvasContext:context,viewport,background:'#ffffff'}).promise;
+           return {width:canvas.width,height:canvas.height,data:context.getImageData(0,0,canvas.width,canvas.height).data};
+         }finally{canvas.width=0;canvas.height=0;}
+       }
+       for(const candidate of spatial?.packingHeaderOnlyCandidates?.(digitalPages)||[]){
+         try{
+           const a=await raster(candidate.source),b=await raster(candidate.index);
+           digitalPages[candidate.index].headerOnlyVerified=a.width===b.width&&a.height===b.height&&spatial.packingHeaderOnlyRaster(a.data,b.data,b.width,b.height,candidate);
+         }catch(_){digitalPages[candidate.index].headerOnlyVerified=false;}
+       }
+     }else if(result.type==='invoice'){
+       const ops=Object.entries(lib.OPS||{}).filter(([name])=>/paint(?:.*Image|.*XObject)|beginInlineImage|beginImageData/i.test(name)).map(([,id])=>id);
+       for(const [i,p] of digitalPages.entries())if(window.RS8ReceiptInvoice?.isSummaryOnlyPage(p.text)){
+         try{
+           const list=await (await pdf.getPage(i+1)).getOperatorList();
+           p.noImageContent=ops.length>0&&Array.isArray(list.fnArray)&&!list.fnArray.some(op=>ops.includes(op));
+         }catch(_){p.noImageContent=false;}
+       }
+     }
+     return window.RS8ReceiptPdfVerify?.compare(digitalPages,result,products)||null;
+   }
+   return {numPages:pdf.numPages,readEvidence,readIndependent,async readPackingDateHeaders(){
      if(!evidence.length)await readEvidence('packing_slip');
      return evidence.map(words=>window.RS8ReceiptDate?.packingPdfHeaderLines(words)||'').filter(Boolean);
    },async renderPage(n){
@@ -384,13 +421,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const countReviewDetail=widget.querySelector('[data-rs8-ai-count-detail]');
   const countAttest=widget.querySelector('[data-rs8-ai-count-attest]');
   const aiProof=widget.querySelector('[data-rs8-ai-proof]');
-  function countReviewRequired(){return !stagedDocument&&!!aiDraft?.countReview;}
+  const pdfCountProof=widget.querySelector('[data-rs8-ai-pdf-count]');
+  function countReviewRequired(){return !stagedDocument&&!!(aiDraft?.countReview||(aiDraft?.pdfCountReconciled&&countManuallyEdited));}
+  function syncPdfCountProof(){if(pdfCountProof)pdfCountProof.value=aiDraft?.pdfCountReconciled&&!countReviewRequired()&&integer(docLineCount?.value)===aiDraft.result.row_count?String(aiDraft.result.row_count):'';}
   function countReviewConfirmed(){return !countReviewRequired()||!!(countManuallyEdited&&countAttest?.checked);}
   function resetCountReview(){
     if(countReviewPanel)countReviewPanel.hidden=true;
     if(countReviewDetail)countReviewDetail.textContent='';
     if(countAttest){countAttest.checked=false;countAttest.disabled=true;}
     if(aiProof)aiProof.value='';
+    if(pdfCountProof)pdfCountProof.value='';
   }
   countAttest?.addEventListener('change',()=>{invalidate();reconcile();});
   const reconcileStatus=widget.querySelector('[data-rs8-reconcile-status]');
@@ -534,7 +574,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const metadata=widget.querySelector('[data-rs8-document-metadata]');
   const scanAgain=widget.querySelector('[data-rs8-scan]');
   function invalidate(){
-    verified.value='';audit.value='';if(pagesVerified)pagesVerified.value='';applied.hidden=true;
+    verified.value='';audit.value='';if(pagesVerified)pagesVerified.value='';if(pdfCountProof)pdfCountProof.value='';applied.hidden=true;
     // Draft verification is independent from final stock-transaction verification.
     if(draftConfirmed)draftConfirmed.checked=false;
     if(confirmed.checked)confirmed.checked=false;
@@ -676,7 +716,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // the count to current cards; all edits invalidate previously applied stock.
   function syncCountAfterReviewAction(action,beforeRows){
     const afterRows=items.querySelectorAll('[data-rs8-review-row]').length;
-    if(!docLineCount||countReviewRequired())return; // never auto-adjust an independently recounted total
+    if(!docLineCount||countReviewRequired()||aiDraft?.pdfCountReconciled)return; // preserve independent count
     const previous=docLineCount.value;
     const adjusted=window.RS8ReceiptReviewLineCount?.adjust(previous,beforeRows,afterRows,action);
     if(typeof adjusted==='string' && adjusted!==previous){
@@ -698,6 +738,11 @@ document.addEventListener('DOMContentLoaded', () => {
     countManuallyEdited=true;
     if(countAttest)countAttest.checked=false;
     if(countSource)countSource.textContent='Manual count. Compare against original.';
+    if(aiDraft?.pdfCountReconciled){
+      if(countReviewPanel)countReviewPanel.hidden=false;
+      if(countReviewDetail)countReviewDetail.textContent='The PDF-verified count was edited. Recount the original and confirm the correct total.';
+      if(countAttest)countAttest.disabled=false;
+    }
     invalidate();confirmed.checked=false;reconcile();
   });
   ocr?.addEventListener('input',()=>{aiDraft=null;aiDraftSignature='';aiScanAccepted=false;templateApproved=false;invalidate();confirmed.checked=false;status('The AI transcription changed. Scan the original again.',true);});
@@ -1316,6 +1361,7 @@ document.addEventListener('DOMContentLoaded', () => {
       columnDraft=output.count;columnSignature=ocr.value;
       templateApproved=true;detectedTemplate=output.template;aiScanAccepted=true;
       qualityNotice='Extracted using '+aiEngine.label(output.model)+(output.cached?' (cached identical file)':'')+'. '+r.page_count+' page(s); '+r.row_count+' product line(s). Verify all items, quantities, units and pages.';
+      if(output.pdfCountReconciled)qualityNotice+=' Product-line count reconciled against the original PDF. No separate recount required.';
       if(output.countReview)qualityNotice+=' Item count discrepancy: recount the original, reconcile every row and confirm the total before Apply.';
       if(output.parsed.missingUnits)qualityNotice+=' '+output.parsed.missingUnits+' item unit(s) need manual BOX / PCS verification.';
       showComparison(aiEngine.label(output.model)+(output.cached?' · cached result':' · AI Vision'),qualityNotice);
@@ -1464,7 +1510,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(direction==='outbound'&&!stagedDocument&&!ocrSnapshot?.value.trim()){
       status('The original scan text is missing. Scan again before submitting Releasing.',true);return false;
     }
-    audit.value=JSON.stringify(auditRows);verified.value='yes';if(pagesVerified)pagesVerified.value='yes';applied.hidden=false;
+    audit.value=JSON.stringify(auditRows);verified.value='yes';if(pagesVerified)pagesVerified.value='yes';syncPdfCountProof();applied.hidden=false;
     widget.dispatchEvent(new CustomEvent('rs8:receipt-applied',{bubbles:true,detail:{lines:rows.length}}));
     status(`${rows.length} invoice items verified and assigned to ${lineNodes.length} stock-condition line(s). Ready for approval submission.`);
     return true;
@@ -1535,7 +1581,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!snap){snap=document.createElement('input');snap.type='hidden';snap.name='receipt_ocr_snapshot';form.appendChild(snap);}
     snap.value=ocr.value.slice(0,60000);
     const dir=document.createElement('input');dir.type='hidden';dir.name='receipt_direction';dir.value=direction;form.appendChild(dir);
-    if(pagesVerified)pagesVerified.value='yes';
+    if(pagesVerified)pagesVerified.value='yes';syncPdfCountProof();
     action.value='product_intake_submit';form.noValidate=true;form.submit();
   });
   if(resume){
