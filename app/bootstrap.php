@@ -58,6 +58,7 @@ require_once __DIR__.'/system_reset.php';
 require_once __DIR__.'/system_maintenance.php';
 require_once __DIR__.'/packaging_v611.php';
 require_once __DIR__.'/receipt_v611.php';
+require_once __DIR__.'/ai_vision_v734.php';
 require_once __DIR__.'/supervisor.php';
 require_once __DIR__.'/inventory_integrity_v708.php';
 require_once __DIR__.'/receipt_replacement_v708.php';

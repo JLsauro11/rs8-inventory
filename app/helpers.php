@@ -11,7 +11,7 @@ function cfg(string $key, mixed $default = null): mixed {
  * It does not modify or overwrite any pre-existing uploaded files.
  */
 function rs8_private_storage_dir(string $subdir): string {
-    if (!in_array($subdir,['uploads','opening_imports','product_imports'],true)) {
+    if (!in_array($subdir,['uploads','opening_imports','product_imports','ai_vision'],true)) {
         throw new RuntimeException('Unrecognized private storage directory.');
     }
     $root=dirname(__DIR__).'/storage';

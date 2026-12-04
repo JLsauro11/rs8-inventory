@@ -235,6 +235,7 @@ function rs8_receipt_prepare(string $direction,int $location,array $products,arr
     if(strlen($ref)<3)throw new RuntimeException('Provide the official invoice or packing slip document reference (at least 3 characters).');
     $type=(string)($_POST['receipt_type']??'');
     rs8_receipt_assert_reference_type($type,$ref);
+    rs8_ai_assert_proof((string)$upload['tmp_name'],$type);
     // Validate operator attestation BEFORE saving the uploaded file so a
     // rejected date cannot leave an orphan document in private storage.
     $dateSource=rs8_receipt_date_origin($direction,$type);
@@ -315,11 +316,11 @@ function rs8_receipt_widget(string $direction,int $replacementId=0): string {
       <div class="rs8-receipt-heading"><strong>Invoice / Packing Slip document</strong><span class="rs8-receipt-head-tag">PDF · JPG · PNG · WebP</span></div>
       <?php if(is_role('admin')&&rs8_replacement_schema_ready()):?><details class="rs8-replacement-field" <?=$replacementId?'open':''?>><summary>Replace approved cancelled document (optional)</summary><p class="note">For an erroneous cancelled upload, not a new receipt or DR-only void. The corrected document must match its source reference or file.</p><label class="field"><span>Original transaction ID</span><input type="number" name="replacement_record_id" min="1" step="1" inputmode="numeric" value="<?=$replacementId?:''?>" placeholder="e.g. 19"></label></details><?php endif;?>
       <div class="rs8-file-pickers" aria-label="Upload a digital document or photograph a printed copy">
-        <button type="button" class="rs8-upload-tile rs8-click-tile" data-rs8-choose-file><span class="rs8-upload-icon" aria-hidden="true">↑</span><span class="rs8-upload-copy"><strong>Upload soft copy</strong><small data-rs8-file-name>Invoice / Packing Slip · Max 10 MB</small></span><span class="rs8-upload-action">Browse</span></button>
-        <button type="button" class="rs8-upload-tile rs8-camera-tile rs8-click-tile" data-rs8-open-camera><span class="rs8-upload-icon rs8-camera-icon" aria-hidden="true">▣</span><span class="rs8-upload-copy"><strong>Take photo</strong><small>Printed Invoice / Packing Slip / Delivery Form</small></span><span class="rs8-upload-action">Scan</span></button>
+        <button type="button" class="rs8-upload-tile rs8-click-tile" data-rs8-choose-file disabled><span class="rs8-upload-icon" aria-hidden="true">↑</span><span class="rs8-upload-copy"><strong>Upload soft copy</strong><small data-rs8-file-name>Invoice / Packing Slip · Max 10 MB</small></span><span class="rs8-upload-action">Browse</span></button>
+        <button type="button" class="rs8-upload-tile rs8-camera-tile rs8-click-tile" data-rs8-open-camera disabled><span class="rs8-upload-icon rs8-camera-icon" aria-hidden="true">▣</span><span class="rs8-upload-copy"><strong>Take photo</strong><small>Printed Invoice / Packing Slip / Delivery Form</small></span><span class="rs8-upload-action">Scan</span></button>
         <input type="file" name="receipt_file" accept="application/pdf,image/jpeg,image/png,image/webp" data-rs8-receipt-file aria-label="Upload invoice or packing slip" hidden>
       </div>
-      <p class="rs8-vision-status" data-rs8-vision-status data-state="idle" role="alert" aria-live="polite" hidden></p>
+      <div class="rs8-ai-status-actions"><p class="rs8-vision-status" data-rs8-vision-status data-state="idle" role="status" aria-live="polite">Checking AI Vision...</p><button type="button" class="btn light" data-rs8-ai-recheck>Check AI status</button></div>
       <section class="rs8-document-scanner" data-rs8-document-scanner role="dialog" aria-modal="true" aria-label="Auto-capture printed document" hidden>
         <div class="rs8-camera-header"><div><strong>Scan printed document</strong><small>Focus on readable text · auto-capture when stable</small></div><button type="button" class="rs8-camera-close" data-rs8-camera-close>✕ Close</button></div>
         <div class="rs8-camera-modes" role="group" aria-label="Camera scanning area">
@@ -357,7 +358,7 @@ function rs8_receipt_widget(string $direction,int $replacementId=0): string {
         <strong data-rs8-ocr-comparison-title>Automatic OCR comparison</strong>
         <p data-rs8-ocr-comparison-details></p>
       </section>
-      <details class="rs8-receipt-text-details" data-rs8-text-details><summary>Recognized text <span>View / edit</span></summary><label class="field"><span>OCR text</span><textarea data-rs8-ocr-text rows="4" maxlength="60000" placeholder="Correct the recognized text if necessary."></textarea></label><button type="button" class="btn secondary rs8-review-text-button" data-rs8-parse>Update items from text</button></details>
+      <details class="rs8-receipt-text-details" data-rs8-text-details><summary>AI source transcription <span>View</span></summary><label class="field"><span>Recognized source text (read only)</span><textarea data-rs8-ocr-text rows="4" maxlength="60000" readonly placeholder="The AI source transcription will appear here."></textarea></label><button type="button" class="btn secondary rs8-review-text-button" data-rs8-parse>Restore AI extracted items</button></details>
       </details>
       <div class="rs8-receipt-ocr-buttons"><button type="button" class="btn light" data-rs8-scan hidden>↻ Scan again</button></div>
       <div role="status" aria-live="polite" class="rs8-receipt-status" data-rs8-receipt-status hidden></div>

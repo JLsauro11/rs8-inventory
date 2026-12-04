@@ -115,6 +115,7 @@ function rs8_intake_submit(): void {
     $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     if(!isset($allowed[$mime]))throw new RuntimeException('Attach a genuine PDF, JPG, PNG or WebP file.');
     rs8_receipt_validate_image_attachment((string)$file['tmp_name'],$mime);
+    rs8_ai_assert_proof((string)$file['tmp_name'],$type);
     $dir=rs8_private_storage_dir('uploads');
     $stored='intake_'.bin2hex(random_bytes(24)).'.'.$allowed[$mime];$target=$dir.'/'.$stored;
     $sha=hash_file('sha256',$file['tmp_name']);

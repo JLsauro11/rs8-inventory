@@ -242,7 +242,7 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
 }
 function rs8_ai_str(mixed $value,int $max,bool $allowEmpty=true): string {
     if(!is_string($value)||strlen($value)>$max||(!$allowEmpty&&trim($value)===''))throw new RS8AIError('AI returned an invalid text field.','incomplete');
-    return trim(preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/','',$value)??'');
+    return trim(preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/','',str_replace(["\r\n","\r"],"\n",$value))??'');
 }
 function rs8_ai_number(mixed $value,int $max=999999999): ?int {
     if($value===null)return null;
@@ -278,7 +278,7 @@ function rs8_ai_validate_pages(array $raw,int $start,int $count,int $total,strin
         if(!is_array($rows)||!array_is_list($rows)||!is_int($rowCount)||$rowCount!==count($rows)||$rowCount>250||($kind==='items')!==($rowCount>0))throw new RS8AIError('AI item count does not match its table rows.','incomplete');
         // Empty pages are accepted only with relevant visible header/summary
         // evidence. A damaged product table must be reported as unknown.
-        if($kind==='header_only'&&($start+$i===1||!preg_match('/\b(?:packing\s+slip|invoice|delivery\s+form)\b/i',$text)||preg_match('/\b(?:shipped|quantity|qty)\b/i',$text)))
+        if($kind==='header_only'&&($start+$i===1||$ref===''||$printed===null||!preg_match('/\b(?:packing\s+slip|invoice|delivery\s+form)\b/i',$text)||preg_match('/\b(?:shipped|quantity|qty)\b/i',$text)))
             throw new RS8AIError('Unverified header-only page.','incomplete');
         if($kind==='summary_only'&&($type==='packing_slip'||!preg_match('/\b(?:subtotal|grand\s+total|balance\s+due|total)\b/i',$text)))
             throw new RS8AIError('Unverified summary-only page.','incomplete');
@@ -355,12 +355,14 @@ function rs8_ai_grant_proof(string $sha,string $source,array $result): void {
     // transcription. A new manual entry or existing approved draft is unchanged.
     $now=time();$proofs=$_SESSION['rs8_ai_proofs']??[];
     $proofs=array_filter($proofs,static fn($p)=>(int)($p['expires']??0)>$now);
-    $proofs[$sha]=['expires'=>$now+28800,'type'=>$result['type'],'reference'=>$result['reference'],'source'=>$source,'text_hash'=>hash('sha256',$result['text'])];
+    $textHash=hash('sha256',$result['text']);
+    $proofs[$sha.':'.$textHash]=['expires'=>$now+28800,'type'=>$result['type'],'reference'=>$result['reference'],'source'=>$source,'text_hash'=>$textHash];
     $_SESSION['rs8_ai_proofs']=array_slice($proofs,-30,null,true);
 }
 function rs8_ai_assert_proof(string $path,string $type): void {
-    $hash=hash_file('sha256',$path);$p=is_string($hash)?($_SESSION['rs8_ai_proofs'][$hash]??null):null;
-    $snapshot=str_replace("\r\n","\n",(string)($_POST['receipt_ocr_snapshot']??''));
+    $hash=hash_file('sha256',$path);
+    $snapshot=str_replace(["\r\n","\r"],"\n",(string)($_POST['receipt_ocr_snapshot']??''));
+    $p=is_string($hash)?($_SESSION['rs8_ai_proofs'][$hash.':'.hash('sha256',$snapshot)]??null):null;
     if(!is_array($p)||($p['expires']??0)<time()||($p['type']??'')!==$type||!hash_equals((string)$p['text_hash'],hash('sha256',$snapshot)))
         throw new RuntimeException('AI Vision verification is missing or expired for this original file. Re-scan it before saving.');
     // This is a scan proof, NOT an inventory authorization. Existing operator
@@ -380,7 +382,10 @@ function rs8_ai_extract(array $post,array $uploads): array {
     $original=rs8_ai_read_upload($uploads['document']??[]);
     if($original['mime']!=='application/pdf'&&$total!==1)throw new RS8AIError('Image uploads contain a single page.');
     $status=rs8_ai_status();
-    if(!$status['available'])throw new RS8AIError('All AI models are unavailable or not configured.','unavailable');
+    if(!$status['available']){
+        $retry=0;foreach($status['models'] as $model)if($model['id']===$id)$retry=(int)$model['retry_after'];
+        throw new RS8AIError('All AI models are unavailable or not configured.','unavailable',$retry);
+    }
     $sha=$original['sha'];$provider=rs8_ai_models()[$id]['provider'];
     if(($post['force']??'')!=='yes'){
         $cached=rs8_ai_cache_get($sha,$source,$total);

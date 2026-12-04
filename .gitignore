@@ -13,6 +13,7 @@
 /storage/product_imports/*
 !/storage/product_imports/index.html
 /uploads/
+/storage/ai_vision/
 
 # Local/generated artifacts
 *.log

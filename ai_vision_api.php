@@ -20,7 +20,8 @@ try {
     }elseif($action==='settings'||$action==='test'||$action==='clear_cache'){
         if(!is_role('admin'))throw new RS8AIError('Admin access required.','permission');
         if($action==='settings'){
-            if(!is_string($_POST['admin_password']??null)||!password_verify($_POST['admin_password'],(string)(me()['password_hash']??'')))throw new RS8AIError('Current Admin password is incorrect.','permission');
+            $account=one('SELECT password_hash FROM users WHERE id=? AND role=? AND is_active=1',[(int)me()['id'],'admin']);
+            if(!is_string($_POST['admin_password']??null)||strlen($_POST['admin_password'])>256||!$account||!password_verify($_POST['admin_password'],(string)$account['password_hash']))throw new RS8AIError('Current Admin password is incorrect.','permission');
             $result=rs8_ai_save_settings($_POST);
         }elseif($action==='clear_cache'){
             foreach(glob(rs8_ai_dir().'/cache_*.json')?:[] as $file)if(is_file($file))@unlink($file);

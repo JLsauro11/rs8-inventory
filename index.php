@@ -55,6 +55,7 @@ try {
         'users'=>['Users & Access','Role-based permissions and accounts','users'],
         'account'=>['Account Settings','Update your profile and secure your account','account'],
         'system_maintenance'=>['System Maintenance','Admin-only database upgrades, migration status and protected inventory reset','system_maintenance'],
+        'ai_vision'=>['AI Vision','Gemini / Groq provider settings, connection tests and extraction usage','ai_vision'],
         'notifications'=>['Notifications','Personal workflow decisions and action items','notifications'],
         'activity'=>['Audit Trail','Immutable posted movements and recorded events','activity'],
         'guide'=>['Workflow Guide','Controls and installation behavior','guide'],
@@ -66,9 +67,9 @@ try {
         $subtitle='Review the saved document and verify its products';
     }
     if(in_array($page,['adjustments','adjustment'],true)&&!is_role('admin','warehouse_supervisor')){http_response_code(403);exit('Access denied.');}
-    if (in_array($page,['users','system_maintenance'],true) && !is_role('admin')) { http_response_code(403); exit('Access denied.'); }
+    if (in_array($page,['users','system_maintenance','ai_vision'],true) && !is_role('admin')) { http_response_code(403); exit('Access denied.'); }
     if ($page==='login') { require __DIR__.'/pages/login.php'; exit; }
-    if ($page==='system_maintenance') header('Cache-Control: private, no-store');
+    if (in_array($page,['system_maintenance','ai_vision'],true)) header('Cache-Control: private, no-store');
     require __DIR__.'/app/layout.php';
     layout_start($title,$subtitle,$page);
     require __DIR__.'/pages/'.$filename.'.php';

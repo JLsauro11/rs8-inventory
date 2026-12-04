@@ -59,7 +59,7 @@
          progress('Extracting document using '+label(model)+'…');
          const make=()=>{
            const fd=data(csrf,'extract');fd.append('model',model);fd.append('source',source);fd.append('page_count',String(number));fd.append('document',file,file.name);
-           if(force||best)fd.append('force','yes');return fd;
+           if(force||best||errors.length)fd.append('force','yes');return fd;
          };
          let response;
          if(model.startsWith('qwen/')&&pdf){
@@ -97,9 +97,6 @@
          // with the next provider. Never mix quantities or row indices.
          if(!best||result.needs_review<best.result.needs_review)best=candidate;
          if(!result.needs_review)return candidate;
-         // The server proof is for the LAST successful extraction; only return
-         // that exact text if no later model fully resolves the document.
-         best=candidate;
        }catch(e){
          check();errors.push(label(model)+': '+e.message);
        }
