@@ -12,6 +12,11 @@ try {
     if(!can_transact())throw new RS8AIError('Access denied.','permission');
     $action=$_POST['action']??'';
     if($action==='status')$result=rs8_ai_status();
+    elseif($action==='recover'){
+        // Authenticated transaction access and CSRF checked above.
+        if(function_exists('set_time_limit'))@set_time_limit(60);
+        $result=rs8_ai_recover();
+    }
     elseif($action==='extract'){
         // On shared hosting each browser request processes at most one provider
         // batch; the client switches automatically only for explicit quota or provider unavailability.

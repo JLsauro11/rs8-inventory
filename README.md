@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.59
+# RS8 Inventory Control v7.60
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -253,3 +253,7 @@ A validated JPEG, PNG or WebP is one physical attached image, whether uploaded o
 ## v7.59 — Remove false recount warnings on single images
 
 A JPG, PNG, WebP or Take Photo extraction with printed continuation numbering now follows the standard item review flow. If the model's declared product-row count agrees with its extracted rows, the shared Receiving/Releasing widget fills the Total lines on document field normally, hides the extra count-attestation panel and removes the duplicate printed-page warning. Printed numbering remains in authenticated scan metadata. A concise scan status reminds the operator to compare against the complete original and upload the complete PDF if other pages contain products. The normal final all-items/pages verification remains required on the server for these image proofs. Actual row-count discrepancies still require the separate manual recount and confirmation; image proofs cannot use the PDF-only count exception. Uncertain multi-page image results remain excluded from the shared cache. Strict PDF page validation, duplicate controls, inventory posting, model rotation and quotas are unchanged. No migration or inventory reset. Live hosting and API verification pending.
+
+## v7.60 — Automatic recovery for provider overload
+
+HTTP 503 marks the model unavailable for five minutes; continued failed connection tests increase local backoff to ten, then fifteen minutes (longer provider retry intervals take precedence). A visible idle Receiving/Releasing receipt form or visible Admin AI Vision page can request one due, lightweight structured JSON test; hidden tabs, ordinary status reads and active extraction do not initiate probes. The authenticated CSRF-protected endpoint chooses the model server-side and rechecks approval, credentials, quota, cooldown and shared test leases atomically. No document data is sent by the probe. Original priority resumes only after a successful JSON response. Legacy saved 503 errors are eligible after their existing cooldown. A 429 during recovery honors quota and keeps recovery pending without marking the model ready. Access, missing-model, untested-model, malformed-response and uncertain network failures retain manual Admin testing. Recovery probes count as normal API usage. Gemini midnight Pacific and Groq rolling 24-hour reporting remain unchanged. No cron job, quota/key changes, cache reset, migration or inventory mutation. PHP execution and live hosting verification pending.

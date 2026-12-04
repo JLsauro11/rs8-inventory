@@ -302,10 +302,37 @@ try{
    check($statusRow($badModel)['ready'],'health is isolated per model');
    $failed503=false;
    try{rs8_ai_call($badModel,[],'extract',1,false,static fn()=>['http'=>503,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]);}
-   catch(RS8AIError $e){$failed503=true;check($e->allowFailover&&$e->retryAfter===30,'definite provider rejection reports cooldown');}
+   catch(RS8AIError $e){$failed503=true;check($e->allowFailover&&$e->retryAfter===300,'definite provider rejection reports five-minute cooldown');}
    check($failed503&&!$statusRow($badModel)['ready']&&$statusRow($badModel)['retry_after']>0,'503 cooldown visible');
    rs8_ai_state(static function(array &$s)use($badModel):void{$s['cooldown'][$badModel]=time()-1;});
-   check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready'],'failed provider requires retest after cooldown');
+   check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready']&&$statusRow($badModel)['recovery_due'],'expired overload eligible for auto retest, not extraction');
+   rs8_ai_state(static function(array &$s)use($promotedIds):void{$s['cooldown'][$promotedIds[1]]=time()+3600;});
+   $probes=0;
+   $busyProbe=static function($id,$key,$media,$prompt,$max,$test)use(&$probes,$badModel):array{
+       ++$probes;check($id===$badModel&&$media===[]&&$test===true,'recovery uses only tiny connection probe');
+       check(!rs8_ai_status()['models'][4]['recovery_due'],'atomic lease suppresses duplicate probes');
+       rs8_ai_recover(static fn()=>throw new LogicException('duplicate probe'));
+       return ['http'=>503,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false];
+   };
+   rs8_ai_recover($busyProbe);
+   check($probes===1&&$statusRow($badModel)['retry_after']>=599&&$statusRow($badModel)['retry_after']<=600,'second busy response backoff ten minutes');
+   rs8_ai_recover($busyProbe);
+   check($probes===1,'no premature probe');
+   rs8_ai_state(static function(array &$s)use($badModel):void{$s['cooldown'][$badModel]=time()-1;});
+   rs8_ai_recover($busyProbe);
+   check($probes===2&&$statusRow($badModel)['retry_after']>=899&&$statusRow($badModel)['retry_after']<=900,'third busy response backoff fifteen minutes');
+   rs8_ai_state(static function(array &$s)use($badModel):void{$s['cooldown'][$badModel]=time()-1;});
+   rs8_ai_recover(static fn()=>['http'=>429,'retry'=>1200,'tokens'=>null,'text'=>'','complete'=>false]);
+   check($statusRow($badModel)['recovery_pending']&&!$statusRow($badModel)['ready']&&$statusRow($badModel)['retry_after']>=1199,'honor longer provider quota wait during recovery');
+   rs8_ai_state(static function(array &$s)use($badModel):void{$s['cooldown'][$badModel]=time()-1;});
+   rs8_ai_recover($success);
+   check($statusRow($badModel)['ready']&&!$statusRow($badModel)['recovery_pending'],'successful automatic JSON test restores model');
+   check(rs8_ai_state(static fn(array &$s):bool=>empty($s['connection_tests'])&&empty($s['recovery_failures'][$badModel]),false),'successful recovery releases lease and clears backoff');
+   check(!$statusRow($promotedIds[0])['recovery_due'],'404 not automatically retried');
+   rs8_ai_state(static function(array &$s)use($badModel):void{$s['health'][$badModel]='API error 503';$s['health_verified'][$badModel]=false;$s['cooldown'][$badModel]=time()-1;unset($s['recovery_failures'][$badModel]);});
+   check($statusRow($badModel)['recovery_due'],'legacy overload is recoverable');
+   rs8_ai_recover($success);
+   check($statusRow($badModel)['ready'],'legacy recovery succeeds');
    rs8_ai_save_settings(['approved'=>'yes','gemini_enabled'=>'yes','groq_enabled'=>'yes','groq_key'=>$secret]);
    rs8_ai_call($groq,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>256,'text'=>'{"ok":true}','complete'=>true]);
    $sent=0;

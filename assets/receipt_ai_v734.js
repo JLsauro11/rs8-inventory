@@ -17,6 +17,15 @@
  }
  function data(csrf,action){const fd=new FormData();fd.append('csrf',csrf);fd.append('action',action);return fd;}
  function status(csrf){return request(data(csrf,'status'));}
+ // Status reads never spend quota. Visible active UIs may request one due probe.
+ async function activeStatus(csrf,{active=()=>true,read=status,send=request}={}){
+   const current=await read(csrf);
+   if(active()&&current.models?.some(m=>m.recovery_due===true)){
+     try{return await send(data(csrf,'recover'));}
+     catch(_){return current;}
+   }
+   return current;
+ }
  // Only server-confirmed retry intervals are cooldowns. Never estimate
  // availability from usage counters or promote an expired model locally.
  const cooldownSeconds=m=>m&&!m.ready&&Number.isFinite(Number(m.retry_after))&&Number(m.retry_after)>0?Math.ceil(Number(m.retry_after)):0;
@@ -34,6 +43,8 @@
    const waiting=cooldownSeconds(m)>0, last=m?.last_result||'';
    if(last==='API error 404')return {label:'Model unavailable',tone:'off'};
    if(last==='Check key / access')return {label:'Access denied',tone:'off'};
+   if(m?.recovery_in_progress)return {label:'Retesting',tone:'wait'};
+   if(m?.recovery_due)return {label:'Auto retest due',tone:'wait'};
    if(last==='API error 503')return {label:'Provider busy',tone:waiting?'wait':'off'};
    if(last==='Network error')return {label:'Network error',tone:'off'};
    if(last==='Test output limit')return {label:'Test output limit',tone:'off'};
@@ -213,6 +224,6 @@
      throw Error('AI Vision could not prepare a reviewable document. '+(errors.length?errors.join(' | '):'No configured model was ready.'));
    }finally{try{await reader?.destroy?.();}catch(e){}}
  }
- root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract,cooldownSeconds,cooldownText,cooldownFailure,modelStatus};
+ root.RS8ReceiptAI={MODELS,label,request,data,status,activeStatus,format,extract,cooldownSeconds,cooldownText,cooldownFailure,modelStatus};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptAI;
 })(typeof window!=='undefined'?window:globalThis);

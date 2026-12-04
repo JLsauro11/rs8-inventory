@@ -69,7 +69,7 @@ function rs8_ai_state(callable $fn,bool $write=true): mixed {
     if(!$lock || !flock($lock,LOCK_EX))throw new RS8AIError('AI usage store is unavailable.','setup');
     try {
         $state=rs8_ai_read($dir.'/state.json');
-        $state+=['keys'=>[],'enabled'=>[],'approved'=>false,'events'=>[],'cooldown'=>[],'health'=>[],'health_verified'=>[],'provider_quota'=>[],'dashboard_limits'=>[],'generation'=>0];
+        $state+=['keys'=>[],'enabled'=>[],'approved'=>false,'events'=>[],'cooldown'=>[],'health'=>[],'health_verified'=>[],'recovery_failures'=>[],'connection_tests'=>[],'provider_quota'=>[],'dashboard_limits'=>[],'generation'=>0];
         $result=$fn($state);
         if($write)rs8_ai_write($dir.'/state.json',$state);
         return $result;
@@ -146,6 +146,20 @@ function rs8_ai_health_verified(array $state,string $model): bool {
     // Existing v7.43 state with a successful response needs no migration.
     return $last==='API responded'||($last==='Rate limited'&&!empty($state['health_verified'][$model]));
 }
+/** Automatically retest only definite provider overloads and rate-limited
+ * recovery probes, not access failures, untested models or network errors. */
+function rs8_ai_recovery_pending(array $state,string $id): bool {
+    $last=$state['health'][$id]??'';
+    return $last==='API error 503'||($last==='Rate limited'&&!empty($state['recovery_failures'][$id])&&!rs8_ai_health_verified($state,$id));
+}
+function rs8_ai_test_inflight(array $state,int $now): bool {
+    foreach($state['connection_tests']??[] as $test)
+        if((int)($test['until']??0)>$now)return true;
+    return false;
+}
+function rs8_ai_recovery_due(array $state,string $id,int $now): bool {
+    return rs8_ai_recovery_pending($state,$id)&&!rs8_ai_test_inflight($state,$now)&&rs8_ai_gate($state,$id,$now,0,true)['ready'];
+}
 function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0,bool $connectionTest=false): array {
     $m=rs8_ai_models()[$model]??null;
     if(!$m)throw new RS8AIError('Unknown AI model.');
@@ -155,6 +169,9 @@ function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0,bool $co
     if(!extension_loaded('curl')||!extension_loaded('openssl'))
         return ['ready'=>false,'reason'=>'PHP cURL / OpenSSL required','retry_after'=>0,'usage'=>$u];
     $cooldown=max(0,(int)($state['cooldown'][$model]??0)-$now);
+    // Shared test lease also prevents concurrent manual/automatic probes.
+    if($connectionTest||!rs8_ai_health_verified($state,$model))
+        $cooldown=max($cooldown,(int)($state['connection_tests'][$model]['until']??0)-$now);
     // Never reject based on a guessed prompt/output token reservation,
     // an unverified public quota, or RS8-only counters. The provider is
     // authoritative for project/organization limits and shared usage.
@@ -162,7 +179,7 @@ function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0,bool $co
     if($wait!==null&&$wait['retry_after']>=$cooldown)return ['ready'=>false,'reason'=>$wait['reason'],'retry_after'=>$wait['retry_after'],'usage'=>$u];
     if($cooldown>0)return ['ready'=>false,'reason'=>'Provider cooldown','retry_after'=>$cooldown,'usage'=>$u];
     // A cooldown expiry alone is not proof that an unhealthy provider recovered.
-    // Only an Admin connection test may bypass the health gate, not the quota,
+    // Only a connection test may bypass the health gate, not the quota,
     // provider approval, credentials, PHP extension or cooldown guards.
     if(!$connectionTest&&!rs8_ai_health_verified($state,$model))
         return ['ready'=>false,'reason'=>'Connection test required','retry_after'=>0,'usage'=>$u];
@@ -181,6 +198,9 @@ function rs8_ai_status(): array {
                 'provider_quota'=>$s['provider_quota'][$id]??[],
                 'dashboard_limits'=>$s['dashboard_limits'][$id]??[],
                 'test_ready'=>$test['ready'],'test_reason'=>$test['reason'],'test_retry_after'=>$test['retry_after'],
+                'recovery_pending'=>rs8_ai_recovery_pending($s,$id),
+                'recovery_due'=>rs8_ai_recovery_due($s,$id,$now),
+                'recovery_in_progress'=>rs8_ai_recovery_pending($s,$id)&&(int)($s['connection_tests'][$id]['until']??0)>$now,
             ]);
         }
         return ['available'=>$ready,'approved'=>!empty($s['approved']),'providers'=>[
@@ -204,7 +224,7 @@ function rs8_ai_save_settings(array $post): array {
             $s['enabled'][$p]=$approved&&($post[$p.'_enabled']??'')==='yes'&&!empty($s['keys'][$p]);
             if($changed){
                 $rotated[$p]=true;
-                foreach(rs8_ai_models() as $id=>$m)if($m['provider']===$p){unset($s['health'][$id],$s['health_verified'][$id],$s['cooldown'][$id],$s['provider_quota'][$id],$s['dashboard_limits'][$id]);}
+                foreach(rs8_ai_models() as $id=>$m)if($m['provider']===$p){unset($s['health'][$id],$s['health_verified'][$id],$s['cooldown'][$id],$s['recovery_failures'][$id],$s['provider_quota'][$id],$s['dashboard_limits'][$id]);}
             }
         }
         // Optional administrator transcription of actual account dashboard
@@ -231,9 +251,12 @@ function rs8_ai_save_settings(array $post): array {
     return rs8_ai_status();
 }
 /** Record an attempt under the existing state lock. Unknown usage is not invented. */
-function rs8_ai_reserve(string $id,int $estimate,bool $connectionTest=false): array {
-    return rs8_ai_state(static function(array &$s)use($id,$estimate,$connectionTest):array {
-        $now=time();$g=rs8_ai_gate($s,$id,$now,0,$connectionTest);
+function rs8_ai_reserve(string $id,int $estimate,bool $connectionTest=false,bool $autoRecovery=false): array {
+    return rs8_ai_state(static function(array &$s)use($id,$estimate,$connectionTest,$autoRecovery):array {
+        $now=time();
+        if($autoRecovery&&(!$connectionTest||!rs8_ai_recovery_due($s,$id,$now)))
+            throw new RS8AIError('Automatic retest is not due.','unavailable');
+        $g=rs8_ai_gate($s,$id,$now,0,$connectionTest);
         // A rejected attempt has not sent an API request. Only an actual
         // provider quota, cooldown or model-specific guard permits safe skip.
         if(!$g['ready']){
@@ -243,29 +266,53 @@ function rs8_ai_reserve(string $id,int $estimate,bool $connectionTest=false): ar
         }
         $p=rs8_ai_models()[$id]['provider'];$key=rs8_ai_unseal($s['keys'][$p]);
         $ticket=bin2hex(random_bytes(12));
+        // Atomically claim the test lease with usage; 90s exceeds HTTP timeout.
+        if($connectionTest)$s['connection_tests'][$id]=['ticket'=>$ticket,'until'=>$now+90];
         $s['events'][$id]=array_values(array_filter($s['events'][$id]??[],static fn($e)=>(int)($e['time']??0)>$now-172800));
         $s['events'][$id][]=['id'=>$ticket,'time'=>$now,'tokens'=>null,'reported'=>false];
         return [$ticket,$key,(int)$s['generation']];
     });
 }
-function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation,bool $testPassed=true,array $quota=[],bool $testOutputLimited=false): void {
-    rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation,$testPassed,$quota,$testOutputLimited):void {
+function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation,bool $testPassed=true,array $quota=[],bool $testOutputLimited=false): int {
+    return rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation,$testPassed,$quota,$testOutputLimited):int {
         foreach($s['events'][$id]??[] as $i=>$e)if(($e['id']??'')===$ticket){
             if($tokens!==null&&$tokens>=0){$s['events'][$id][$i]['tokens']=$tokens;$s['events'][$id][$i]['reported']=true;}
             break;
         }
-        if((int)$s['generation']!==$generation)return;
+        $wasTest=($s['connection_tests'][$id]['ticket']??null)===$ticket;
+        if($wasTest)unset($s['connection_tests'][$id]);
+        if((int)$s['generation']!==$generation)return 0;
         if($quota&&rs8_ai_models()[$id]['provider']==='groq'&&in_array($http,[200,429],true)){
             // Keep only whitelisted numeric headers from the current key.
             foreach($quota as $metric=>$value)$s['provider_quota'][$id][$metric]=$value;
         }
         $wasVerified=rs8_ai_health_verified($s,$id);
+        $wasRecovering=rs8_ai_recovery_pending($s,$id);
+        $previousFailures=$wasRecovering?max(1,min(3,(int)($s['recovery_failures'][$id]??1))):0;
         $s['health_verified'][$id]=($http===200&&$testPassed)||($http===429&&$wasVerified);
         $s['health'][$id]=$http===200?($testPassed?'API responded':($testOutputLimited?'Test output limit':'Structured connection test failed')):($http===429?'Rate limited':($http===401||$http===403?'Check key / access':($http===0?'Network error':'API error '.$http)));
-        if($http===429)$s['cooldown'][$id]=time()+max(1,min(604800,$retry?:60));
-        elseif(in_array($http,[401,403,404],true))$s['cooldown'][$id]=time()+300;
-        elseif($http===0||$http>=500)$s['cooldown'][$id]=time()+30;
-        elseif($http===200)unset($s['cooldown'][$id]);
+        $now=time();
+        if($http===503){
+            // First overload: 5m. Failed retests: 10m, then 15m maximum
+            // local backoff. Honor a longer provider retry interval.
+            $failures=min(3,max(1,$previousFailures+($wasTest||!$wasRecovering?1:0)));
+            $s['recovery_failures'][$id]=$failures;
+            $delay=max(300*$failures,min(604800,max(0,$retry)));
+            $s['cooldown'][$id]=max((int)($s['cooldown'][$id]??0),$now+$delay);
+        }elseif($http===429){
+            $delay=max(1,min(604800,$retry?:60));
+            if($wasRecovering&&!$wasVerified){
+                $s['recovery_failures'][$id]=max(1,$previousFailures);
+                $delay=max($delay,300);
+            }else unset($s['recovery_failures'][$id]);
+            $s['cooldown'][$id]=$now+$delay;
+        }else{
+            unset($s['recovery_failures'][$id]);
+            if(in_array($http,[401,403,404],true))$s['cooldown'][$id]=$now+300;
+            elseif($http===0||$http>=500)$s['cooldown'][$id]=$now+30;
+            elseif($http===200)unset($s['cooldown'][$id]);
+        }
+        return max(0,(int)($s['cooldown'][$id]??0)-$now);
     });
 }
 function rs8_ai_prompt(int $start,int $count,int $total,string $source,bool $isImage=false): string {
@@ -357,7 +404,7 @@ function rs8_ai_incomplete_message(mixed $finish): string {
         default=>'AI response was incomplete: provider did not confirm a completed response.',
     };
 }
-function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $test=false,?callable $transport=null): array {
+function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $test=false,?callable $transport=null,bool $autoRecovery=false): array {
     $m=rs8_ai_models()[$id]??null;if(!$m)throw new RS8AIError('Unknown AI model.');
     // Groq processes one physical page per PDF request. Give each page
     // more room for the complete source transcription and JSON item rows.
@@ -366,7 +413,7 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
     // A higher test ceiling is not a reservation or a provider quota change.
     $maxOutput=$test?(rs8_ai_extended_connection_test($id)?4096:128):($m['provider']==='groq'?4096:16000);
     // Output ceiling protects response size; it is NOT a token charge.
-    [$ticket,$key,$generation]=rs8_ai_reserve($id,0,$test);
+    [$ticket,$key,$generation]=rs8_ai_reserve($id,0,$test,$autoRecovery);
     try{$r=($transport??'rs8_ai_http')($id,$key,$media,$prompt,$maxOutput,$test);}
     catch(Throwable $e){rs8_ai_finish($id,$ticket,null,0,0,$generation);throw new RS8AIError('AI connection failed.','unavailable',30);}
     $http=(int)($r['http']??0);$retry=(int)($r['retry']??0);
@@ -374,11 +421,11 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
     // An HTTP 200 alone cannot restore a failed model on an Admin test.
     // Normal document content validation stays separate from connection health.
     $testPassed=!$test||(is_array($value)&&($value['ok']??null)===true);
-    rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation,$testPassed,is_array($r['quota']??null)?$r['quota']:[],$test&&in_array($r['finish_reason']??null,['MAX_TOKENS','length'],true));
+    $cooldown=rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation,$testPassed,is_array($r['quota']??null)?$r['quota']:[],$test&&in_array($r['finish_reason']??null,['MAX_TOKENS','length'],true));
     // Only a definite provider rejection for quota/unavailability authorizes
     // automatic failover. A timeout, ambiguous network error, auth/setup
     // error, or HTTP 200 with invalid extraction must stop this scan.
-    if($http!==200)throw new RS8AIError($http===429?'Provider quota/rate limit reached.':($http===401||$http===403?'AI key or model access denied.':($http===404?'AI model unavailable.':($http===0?'AI connection outcome unknown.':'AI provider unavailable (HTTP '.$http.').'))),'unavailable',($http===429?max(1,min(604800,$retry?:60)):($http===503?30:($http===404?300:0))),in_array($http,[429,503,404],true));
+    if($http!==200)throw new RS8AIError($http===429?'Provider quota/rate limit reached.':($http===401||$http===403?'AI key or model access denied.':($http===404?'AI model unavailable.':($http===0?'AI connection outcome unknown.':'AI provider unavailable (HTTP '.$http.').'))),'unavailable',(in_array($http,[429,503,404],true)?$cooldown:0),in_array($http,[429,503,404],true));
     if(empty($r['complete']))throw new RS8AIError(rs8_ai_incomplete_message($r['finish_reason']??null),'incomplete');
     if(!is_array($value))throw new RS8AIError('AI did not return valid structured data.','incomplete');
     return $value;
@@ -635,6 +682,21 @@ function rs8_ai_assert_proof(string $path,string $type): void {
 function rs8_ai_test(string $id): void {
     $v=rs8_ai_call($id,[],'Return exactly this JSON object: {"ok":true}',1,true);
     if(($v['ok']??null)!==true)throw new RS8AIError('Connection responded but structured output test failed.','incomplete');
+}
+/** One due-only probe per active request. The caller cannot force a model.
+ * Reserve rechecks eligibility, quota and leases atomically. No documents. */
+function rs8_ai_recover(?callable $transport=null): array {
+    $status=rs8_ai_status();
+    foreach($status['models'] as $m){
+        if(empty($m['recovery_due']))continue;
+        try{
+            rs8_ai_call($m['id'],[],'Return exactly this JSON object: {"ok":true}',1,true,$transport,true);
+        }catch(RS8AIError $e){
+            // A race or failed test stays reflected in stored status.
+        }
+        return rs8_ai_status();
+    }
+    return $status;
 }
 function rs8_ai_extract(array $post,array $uploads): array {
     $id=$post['model']??'';

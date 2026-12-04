@@ -307,7 +307,8 @@ document.addEventListener('DOMContentLoaded', () => {
       try{
         if(navigator.onLine===false)throw Error('Device is offline. AI Vision requires internet access.');
         if(!aiEngine||!aiCsrf)throw Error('AI Vision is not initialized. Reload the page.');
-        const data=await aiEngine.status(aiCsrf);
+        const active=()=>!document.hidden&&!!widget.getClientRects().length&&!aiScanning&&navigator.onLine!==false;
+        const data=await aiEngine.activeStatus(aiCsrf,{active});
         if(navigator.onLine===false)throw Error('Device is offline.');
         updateAiSnapshot(data);
         const first=aiEngine.MODELS.map(id=>data.models?.find(m=>m.id===id)).find(m=>m?.ready&&m.trial_only!==true);
@@ -328,8 +329,8 @@ document.addEventListener('DOMContentLoaded', () => {
   recheck?.addEventListener('click',()=>{void checkVision().catch(()=>{});});
   window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;aiWaiting=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
   window.addEventListener('online',()=>{void checkVision().catch(()=>{});});
-  // Countdown is local; status polling only reads the shared server state.
-  // Never probe a provider or enable a model merely because the clock hit 0.
+  // Visible idle forms can request a server-guarded due recovery test.
+  // Countdown expiry alone never enables a model.
   setInterval(()=>{
     if(document.hidden||!widget.getClientRects().length)return;
     const expired=tickAiStatus(),age=Date.now()-aiStatusAt;

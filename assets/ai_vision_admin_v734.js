@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  function statusCell(row,m){
    const state=api.modelStatus(m),cell=td(row,''),pill=document.createElement('span');
    pill.className='rs8-ai-state rs8-ai-state-'+state.tone; pill.textContent=state.label;
-   pill.title=[m.last_result,m.reason].filter(Boolean).join(' · ');
+   pill.title=[m.last_result,m.reason,m.recovery_pending?'Automatic retest after cooldown':''].filter(Boolean).join(' · ');
    cell.append(pill);
    const seconds=api.cooldownSeconds(m);
    if(seconds){
@@ -119,8 +119,8 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(!confirmed?.isConfirmed)return;
    render(await api.request(api.data(csrf,'clear_cache')));notify('AI extraction cache cleared.');
  }));
- // Update countdown every second. At expiry the server must confirm
- // eligibility; no Test requests, quota consumption or automatic probes.
+ // Visible active pages may request a due-only probe after countdown.
+ // Hidden tabs never initiate provider calls.
  setInterval(()=>{
    if(document.hidden)return;
    const now=Date.now();let expired=false;
@@ -131,8 +131,8 @@ document.addEventListener('DOMContentLoaded',()=>{
    }
    const age=now-lastRefresh;
    if(!busy&&navigator.onLine!==false&&(age>=15000||(expired&&age>=1000))){
-     lastRefresh=now;void run(async()=>render(await api.status(csrf)));
+     lastRefresh=now;void run(async()=>render(await api.activeStatus(csrf,{active:()=>!document.hidden&&navigator.onLine!==false})));
    }
  },1000);
- run(async()=>render(await api.status(csrf),true));
+ run(async()=>render(await api.activeStatus(csrf,{active:()=>!document.hidden&&navigator.onLine!==false}),true));
 });

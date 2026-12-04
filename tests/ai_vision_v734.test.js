@@ -96,6 +96,23 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.equal(ai.modelStatus(failed('API error 404',0)).label,'Model unavailable');
  assert.equal(ai.modelStatus({...failed('API error 503'),reason:'Not configured / approved'}).label,'Not configured');
  assert.equal(ai.modelStatus({...failed('Rate limited'),ready:true}).label,'Available');
+ {
+   assert.equal(ai.modelStatus({...failed('API error 503',0),recovery_due:true}).label,'Auto retest due');
+   assert.equal(ai.modelStatus({...failed('API error 503'),recovery_in_progress:true}).label,'Retesting');
+   let recoveryCalls=0;
+   const recovering=ready(ids[2]);Object.assign(recovering.models[0],{recovery_due:true,last_result:'API error 503'});
+   const recoverySend=async fd=>{recoveryCalls++;assert.equal(fd.get('action'),'recover');assert.equal(fd.has('model'),false);assert.equal(fd.has('document'),false);return ready(ids[0],ids[2]);};
+   const passive=await ai.activeStatus('mock',{active:()=>false,read:async()=>recovering,send:recoverySend});
+   assert.equal(passive,recovering);assert.equal(recoveryCalls,0);
+   const autoRecovered=await ai.activeStatus('mock',{read:async()=>recovering,send:recoverySend});
+   assert.equal(recoveryCalls,1);assert.equal(autoRecovered.models[0].ready,true);
+   await ai.activeStatus('mock',{read:async()=>ready(...ids),send:recoverySend});assert.equal(recoveryCalls,1);
+   const kept=await ai.activeStatus('mock',{read:async()=>recovering,send:async()=>{throw Error('recover unavailable')}});
+   assert.equal(kept,recovering);
+   calls=[];
+   const afterRecovery=await ai.extract(image,{...opts,getStatus:async()=>autoRecovered,send:async fd=>{calls.push(fd.get('model'));return {result:result(1,fd.get('model'))}}});
+   assert.deepEqual(calls,[ids[0]]);assert.equal(afterRecovery.model,ids[0]);
+ }
  calls=[];let snapshots=0,chosenModels=[],events=[],messages=[];
  const prior=await ai.extract(pdf,{...opts,startAfter:ids[4],force:true,getStatus:async()=>cooling,openPdf:groqReader,onStatus:()=>snapshots++,onModel:id=>chosenModels.push(id),progress:m=>messages.push(m),send:async fd=>{const id=fd.get('model');calls.push(id);assert.equal(fd.get('force'),'yes');assert.equal(fd.has('page_1'),false);return {result:result(2,id)}}});
  assert.deepEqual(calls,[ids[0]]);assert.equal(prior.model,ids[0]);assert.equal(snapshots,1);assert.deepEqual(chosenModels,[ids[0]]);assert.match(messages.join(' '),/on cooldown/);
