@@ -152,13 +152,13 @@ function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0,bool $co
         return ['ready'=>false,'reason'=>'Not configured / approved','retry_after'=>0,'usage'=>$u];
     if(!extension_loaded('curl')||!extension_loaded('openssl'))
         return ['ready'=>false,'reason'=>'PHP cURL / OpenSSL required','retry_after'=>0,'usage'=>$u];
-    if((int)($state['cooldown'][$model]??0)>$now)
-        return ['ready'=>false,'reason'=>'Provider cooldown','retry_after'=>(int)$state['cooldown'][$model]-$now,'usage'=>$u];
+    $cooldown=max(0,(int)($state['cooldown'][$model]??0)-$now);
     // Never reject based on a guessed prompt/output token reservation,
     // an unverified public quota, or RS8-only counters. The provider is
     // authoritative for project/organization limits and shared usage.
     $wait=rs8_ai_quota_wait($state['provider_quota'][$model]??[],$now);
-    if($wait!==null)return ['ready'=>false,'reason'=>$wait['reason'],'retry_after'=>$wait['retry_after'],'usage'=>$u];
+    if($wait!==null&&$wait['retry_after']>=$cooldown)return ['ready'=>false,'reason'=>$wait['reason'],'retry_after'=>$wait['retry_after'],'usage'=>$u];
+    if($cooldown>0)return ['ready'=>false,'reason'=>'Provider cooldown','retry_after'=>$cooldown,'usage'=>$u];
     // A cooldown expiry alone is not proof that an unhealthy provider recovered.
     // Only an Admin connection test may bypass the health gate, not the quota,
     // provider approval, credentials, PHP extension or cooldown guards.
@@ -260,7 +260,7 @@ function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $ret
         $wasVerified=rs8_ai_health_verified($s,$id);
         $s['health_verified'][$id]=($http===200&&$testPassed)||($http===429&&$wasVerified);
         $s['health'][$id]=$http===200?($testPassed?'API responded':'Structured connection test failed'):($http===429?'Rate limited':($http===401||$http===403?'Check key / access':($http===0?'Network error':'API error '.$http)));
-        if($http===429)$s['cooldown'][$id]=time()+max(1,min(86400,$retry?:60));
+        if($http===429)$s['cooldown'][$id]=time()+max(1,min(604800,$retry?:60));
         elseif(in_array($http,[401,403,404],true))$s['cooldown'][$id]=time()+300;
         elseif($http===0||$http>=500)$s['cooldown'][$id]=time()+30;
         elseif($http===200)unset($s['cooldown'][$id]);
@@ -363,7 +363,7 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
     // Only a definite provider rejection for quota/unavailability authorizes
     // automatic failover. A timeout, ambiguous network error, auth/setup
     // error, or HTTP 200 with invalid extraction must stop this scan.
-    if($http!==200)throw new RS8AIError($http===429?'Provider quota/rate limit reached.':($http===401||$http===403?'AI key or model access denied.':($http===404?'AI model unavailable.':($http===0?'AI connection outcome unknown.':'AI provider unavailable (HTTP '.$http.').'))),'unavailable',$http===429?max(1,$retry?:60):0,in_array($http,[429,503,404],true));
+    if($http!==200)throw new RS8AIError($http===429?'Provider quota/rate limit reached.':($http===401||$http===403?'AI key or model access denied.':($http===404?'AI model unavailable.':($http===0?'AI connection outcome unknown.':'AI provider unavailable (HTTP '.$http.').'))),'unavailable',($http===429?max(1,min(604800,$retry?:60)):($http===503?30:($http===404?300:0))),in_array($http,[429,503,404],true));
     if(empty($r['complete']))throw new RS8AIError(rs8_ai_incomplete_message($r['finish_reason']??null),'incomplete');
     if(!is_array($value))throw new RS8AIError('AI did not return valid structured data.','incomplete');
     return $value;
@@ -599,7 +599,7 @@ function rs8_ai_extract(array $post,array $uploads): array {
         // send documents to an unhealthy model; this pre-request skip is safe.
         $minute=$chosen['reason']==='Provider minute token quota exhausted'&&!empty($chosen['health_verified']);
         // A provider-reported exhausted minute is a pre-dispatch guard.
-        throw new RS8AIError($chosen['reason'].'. '.$chosen['last_result'],'unavailable',(int)$chosen['retry_after'],$status['available']||$minute,$minute);
+        throw new RS8AIError($chosen['reason'].'. '.$chosen['last_result'],'unavailable',(int)$chosen['retry_after'],$status['available']||$chosen['retry_after']>0,$minute);
     }
     $sha=$original['sha'];$provider=rs8_ai_models()[$id]['provider'];
     // Never substitute a different extraction halfway through a Groq scan.

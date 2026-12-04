@@ -17,9 +17,23 @@
  }
  function data(csrf,action){const fd=new FormData();fd.append('csrf',csrf);fd.append('action',action);return fd;}
  function status(csrf){return request(data(csrf,'status'));}
- const shortWait=n=>Number.isFinite(n)&&n>0&&n<=65;
- const groqMinuteWait=m=>!!(m?.id?.startsWith('qwen/')&&m.health_verified===true&&m.reason==='Provider minute token quota exhausted'&&shortWait(m.retry_after));
- const manualEligible=m=>m?.ready===true||groqMinuteWait(m);
+ // Only server-confirmed retry intervals are cooldowns. Never estimate
+ // availability from usage counters or promote an expired model locally.
+ const cooldownSeconds=m=>m&&!m.ready&&Number.isFinite(Number(m.retry_after))&&Number(m.retry_after)>0?Math.ceil(Number(m.retry_after)):0;
+ const manualEligible=m=>m?.ready===true;
+ const cooldownFailure=e=>e?.kind==='unavailable'&&e.allowFailover===true&&Number.isFinite(e.retryAfter)&&e.retryAfter>0;
+ function cooldownText(seconds){
+   const n=Math.max(0,Math.ceil(Number(seconds)||0)),h=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;
+   return (h?h+'h ':'')+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+ }
+ function modelStatus(m){
+   if(m?.ready)return {label:'Available',tone:'ready'};
+   if(cooldownSeconds(m))return {label:'Cooldown',tone:'wait'};
+   if(m?.reason==='Not configured / approved')return {label:'Not configured',tone:'off'};
+   if(m?.reason==='PHP cURL / OpenSSL required')return {label:'Setup required',tone:'off'};
+   if(m?.last_result==='Not tested')return {label:'Not tested',tone:'off'};
+   return {label:'Test required',tone:'off'};
+ }
  function format(result,products,source,templateInspector){
    if(!result||!Array.isArray(result.rows)||!result.rows.length||result.rows.length!==result.row_count||result.row_count>250||typeof result.text!=='string'||!result.text.trim())throw Error('AI returned an incomplete document.');
    const template=templateInspector?.inspect(result.text,source);
@@ -43,7 +57,7 @@
    return {template,parsed,count:{count:result.row_count,type:result.type,basis:'AI physical product rows across '+result.page_count+' page(s)',confidence:'review'}};
  }
  async function extract(file,{csrf,source='upload',products=[],openPdf,progress=()=>{},force=false,alive=()=>true,
-     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,wait=ms=>new Promise(r=>setTimeout(r,ms)),startAfter='',selectedModel=''}={}){
+     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,startAfter='',selectedModel='',onStatus=()=>{},onCooldown=()=>{},onModel=()=>{}}={}){
    if(!file||!csrf)throw Error('Missing original file or session token.');
    if(selectedModel&&!MODELS.includes(selectedModel))throw Error('Unknown AI model selection.');
    const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
@@ -51,11 +65,13 @@
    const errors=[];
    const check=()=>{if(!alive())throw Error('Scan cancelled.');};
    try{
-     const st=await getStatus(csrf);check();
-     if(selectedModel){
-       const selected=st.models?.find(m=>m.id===selectedModel);
-       if(!manualEligible(selected))throw Error(label(selectedModel)+' is unavailable: '+(selected?.reason||'Not configured or ready')+'. Select another AI or check status.');
-     }else if(!st.available)throw Error('All AI Vision models are unavailable. Ask Admin to check AI Vision configuration or retry after quota reset.');
+     const st=await getStatus(csrf);check();onStatus(st);
+     const selected=st.models?.find(m=>m.id===selectedModel);
+     let allowAlternate=!selectedModel||cooldownSeconds(selected)>0;
+     if(selectedModel&&!manualEligible(selected)&&!allowAlternate)
+       throw Error(label(selectedModel)+' is unavailable: '+(selected?.reason||'Not configured or ready')+'. Select another AI or check status.');
+     if(!st.available)throw Error('All AI Vision models are unavailable. Wait for cooldown or ask Admin to test connections.');
+     if(selectedModel&&cooldownSeconds(selected))progress(label(selectedModel)+' is on cooldown. Switching to the next available AI…');
      if(pdf){
        progress('Checking all PDF pages…');reader=await openPdf(file);check();number=reader.numPages;
        if(!Number.isSafeInteger(number)||number<1||number>4)throw Error('Upload the complete PDF (up to four pages).');
@@ -63,15 +79,16 @@
      // Only an explicit retry can start after a previously rejected model.
      // Each NEW document always begins at the configured priority order.
      const previous=MODELS.indexOf(startAfter);
-     // Explicit testing is single-model only, even for a known provider rejection.
-     const priority=selectedModel?[selectedModel]:(previous<0?MODELS:[...MODELS.slice(previous+1),...MODELS.slice(0,previous+1)]);
+     // A manual choice is a preference. Only a confirmed cooldown can
+     // switch it to another model; otherwise preserve explicit testing.
+     const priority=selectedModel?[selectedModel,...MODELS.filter(id=>id!==selectedModel)]:(previous<0?MODELS:[...MODELS.slice(previous+1),...MODELS.slice(0,previous+1)]);
      for(const model of priority){
        check();
        const state=st.models?.find(m=>m.id===model);
-       if(selectedModel?!manualEligible(state):!state?.ready)continue;
+       if(!state?.ready||(selectedModel&&model!==selectedModel&&!allowAlternate))continue;
        let receivedResponse=false;
        try{
-         progress('Extracting document using '+label(model)+'…');
+         onModel(model);progress('Extracting document using '+label(model)+'…');
          const make=()=>{
            const fd=data(csrf,'extract');fd.append('model',model);fd.append('source',source);fd.append('page_count',String(number));fd.append('document',file,file.name);
            // The shared cache is document-based, not model-based. Explicit
@@ -80,48 +97,23 @@
          };
          let response;
          const groq=model.startsWith('qwen/');
-         // Wait only for a provider-reported exhausted minute with a known
-         // reset. Auto continues skipping blocked models.
-         let waitedForProvider=false;
-         const waitForProvider=async seconds=>{
-           waitedForProvider=true;
-           progress('Groq: waiting '+seconds+' seconds for the provider token reset. No AI request was sent for this attempt.');
-           await wait((seconds+1)*1000);check();
-         };
-         if(groq&&selectedModel&&groqMinuteWait(state))await waitForProvider(state.retry_after);
-         const sendGroq=async(fd,continuation=false)=>{
-           try{return await send(fd);}catch(e){
-             const safeProvider=e?.kind==='unavailable'&&e.allowFailover===true&&e.providerMinuteQuota===true&&shortWait(e.retryAfter);
-             // First-batch wait is allowed only for an explicitly selected
-             // Groq and a confirmed provider-header pre-request limit. Never replay an
-             // uncertain transport, provider rejection, or invalid AI result.
-             if(safeProvider&&!waitedForProvider&&(selectedModel||continuation)){
-               await waitForProvider(e.retryAfter);return send(fd);
-             }
-             // Preserve the existing bounded continuation-only provider quota retry.
-             if(continuation&&!e.providerMinuteQuota&&e?.kind==='unavailable'&&e.allowFailover===true&&shortWait(e.retryAfter)){
-               progress('Groq minute limit; retrying the continuation after '+e.retryAfter+' seconds…');await wait((e.retryAfter+1)*1000);check();return send(fd);
-             }
-             throw e;
-           }
-         };
          if(groq&&pdf){
            // Read one physical page per request, preventing a multi-page
            // JSON response from exhausting the output ceiling. A scan ID
            // isolates partial batches in the server session.
            const scanId=root.crypto?.randomUUID?.()||(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-pdf');
            for(let start=1;start<=number;start++){
-             check();if(start>1)waitedForProvider=false;
+             check();
              const fd=make();fd.append('page_start',String(start));fd.append('page_batch_size','1');fd.append('scan_id',scanId);
              progress('Preparing PDF page '+start+' of '+number+' for Groq…');
              const blob=await reader.renderPage(start);check();fd.append('page_'+start,blob,'page-'+start+'.jpg');
              progress('Groq Vision: reading page '+start+' of '+number+'…');
-             response=await sendGroq(fd,start>1);
+             response=await send(fd);
              receivedResponse=true;check();
              if(response.result){
                // Only a complete, existing verified cache may bypass all
                // pages in Auto. A new extraction must finish every page.
-               if(start!==number&&!(start===1&&!selectedModel&&response.cached===true))
+               if(start!==number&&!(start===1&&!selectedModel&&!errors.length&&!force&&response.cached===true))
                  throw Error('Groq returned a result before all PDF pages were processed.');
                break;
              }
@@ -129,12 +121,12 @@
                throw Error('Groq did not confirm complete PDF page coverage.');
            }
          }else{
-           response=await (groq?sendGroq(make()):send(make()));receivedResponse=true;
+           response=await send(make());receivedResponse=true;
          }
          check();
          const result=response?.result;
          if(result?.page_count!==number)throw Error('AI page count does not match the original.');
-         if(selectedModel&&(response.cached||result.model!==selectedModel))throw Error('AI response did not come from the selected model.');
+         if((selectedModel||errors.length)&&(response.cached||result.model!==model))throw Error('AI response did not come from the selected model.');
          const prepared=format(result,products,source,inspector);
          let independentMismatch=false,pdfVerification=null;
          if(reader?.readIndependent){
@@ -185,10 +177,16 @@
        }catch(e){
          check();
          const detail=label(model)+': '+(e?.message||'AI request failed.');
-         // Do not automatically submit an already answered document to
-         // another provider. Server-side validation errors also arrive here
-         // as HTTP 422; a network/endpoint error has an uncertain outcome.
-         if(!selectedModel&&!receivedResponse&&e?.kind==='unavailable'&&e.allowFailover===true){
+         // A definite cooldown permits a new full-document attempt with
+         // another model, even if a previous Groq page was completed. Never
+         // combine partial responses from different providers. Never replay
+         // ambiguous network outcomes or invalid/incomplete JSON.
+         if(cooldownFailure(e)){
+           errors.push(detail);onCooldown(model,e.retryAfter);check();allowAlternate=true;
+           progress(label(model)+' is on cooldown ('+cooldownText(e.retryAfter)+'). Switching to the next available AI…');
+           continue;
+         }
+         if(allowAlternate&&!receivedResponse&&e?.kind==='unavailable'&&e.allowFailover===true){
            errors.push(detail);continue;
          }
          const stopped=Error(detail+' Scan stopped to protect your AI quota.');
@@ -203,6 +201,6 @@
      throw Error('AI Vision could not prepare a reviewable document. '+(errors.length?errors.join(' | '):'No configured model was ready.'));
    }finally{try{await reader?.destroy?.();}catch(e){}}
  }
- root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract,groqMinuteWait,manualEligible};
+ root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract,manualEligible,cooldownSeconds,cooldownText,cooldownFailure,modelStatus};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptAI;
 })(typeof window!=='undefined'?window:globalThis);

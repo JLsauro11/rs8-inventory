@@ -265,6 +265,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let aiReady=false,aiScanning=false,aiDraft=null,aiDraftSignature='',aiScanAccepted=false,retryAfterModel='';
   const recheck=widget.querySelector('[data-rs8-ai-recheck]');
   const aiModelSelect=widget.querySelector('[data-rs8-ai-model]');
+  const aiModelStates=widget.querySelector('[data-rs8-ai-model-states]');
+  let aiSnapshot=[],aiStatusRequest=null,aiStatusAt=0;
   if(aiModelSelect&&aiEngine){for(const id of aiEngine.MODELS){const option=document.createElement('option');option.value=id;option.textContent=aiEngine.label(id);aiModelSelect.append(option);}}
   const selectedAiModel=()=>aiModelSelect?.value||'';
   function refreshAiControls(){
@@ -275,48 +277,79 @@ document.addEventListener('DOMContentLoaded', () => {
   function setVisionStatus(state,message){
     if(visionStatus){visionStatus.dataset.state=state;visionStatus.hidden=false;visionStatus.textContent=message;}
   }
-  async function checkVision(){
-    aiReady=false;refreshAiControls();
-    setVisionStatus('checking','Checking AI Vision availability…');
-    try{
-      if(navigator.onLine===false)throw Error('Device is offline. AI Vision requires internet access.');
-      if(!aiEngine||!aiCsrf)throw Error('AI Vision is not initialized. Reload the page.');
-      const data=await aiEngine.status(aiCsrf);
-      const previousChoice=selectedAiModel();
-      if(aiModelSelect){for(const option of aiModelSelect.options){
-        if(!option.value)continue;
-        const model=data.models?.find(m=>m.id===option.value);
-        option.disabled=!aiEngine.manualEligible(model);
-        option.textContent=aiEngine.label(option.value)+' — '+(model?.ready?'Available':aiEngine.groqMinuteWait(model)?'Minute quota wait ('+model.retry_after+'s)':('Skipped: '+(model?.health_verified===false?model.last_result||'Connection test required':model?.reason||'Unavailable')));
-      }}
-      let skipped='';
-      if(previousChoice&&!data.models?.some(m=>m.id===previousChoice&&aiEngine.manualEligible(m))){
-        if(aiScanning)throw Error(aiEngine.label(previousChoice)+' is unavailable. No scan was sent to it. Select a responding AI or ask Admin to test its connection.');
-        // Reset the now-disabled manual choice, but never trigger a scan.
-        if(aiModelSelect){aiModelSelect.value='';setScanRetry();}
-        skipped=aiEngine.label(previousChoice)+' skipped; ';
+  function renderAiModels(){
+    if(!aiEngine)return false;
+    let expired=false;const now=Date.now();
+    if(aiModelStates)aiModelStates.replaceChildren();
+    for(const m of aiSnapshot){
+      const state=aiEngine.modelStatus(m),seconds=m.deadline?Math.max(0,Math.ceil((m.deadline-now)/1000)):0;
+      if(m.deadline&&!seconds)expired=true;
+      const caption=state.label+(m.deadline?(seconds?' '+aiEngine.cooldownText(seconds):' · checking'):'');
+      const option=aiModelSelect&&Array.from(aiModelSelect.options).find(o=>o.value===m.id);
+      if(option){option.disabled=!m.ready;option.textContent=aiEngine.label(m.id)+' — '+caption;}
+      if(aiModelStates){
+        const row=document.createElement('div');row.className='rs8-ai-model-state';
+        const name=document.createElement('span');name.className='rs8-ai-model-name';name.textContent=aiEngine.label(m.id);
+        const pill=document.createElement('span');pill.className='rs8-ai-state rs8-ai-state-'+state.tone;pill.textContent=caption;
+        row.append(name,pill);aiModelStates.append(row);
       }
-      const chosen=selectedAiModel();
-      const first=chosen?data.models?.find(m=>m.id===chosen):data.models?.find(m=>m.ready);
-      if(!data.available&&!(chosen&&aiEngine.manualEligible(first))){
-        const retry=(data.models||[]).map(m=>m.retry_after).filter(n=>n>0).sort((a,b)=>a-b)[0];
-        throw Error('No responding AI model is ready. '+(retry?'Check again after '+Math.ceil(retry/60)+' minute(s), or ask Admin to test the connection.':'Ask Admin to test AI connections.'));
-      }
-      aiReady=true;
-      setVisionStatus('ready',chosen&&aiEngine.groqMinuteWait(first)?first.label+' · minute quota waiting. The selected scan will wait for the provider token reset.':skipped+'AI Vision available for scan'+(first?' · '+first.label:'')+(chosen?' (manual selection)':' (auto)')+'.');
-      return data;
-    }catch(error){
-      setVisionStatus('error',error.message||'AI Vision unavailable.');
-      throw error;
-    }finally{refreshAiControls();}
+    }
+    return expired;
+  }
+  function updateAiSnapshot(data){
+    const now=Date.now();
+    aiSnapshot=(data.models||[]).map(m=>({...m,deadline:aiEngine.cooldownSeconds(m)?now+aiEngine.cooldownSeconds(m)*1000:0}));
+    aiStatusAt=now;renderAiModels();
+  }
+  function markAiCooldown(id,seconds){
+    const now=Date.now();
+    aiSnapshot=aiSnapshot.map(m=>m.id===id?{...m,ready:false,reason:'Provider cooldown',retry_after:seconds,deadline:now+seconds*1000}:m);
+    renderAiModels();
+  }
+  async function checkVision(quiet=false){
+    if(aiStatusRequest)return aiStatusRequest;
+    if(!quiet){aiReady=false;refreshAiControls();setVisionStatus('checking','Checking AI Vision availability…');}
+    const pending=(async()=>{
+      try{
+        if(navigator.onLine===false)throw Error('Device is offline. AI Vision requires internet access.');
+        if(!aiEngine||!aiCsrf)throw Error('AI Vision is not initialized. Reload the page.');
+        const data=await aiEngine.status(aiCsrf);
+        if(navigator.onLine===false)throw Error('Device is offline.');
+        updateAiSnapshot(data);
+        const previousChoice=selectedAiModel();
+        // While a scan is running its captured preference belongs to the
+        // engine. Idle choices can switch to Auto without starting a scan.
+        let skipped='';
+        if(!aiScanning&&previousChoice&&!data.models?.some(m=>m.id===previousChoice&&m.ready)){
+          if(aiModelSelect){aiModelSelect.value='';setScanRetry();}
+          skipped=aiEngine.label(previousChoice)+' skipped. ';
+        }
+        const chosen=selectedAiModel();
+        const first=data.models?.find(m=>m.id===chosen&&m.ready)||data.models?.find(m=>m.ready);
+        aiReady=!!data.available;
+        if(!aiReady)throw Error('No AI available. Wait for cooldown or ask Admin to test connections.');
+        setVisionStatus('ready',skipped+'Ready: '+(first?.label||'AI Vision')+(chosen&&first?.id===chosen?' (preferred)':' (auto)')+'.');
+        return data;
+      }catch(error){
+        aiReady=false;aiStatusAt=Date.now();
+        setVisionStatus('error',error.message||'AI Vision unavailable.');
+        throw error;
+      }finally{refreshAiControls();}
+    })();
+    aiStatusRequest=pending;
+    try{return await pending;}finally{if(aiStatusRequest===pending)aiStatusRequest=null;}
   }
   recheck?.addEventListener('click',()=>{void checkVision().catch(()=>{});});
   aiModelSelect?.addEventListener('change',()=>{setScanRetry();void checkVision().catch(()=>{});});
   window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
   window.addEventListener('online',()=>{void checkVision().catch(()=>{});});
-  // Refresh shared health even if another model is ready. This reads local
-  // state only; it does not send paid or quota-consuming provider requests.
-  setInterval(()=>{if(!aiScanning&&navigator.onLine!==false&&widget.getClientRects().length)void checkVision().catch(()=>{});},60000);
+  // Countdown is local; status polling only reads the shared server state.
+  // Never probe a provider or enable a model merely because the clock hit 0.
+  setInterval(()=>{
+    if(document.hidden||!widget.getClientRects().length)return;
+    const expired=renderAiModels(),age=Date.now()-aiStatusAt;
+    if(!aiScanning&&!aiStatusRequest&&navigator.onLine!==false&&(age>=15000||(expired&&age>=1000)))void checkVision(true).catch(()=>{});
+  },1000);
   const docType=widget.querySelector('[data-rs8-receipt-type]'),ref=widget.querySelector('[data-rs8-receipt-ref]');
   const statusEl=widget.querySelector('[data-rs8-receipt-status]');
   const ocr=widget.querySelector('[data-rs8-ocr-text]');
@@ -610,7 +643,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const scanAgain=widget.querySelector('[data-rs8-scan]');
   function setScanRetry(model=''){
     retryAfterModel=model;
-    if(scanAgain)scanAgain.textContent=selectedAiModel()?'↻ Scan with selected AI':model?'↻ Try next available AI':'↻ Scan again';
+    if(scanAgain)scanAgain.textContent=selectedAiModel()?'↻ Scan with preferred AI':model?'↻ Try next available AI':'↻ Scan again';
   }
   function invalidate(){
     verified.value='';audit.value='';if(pagesVerified)pagesVerified.value='';if(pdfCountProof)pdfCountProof.value='';applied.hidden=true;
@@ -1400,7 +1433,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if(imageQualityBlocked)throw Error('The image is blank, unreadable or too small. Upload a clearer original.');
       }else showQuality({level:'review',headline:isPdf?'Checking PDF pages':'Checking original image',messages:['AI Vision will prepare a review draft, not an inventory transaction.']});
       const output=await aiEngine.extract(selected,{csrf:aiCsrf,source:sourceMethod,products:options,openPdf:openAiPdf,
-        progress:message=>{if(alive())status(message);},force:event?.type==='click',startAfter,selectedModel,alive});
+        progress:message=>{if(alive())status(message);},
+        onStatus:data=>{if(alive())updateAiSnapshot(data);},
+        onCooldown:(id,seconds)=>{if(alive())markAiCooldown(id,seconds);},
+        onModel:id=>{if(!alive())return;if(selectedModel&&selectedModel!==id&&aiModelSelect){aiModelSelect.value='';setScanRetry();}setVisionStatus('ready','Scanning with '+aiEngine.label(id)+'…');},
+        force:event?.type==='click',startAfter,selectedModel,alive});
       if(!alive())return;
       const r=output.result;
       aiDraft=output;ocr.value=r.text;aiDraftSignature=ocr.value;syncReviewedOcr();shipToSignature=ocr.value;
@@ -1424,7 +1461,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(manualTimePanel)manualTimePanel.hidden=true;
       renderDocumentType();renderDocumentDate();fillShipToCustomer();
       if(error.retryNext&&error.scanModel)setScanRetry(error.scanModel);
-      status((error.message||'AI Vision failed.')+' No stock was recorded.'+(selectedModel?' Select another AI and click Scan with selected AI, or retry this model.':retryAfterModel?' Click Try next available AI only if you want another scan (uses another request).':' Retry when an AI model is available.'),true);
+      status((error.message||'AI Vision failed.')+' No stock was recorded.'+(selectedModel?' Select another AI or scan again.':retryAfterModel?' Click Try next available AI only if you want another scan (uses another request).':' Retry when an AI model is available.'),true);
       section.hidden=true;
     }finally{
       if(alive()){

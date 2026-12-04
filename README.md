@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.48
+# RS8 Inventory Control v7.49
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -209,3 +209,7 @@ Groq previously requested two rendered physical pages in a single 2,800-token co
 ## v7.48 — Simplified AI Model Usage
 
 Compact numeric usage/limit columns, short color-coded text statuses, and a brief retry hint replace repeated technical prose. Reference limits retain an asterisk, unreported token usage a dagger, and unknown limits a dash; a legend explains them. The collapsed Technical details & rate limits section retains per-model limit sources, provider response details, reset information, unknown usage counts, links and cache/billing explanations. The existing Refresh, Test, Clear extraction cache, settings and provider quota behavior are unchanged. UI-only release; no database migration or inventory reset. Live browser layout verification pending.
+
+## v7.49 — Live cooldown countdown and automatic AI switching
+
+AI Vision, Receiving and Releasing now show per-model Available/Cooldown/Test required status and a live countdown. Visible pages refresh shared local status every 15 seconds and at cooldown expiry; the countdown never marks a model available until the server confirms it, and these reads do not call AI providers. Auto and manually preferred models skip confirmed cooldowns and switch to the next available model without waiting. A definite rate-limit/cooldown rejection during a scan can restart the complete original on another model, including when Groq had already processed earlier pages; partial results are never mixed across models and no new stock is posted. Manual selection remains strict for non-cooldown failures. Unknown network outcomes, incomplete output and validation errors still stop. If every model is unavailable, show the cooldown and require another user-initiated scan once ready; no background upload or automatic provider test. Verified healthy rate-limited models return after cooldown, while failed connections still require Admin Test. The server reports its actual protective 503/404 cooldown and honors the longer of provider-header and recorded reset intervals. No schema, billing, model quota limit, or inventory posting changes.

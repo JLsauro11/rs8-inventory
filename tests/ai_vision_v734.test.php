@@ -188,6 +188,12 @@ try{
    rs8_ai_state(static function(array &$s)use($model):void{$s['cooldown'][$model]=time()-1;});
    check($statusRow($model)['ready'],'known healthy model can resume after quota cooldown');
    check($statusRow($badModel)['ready'],'health is isolated per model');
+   $failed503=false;
+   try{rs8_ai_call($badModel,[],'extract',1,false,static fn()=>['http'=>503,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]);}
+   catch(RS8AIError $e){$failed503=true;check($e->allowFailover&&$e->retryAfter===30,'definite provider rejection reports cooldown');}
+   check($failed503&&!$statusRow($badModel)['ready']&&$statusRow($badModel)['retry_after']>0,'503 cooldown visible');
+   rs8_ai_state(static function(array &$s)use($badModel):void{$s['cooldown'][$badModel]=time()-1;});
+   check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready'],'failed provider requires retest after cooldown');
    rs8_ai_save_settings(['approved'=>'yes','gemini_enabled'=>'yes','groq_enabled'=>'yes','groq_key'=>$secret]);
    rs8_ai_call($groq,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>256,'text'=>'{"ok":true}','complete'=>true]);
    $sent=0;

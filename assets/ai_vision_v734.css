@@ -34,3 +34,9 @@
 .rs8-ai-technical-model{border-bottom:1px solid #d8dee7;padding:10px 0}
 .rs8-ai-technical-model p{margin:4px 0}
 .rs8-ai-technical-model strong{font-size:13px}
+
+.rs8-ai-model-states{display:grid;gap:4px;margin:8px 0 12px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px}
+.rs8-ai-model-state{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;font-size:11px}
+.rs8-ai-model-name{min-width:0;overflow-wrap:anywhere}
+.rs8-ai-model-state .rs8-ai-state{flex-shrink:0;font-variant-numeric:tabular-nums;padding:3px 7px}
+.rs8-ai-retry{font-variant-numeric:tabular-nums}

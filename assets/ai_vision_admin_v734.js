@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const technical=usage.querySelector('[data-ai-technical-models]');
  const api=window.RS8ReceiptAI;
  const csrf=form.elements.csrf.value;
- let busy=false;
+ let busy=false,lastRefresh=0;
  function notify(text,error=false){message.textContent=text;message.style.color=error?'#b42318':'';}
  function td(tr,text){const c=document.createElement('td');c.textContent=text;tr.append(c);return c;}
  function displayUsage(value,m,metric,unknown=0){
@@ -18,24 +18,16 @@ document.addEventListener('DOMContentLoaded',()=>{
    const marker=unknown?'†':'';
    return Number(value).toLocaleString()+marker+' / '+(cap?Number(cap).toLocaleString()+(source==='Reference only'?'*':''):'—');
  }
- function simpleStatus(m){
-   if(m.ready)return {label:'Available',tone:'ready'};
-   const reason=m.reason||'',last=m.last_result||'';
-   if(reason==='Not configured / approved')return {label:'Not configured',tone:'off'};
-   if(reason==='PHP cURL / OpenSSL required')return {label:'Setup required',tone:'off'};
-   if(reason.includes('quota')||last==='Rate limited')return {label:'Rate limited',tone:'wait'};
-   if(reason==='Provider cooldown')return {label:'Cooldown',tone:'wait'};
-   if(last==='Not tested')return {label:'Not tested',tone:'off'};
-   return {label:'Test required',tone:'off'};
- }
  function statusCell(row,m){
-   const state=simpleStatus(m),cell=td(row,''),pill=document.createElement('span');
+   const state=api.modelStatus(m),cell=td(row,''),pill=document.createElement('span');
    pill.className='rs8-ai-state rs8-ai-state-'+state.tone; pill.textContent=state.label;
    pill.title=[m.last_result,m.reason].filter(Boolean).join(' · ');
    cell.append(pill);
-   if(!m.ready&&m.retry_after>0){
+   const seconds=api.cooldownSeconds(m);
+   if(seconds){
      const wait=document.createElement('small');wait.className='rs8-ai-retry';
-     wait.textContent=m.retry_after<60?'Retry in '+m.retry_after+'s':m.retry_after<3600?'Retry in '+Math.ceil(m.retry_after/60)+'m':'Retry in '+Math.ceil(m.retry_after/3600)+'h';
+     wait.dataset.aiDeadline=String(Date.now()+seconds*1000);
+     wait.textContent=api.cooldownText(seconds);
      cell.append(wait);
    }
  }
@@ -89,7 +81,7 @@ document.addEventListener('DOMContentLoaded',()=>{
        form.elements[p+'_key'].value='';form.elements[p+'_remove'].checked=false;
      }
    }
-   tbody.replaceChildren();
+   lastRefresh=Date.now();tbody.replaceChildren();
    renderTechnical(s);
    for(const [index,m] of s.models.entries()){
      const row=document.createElement('tr'),u=m.usage;
@@ -127,5 +119,20 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(!confirmed?.isConfirmed)return;
    render(await api.request(api.data(csrf,'clear_cache')));notify('AI extraction cache cleared.');
  }));
+ // Update countdown every second. At expiry the server must confirm
+ // eligibility; no Test requests, quota consumption or automatic probes.
+ setInterval(()=>{
+   if(document.hidden)return;
+   const now=Date.now();let expired=false;
+   for(const node of tbody.querySelectorAll('[data-ai-deadline]')){
+     const seconds=Math.max(0,Math.ceil((Number(node.dataset.aiDeadline)-now)/1000));
+     node.textContent=seconds?api.cooldownText(seconds):'Checking…';
+     if(!seconds)expired=true;
+   }
+   const age=now-lastRefresh;
+   if(!busy&&navigator.onLine!==false&&(age>=15000||(expired&&age>=1000))){
+     lastRefresh=now;void run(async()=>render(await api.status(csrf)));
+   }
+ },1000);
  run(async()=>render(await api.status(csrf),true));
 });

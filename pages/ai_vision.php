@@ -32,7 +32,7 @@ require_role('admin');
   </form>
 </section>
 <section class="card" data-rs8-ai-usage>
-  <div class="rs8-ai-heading"><div><h2>AI Model Usage</h2><p class="note">RS8 usage / limit. Only available models can scan.</p></div><button type="button" class="btn secondary" data-ai-refresh>Refresh</button></div>
+  <div class="rs8-ai-heading"><div><h2>AI Model Usage</h2><p class="note">RS8 usage / limit. Cooldown models are skipped automatically.</p></div><button type="button" class="btn secondary" data-ai-refresh>Refresh</button></div>
   <div class="rs8-ai-table-wrap rs8-ai-usage-table"><table><thead><tr><th>AI Model</th><th>Requests / day</th><th>Requests / min</th><th>Tokens / day</th><th>Tokens / min</th><th>Status</th><th>Action</th></tr></thead><tbody data-ai-models><tr><td colspan="7">Loading...</td></tr></tbody></table></div>
   <p class="note rs8-ai-legend">* Reference limit (unverified) · † Some token usage unreported · — Limit unknown</p>
   <div class="rs8-ai-usage-footer"><details class="rs8-ai-technical"><summary>Technical details &amp; rate limits</summary>
