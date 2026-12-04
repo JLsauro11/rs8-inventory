@@ -1041,7 +1041,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Keep the scanned ORIGINAL file unchanged; this is temporary OCR canvas.
       const isPacking=documentKind==='packing_slip';
       const top=Math.round(h*(isPacking?.16:.28));
-      const bottom=Math.round(h*(isPacking?.90:.88));
+      const bottom=Math.round(h*(isPacking?1:.88));
       const clipH=bottom-top;
       if(clipH<20)return null;
       // Keep the same scale on both axes, including 4K mobile camera photos.
@@ -1289,19 +1289,30 @@ document.addEventListener('DOMContentLoaded', () => {
           const basic=parser.getRows(text,options,'packing_slip');
           const mainSpatial=spatial.parseWords(chosen,options);
           let best=mainSpatial;
-          const needCrop=!best || best.rows.length<basic.rows.length ||
+          const packingScans=[...invoiceScans];
+          let alternate=spatial.chooseShippedFirstScan?.(packingScans,options)||null;
+          const needCrop=!!alternate || basic.source==='text-shipped-first' || !best || best.rows.length<basic.rows.length ||
             best.missingQuantities>0 || best.unmatched>0 ||
             (selected.size<150000 && !(best.rows.length>=3 && best.missingQuantities===0 && best.unmatched===0));
           if(needCrop){
             status('Checking the Packing Slip table columns for additional rows or quantities…');
             const cropped=await scanPhotoTable(selected,'packing_slip');
+            packingScans.push({name:'focused-table',data:cropped});
+            alternate=spatial.chooseShippedFirstScan?.(packingScans,options)||null;
             const hiRes=spatial.parseWords(cropped,options);
             const hiResColumn=counter?.detect(cropped,'packing_slip')||null;
             if(hiResColumn && (!columnDraft || hiResColumn.count>columnDraft.count ||
                (hiResColumn.count===columnDraft.count && hiResColumn.confidence==='high')))columnDraft=hiResColumn;
             if(hiRes && (!best || (hiRes.rows.length>=best.rows.length && scanQuality(hiRes)>scanQuality(best))))best=hiRes;
           }
-          if(best && best.rows.length>=basic.rows.length && scanQuality(best)>scanQuality(basic)){
+          if(alternate){
+            spatialDraft=alternate.parsed;columnDraft=alternate.count;
+            // A longer explicit text pass is independent evidence of a missing
+            // row. Keep its count visible; require reconciliation before posting.
+            if(basic.source==='text-shipped-first'&&basic.rows.length>columnDraft.count)columnDraft={...columnDraft,count:basic.rows.length,confidence:'review'};
+            qualityNotice+=' Shipped-first table checked across original, enhanced and focused OCR readings. Verify every item and Shipped quantity.';
+            showComparison('Packing Slip: '+spatialDraft.rows.length+' item row(s)', 'Selected '+alternate.name+' table reading; '+spatialDraft.missingQuantities+' quantity value(s) need verification. First and last rows included in the table scan.');
+          }else if(best && best.rows.length>=basic.rows.length && scanQuality(best)>scanQuality(basic)){
             spatialDraft=best;
             qualityNotice+=' Enhanced table column alignment selected; double-check original data.';
           }

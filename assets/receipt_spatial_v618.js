@@ -15,7 +15,133 @@
    }
    return [];
  }
+ /** v7.32: Item | Shipped | Units image OCR. Read physical column
+  * positions; count the first row as well as all following rows. A missing
+  * numeric cell never authorizes guessing from another row or a SKU name.
+  */
+ function shippedFirstOcr(input,products=[]){
+   const orig=Array.isArray(input)?input:wordsFromResult(input);
+   const words=orig.map(w=>{
+     const b=w.bbox||w.box||w;
+     const x0=Number(b.x0??b.left),y0=Number(b.y0??b.top);
+     const x1=Number(b.x1??(x0+Number(b.width))),y1=Number(b.y1??(y0+Number(b.height)));
+     return {t:String(w.text||w.word||'').trim(),x0,x1,y0,y1,x:(x0+x1)/2,y:(y0+y1)/2,confidence:Number(w.confidence??w.conf??100)};
+   }).filter(w=>w.t&&[w.x0,w.x1,w.y0,w.y1].every(Number.isFinite)&&w.x1>w.x0&&w.y1>w.y0);
+   if(words.length<3)return null;
+   const heights=words.map(w=>w.y1-w.y0).sort((a,b)=>a-b),h=heights[Math.floor(heights.length/2)]||10;
+   let header=null;
+   for(const ship of words.filter(w=>norm(w.t)==='shipped')){
+     const near=words.filter(w=>Math.abs(w.y-ship.y)<=Math.max(3,h*.8));
+     const unit=near.find(w=>/^(?:units?|unis|unts)$/.test(norm(w.t))&&w.x>ship.x);
+     const item=near.find(w=>/^(?:items?|description)$/.test(norm(w.t))&&w.x<ship.x);
+     if(unit&&item&&!near.some(w=>norm(w.t)==='ordered')){
+       header={ship,unit,item};break;
+     }
+   }
+   if(!header)return null;
+   const {ship,unit,item}=header;
+   const split=(ship.x1+unit.x0)/2,shipLeft=ship.x0-Math.max(h*3, (ship.x1-ship.x0)*.65);
+   const unitRight=unit.x1+Math.max(h*9,unit.x1-unit.x0);
+   const zone=w=>w.x>=split&&w.x<=unitRight?'unit':w.x>=shipLeft&&w.x<split?'ship':w.x<shipLeft?'item':'other';
+   const below=words.filter(w=>w.y>Math.max(ship.y,unit.y,item.y)+Math.max(2,h*.55));
+   const foot=below.filter(w=>zone(w)==='item'&&/^(?:subtotal|total|signature|prepared|received)$/i.test(w.t));
+   const end=foot.length?Math.min(...foot.map(w=>w.y)):Infinity;
+   const table=below.filter(w=>w.y<end);
+   const numPattern=/^(?:[1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})$/;
+   const unitPattern=/^(?:bx|box(?:es)?|pc|pcs|pieces?|ea|each)(?:\s*\(\s*[1-9]\d{0,4}\s*\))?$/i;
+   const nums=table.filter(w=>zone(w)==='ship'&&(numPattern.test(w.t)||/^[sSoO0lIi|?]{1,4}$/.test(w.t)));
+   const units=table.filter(w=>zone(w)==='unit'&&unitPattern.test(w.t));
+   const anchors=[],tol=Math.max(2,h*.65);
+   for(const w of [...nums,...units].sort((a,b)=>a.y-b.y||a.x-b.x)){
+     let row=anchors.find(a=>Math.abs(a.y-w.y)<=tol);
+     if(!row){row={y:w.y,nums:[],units:[],recovered:false};anchors.push(row);}
+     (zone(w)==='ship'?row.nums:row.units).push(w);
+   }
+   const lines=[];
+   for(const w of table.filter(w=>zone(w)==='item').sort((a,b)=>a.y-b.y||a.x-b.x)){
+     let line=lines.find(l=>Math.abs(l.y-w.y)<=Math.max(2,h*.55));
+     if(!line){line={y:w.y,words:[]};lines.push(line);}line.words.push(w);
+   }
+   for(const l of lines)l.name=l.words.sort((a,b)=>a.x-b.x).map(w=>w.t).join(' ').trim();
+   const plausible=s=>s.length>=6&&/[a-z]{2}/i.test(s)&&! /^(?:packing\s+slip|ship\s+(?:to|from)|page\s+\d|\d+\s+of\s+\d+|subtotal|total|signature|prepared\s+by|received\s+by|philippines|(?:rs8|redspeed)\s+moto\s+corp)\b/i.test(s);
+   const descriptions=lines.filter(l=>plausible(l.name));
+   // Only retain a number/unit without its mate when there is independent
+   // description evidence on its physical row. Ignore stray footer digits.
+   const nearestName=a=>descriptions.some(l=>Math.abs(l.y-a.y)<=Math.max(4,h*1.1));
+   const rows=anchors.filter(a=>(a.nums.length&&a.units.length)||nearestName(a));
+   if(!rows.length)return null;
+   // Two consecutive identical printed description lines are strong evidence
+   // of a missing row, even if both right-hand cells vanished in OCR.
+   // Add the row with blank quantity/unit; never invent the missing values.
+   for(let i=0;i<descriptions.length-1;i++){
+     const first=descriptions[i],second=descriptions[i+1],gap=second.y-first.y;
+     if(norm(first.name)!==norm(second.name)||gap<h*.65||gap>h*2.8)continue;
+     if(!rows.some(a=>Math.abs(a.y-first.y)<=Math.max(4,h*1.15)||Math.abs(a.y-second.y)<=tol))
+       rows.push({y:first.y,nums:[],units:[],recovered:true});
+     i++;
+   }
+   rows.sort((a,b)=>a.y-b.y);
+   if(rows.length>250)return null;
+   const parser=root.RS8ReceiptParser;
+   const result=rows.map((a,i)=>{
+     const previous=rows[i-1],next=rows[i+1];
+     // Use a narrow title band followed by the subtitle, never a preceding
+     // row's subtitle or the next row's title.
+     const low=Math.max(previous?previous.y+h*.95:-Infinity,a.y-h*.95);
+     const high=Math.min(next?next.y-h*.75:Infinity,a.y+h*2.8);
+     const names=descriptions.filter(l=>l.y>=low&&l.y<high).map(l=>l.name);
+     const keys=[...new Set(names.map(norm))];
+     const repeat=names.find((n,k)=>names.slice(k+1).some(m=>norm(m)===norm(n)));
+     const exact=products.filter(p=>p?.id&&p?.name&&keys.includes(norm(p.name)));
+     let name=repeat||names[0]||'Unreadable product description - verify original';
+     let match=null;
+     // Match exact unique identity only. A conflicting similar variant is not
+     // silently selected; leave its row available for operator review.
+     if(exact.length===1&&(!repeat||norm(exact[0].name)===norm(repeat))){name=exact[0].name;match=exact[0];}
+     const q=a.nums.length===1&&a.nums[0].confidence>=40&&numPattern.test(a.nums[0].t)?numeric(a.nums[0].t):null;
+     const unitText=a.units.length===1?a.units[0].t:'';
+     const isBox=/^(?:bx|box)/i.test(unitText),isPcs=/^(?:pc|pcs|pieces?|ea|each)$/i.test(unitText);
+     const unitName=isBox?'box':isPcs?'pcs':'';
+     const packText=table.filter(w=>zone(w)==='unit'&&Math.abs(w.y-a.y)<=tol).sort((a,b)=>a.x-b.x).map(w=>w.t).join(' ');
+     const factorMatch=packText.match(/^(?:bx|box(?:es)?)\s*\(\s*([1-9]\d{0,4})\s*\)$/i);
+     const factor=isPcs?1:isBox&&factorMatch?numeric(factorMatch[1]):null;
+     return {productId:match?String(match.id):'',sourceName:name,qty:q,unit:unitName,factor,extractedFactor:factor,
+       quantityNeedsReview:q===null,productNeedsReview:!match,sourceReliability:'ocr-shipped-first-review',
+       suggestions:match?[]:(parser?.suggestProducts(name,products,5)||[]),
+       sourceText:('ORIGINAL ITEM:\n'+names.join('\n')+'\nSHIPPED: '+(q===null?'[verify original]':q)+'\nUNITS: '+(packText||'[verify original]')).slice(0,600)};
+   });
+   return {rows:result,unmatched:result.filter(r=>!r.productId).length,hadTable:true,detectedCount:result.length,
+     missingQuantities:result.filter(r=>r.qty===null).length,missingUnits:result.filter(r=>!r.unit||!r.factor).length,
+     recoveredRows:rows.filter(r=>r.recovered).length,mayBeIncomplete:result.some(r=>r.qty===null||!r.unit||!r.factor),
+     source:'ocr-shipped-first',note:'Read Shipped and Units by column; missing cells require verification.'};
+ }
+ function chooseShippedFirstScan(scans,products){
+   const candidates=(scans||[]).map(s=>({name:s.name,parsed:shippedFirstOcr(s.data,products)})).filter(s=>s.parsed?.rows?.length);
+   candidates.sort((a,b)=>b.parsed.rows.length-a.parsed.rows.length||
+     a.parsed.missingQuantities-b.parsed.missingQuantities||a.parsed.missingUnits-b.parsed.missingUnits||a.parsed.unmatched-b.parsed.unmatched);
+   if(!candidates.length)return null;
+   const best=candidates[0],rows=best.parsed.rows.map(r=>({...r}));
+   // Cross-check matching full row sequences. Conflicting readable quantities
+   // are not resolved by OCR score. Missing values may be recovered only from
+   // an independently readable cell with the identical complete row sequence.
+   for(const candidate of candidates.slice(1)){
+     const other=candidate.parsed.rows;
+     if(other.length!==rows.length||rows.some((r,i)=>norm(r.sourceName)!==norm(other[i].sourceName)))continue;
+     for(let i=0;i<rows.length;i++){
+       const r=rows[i],o=other[i];
+       if(r.qty!==null&&o.qty!==null&&r.qty!==o.qty){r.qty=null;r.quantityNeedsReview=true;r.quantityConflict=true;}
+       else if(!r.quantityConflict&&r.qty===null&&o.qty!==null){r.qty=o.qty;r.quantityNeedsReview=false;}
+       if(r.unit&&o.unit&&r.unit!==o.unit){r.unit='';r.factor=null;r.extractedFactor=null;r.unitConflict=true;}
+       if(r.unit==='box'&&o.unit==='box'&&r.factor&&o.factor&&r.factor!==o.factor){r.factor=null;r.extractedFactor=null;r.unitConflict=true;}
+     }
+   }
+   const missingQuantities=rows.filter(r=>r.qty===null).length,missingUnits=rows.filter(r=>!r.unit||!r.factor).length;
+   const parsed={...best.parsed,rows,missingQuantities,missingUnits,mayBeIncomplete:!!(missingQuantities||missingUnits)};
+   return {name:best.name,parsed,count:{count:rows.length,type:'packing_slip',basis:'Shipped / Units and repeated Item row evidence',confidence:parsed.mayBeIncomplete?'review':'high'}};
+ }
  function parseWords(input,products){
+   const shippedFirst=shippedFirstOcr(input,products);
+   if(shippedFirst)return shippedFirst;
    const orig=Array.isArray(input)?input:wordsFromResult(input);
    const words=orig.map(w=>{
      const box=w.bbox||w.box||{};
@@ -319,6 +445,6 @@
      count:{count,type:'packing_slip',basis:'Shipped / Units rows across all PDF pages',confidence:reviewPages.length?'review':'high'},countedPages,reviewPages,pageCounts,headerOnlyPages};
  }
 
- root.RS8ReceiptSpatial={parseWords,wordsFromResult,parsePdfPages,packingHeaderOnlyCandidates,packingHeaderOnlyRaster};
+ root.RS8ReceiptSpatial={parseWords,wordsFromResult,parsePdfPages,packingHeaderOnlyCandidates,packingHeaderOnlyRaster,shippedFirstOcr,chooseShippedFirstScan};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptSpatial;
 })(typeof window!=='undefined'?window:globalThis);

@@ -31,6 +31,8 @@
    const h=heights[Math.floor(heights.length/2)]||16;
    const threshold=Math.max(8,h*.70);
    if(type==='packing_slip'){
+     const alternate=root.RS8ReceiptSpatial?.shippedFirstOcr(input,[]);
+     if(alternate)return {count:alternate.rows.length,type:'packing_slip',basis:'Shipped / Units and repeated Item row evidence',confidence:alternate.mayBeIncomplete?'review':'high'};
      const headers={};
      for(const key of ['ordered','units','shipped'])headers[key]=words.filter(w=>compact(w.text)===key).sort((a,b)=>b.confidence-a.confidence)[0];
      if(!headers.units||!headers.shipped||Math.abs(headers.units.y-headers.shipped.y)>Math.max(22,h*2))return null;

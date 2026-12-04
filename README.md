@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.31
+# RS8 Inventory Control v7.32
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -132,3 +132,7 @@ The shared Receiving/Releasing invoice PDF parser checks original PDF.js cells w
 ## v7.31 — Verified header-only Packing Slip continuation pages
 
 A trailing Packing Slip PDF page without an item table may be excluded from the item count only if its digital header cells and reference match an earlier product page, its printed page number matches the complete PDF, and a rendered comparison confirms the same header and a white body apart from its footer. All original pages remain attached and subject to operator verification. Unclassified, changed-reference, missing-page, unreadable or raster-content pages still fail the original validation. Applies to the shared Receiving/Releasing upload flow; no change to invoice parsing, stock posting, packaging or duplicate validation. No new database migration or reset.
+
+## v7.32 — Shipped-first Packing Slip image OCR
+
+The shared Receiving/Releasing scanner recognizes `Item | Shipped | Units` in original, enhanced and focused JPG/PNG/WebP image OCR. Shipped and unit cells are anchored by their detected header positions, repeated descriptions recover a missing row position for manual review, and a missing/conflicting quantity stays blank rather than borrowing another item's value. The full lower image is included in the Packing Slip table crop. A separate explicit-header text fallback supports the same arrangement; the existing Ordered/Units/Shipped, PDF, invoice and printed delivery paths remain in place. Original attachments and all verification, packaging, stock and duplicate checks are retained. No migration/reset. Synthetic OCR positions/text tested; actual browser OCR on the reported image must be verified after deployment.

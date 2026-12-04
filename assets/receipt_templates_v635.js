@@ -45,7 +45,7 @@
     // A Packing Slip is only accepted with its distinctive Ordered-Units-
     // Shipped table together with a Ship To section or a supported TO header; it
     // cannot fall back to generic quantity rows or another document family.
-    const packingColumns=/\bORDERED\b/.test(t) && /\bSHIPPED\b/.test(t) && /\b(?:UNITS?|UNIS|UNTS)\b/.test(t);
+    const packingColumns=(/\bORDERED\b/.test(t) && /\bSHIPPED\b/.test(t) && /\b(?:UNITS?|UNIS|UNTS)\b/.test(t)) || /\bITEM(?:S| DESCRIPTION)?\s+SHIPPED\s+(?:UNITS?|UNIS|UNTS)\b/.test(t);
     const packingTransfer=/\bT[O0]\s*[-:_ ]?\s*R\s*(?:D\s*S\s*P\s*D|S\s*[8B])\b/.test(t);
     const packingStructure=packingColumns && (/\bSHIP\s*TO\b/.test(t)||packingTransfer);
     const packingLayout=(packingHeading && (packingColumns || /\bSHIP\s*TO\b/.test(t))) ||

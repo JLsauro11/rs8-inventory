@@ -216,7 +216,42 @@
    // This prevents a visually similar 800ml SKU being mistaken for 1 Liter.
    return {product:null,suggestions:conflicting?[]:list,ambiguous:true};
  }
+ /** Explicit Shipped-first text layout. Only an actual number followed
+  * by its unit is a valid numeric cell. Never read RPM/model digits as qty.
+  */
+ function parseShippedFirstText(text,products){
+   const raw=String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+   let start=-1;
+   for(let i=0;i<raw.length;i++){
+     if(/^item(?:s| description)?\b/i.test(raw[i])){
+       for(let n=1;n<=3&&i+n<=raw.length;n++){
+         if(/^item(?:s| description)?\s+shipped\s+(?:units?|unis|unts)$/i.test(raw.slice(i,i+n).join(' '))){start=i+n;break;}
+       }
+     }
+     if(start>=0)break;
+   }
+   if(start<0)return null;
+   const rows=[];
+   const suffix=/^(.+?)\s+([1-9][\d,]*|[sSoO?]+)\s+(pc|pcs|pieces?|ea|each|bx|box(?:es)?)(?:\s*\(\s*([1-9]\d{0,4})\s*\))?$/i;
+   for(let i=start;i<raw.length;i++){
+     const line=raw[i];
+     if(/^(?:\d+\s+of\s+\d+|subtotal|total\b|signature|prepared\s+by|received\s+by)/i.test(line))break;
+     const m=line.match(suffix);
+     if(!m||!candidate(m[1],true))continue;
+     const sourceName=m[1].trim();
+     const match=products.filter(p=>p?.id&&p?.name&&norm(p.name)===norm(sourceName));
+     const product=match.length===1?match[0]:null;
+     const unit=/^(?:bx|box)/i.test(m[3])?'box':'pcs',factor=unit==='pcs'?1:count(m[4]);
+     const qty=/^(?:[1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})$/.test(m[2])?count(m[2]):null;
+     rows.push({productId:product?String(product.id):'',sourceName,qty,unit,factor,extractedFactor:factor,
+       quantityNeedsReview:qty===null,productNeedsReview:!product,suggestions:product?[]:suggestProducts(sourceName,products,5),sourceText:line,sourceReliability:'text-shipped-first-review'});
+   }
+   return {rows,unmatched:rows.filter(r=>!r.productId).length,hadTable:true,detectedCount:rows.length,
+     missingQuantities:rows.filter(r=>r.qty===null).length,mayBeIncomplete:!rows.length||rows.some(r=>r.qty===null||!r.factor),source:'text-shipped-first'};
+ }
  function parsePackingSlip(text,products){
+   const shippedFirst=parseShippedFirstText(text,products);
+   if(shippedFirst)return shippedFirst;
    const raw=String(text||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean).slice(0,1800);
    let start=raw.findIndex(explicitPackingHeader);
    if(start<0){

@@ -1,17 +1,20 @@
 {
-  "version": "7.31",
-  "base_version": "7.30",
+  "version": "7.32",
+  "base_version": "7.31",
   "date": "2026-12-04",
-  "release_name": "Verified header-only Packing Slip PDF continuation",
-  "source_files_included": 380,
+  "release_name": "Shipped-first Packing Slip image OCR",
+  "source_files_included": 381,
   "changed_runtime_files": [
     "assets/receipt_spatial_v618.js",
+    "assets/receipt_parser_v617.js",
+    "assets/receipt_count_v619.js",
     "assets/receipt_v611.js",
+    "assets/receipt_templates_v635.js",
     "app/layout.php"
   ],
   "new_runtime_files": [],
   "new_test_files": [
-    "tests/packing_header_only_v731.test.js"
+    "tests/packing_shipped_first_ocr_v732.test.js"
   ],
   "new_documentation_files": [
     "README.md"
@@ -20,7 +23,7 @@
   "prior_migration_if_pending": "Complete v7.26 and earlier pending upgrades",
   "inventory_reset_required": false,
   "existing_database_timestamps_automatically_adjusted": false,
-  "notes": "Conservative repeated header and rendered blank-body verification; synthetic regression tests; live Hostinger upload not verified.",
+  "notes": "Image OCR Shipped-first column recognition and repeated description row recovery; synthetic positional tests; actual browser recognition not verified.",
   "files": {
     ".gitignore": "a57fe2865c092c7918a3405f83888d019c7bccebaf20da3aafffbd4a21909395",
     ".htaccess": "b04117e83c1e638e03482800daf9b56f031218bcd0b7f3713f0fe97869b623f1",
@@ -39,7 +42,7 @@
     "app/initial_stock.php": "f1d643f08804e7d6374b174204059981c74ccf526f349cbea0fcb6b8755b1d35",
     "app/inventory_integrity_v708.php": "39aaceda445ba5df27fe66e19df0878c0edbaeb8dda0ceb326cd03ccc2ee25e0",
     "app/inventory.php": "165939a74681caba20e65847097dcb37ddda655279cd92b9c5a1fbf74d0a06a5",
-    "app/layout.php": "861f78856ee8682a98815ba3a5286690411bb4557023ffb62b6eda2cce3c12d3",
+    "app/layout.php": "c0c9fc9694fd78e24d99b6f98b58c5166c4d02c87795b7b539d7a937c3061ad1",
     "app/notifications_v699.php": "9ca8b5c983a2b2e809aada0dc3b4d04dc1df754cd9efa36cc500f7ef56f95b0e",
     "app/opening_balance.php": "97ecad0cf25a7cbc61aed4e7b2718f33afe8a904110f9bdc8bac4b8200925070",
     "app/packaging_v611.php": "c81f6e0ed2c1f602f091098cefa52755af46206a162be60f7a867954c603e743",
@@ -128,13 +131,13 @@
     "assets/receipt_camera_v637.css": "4137e51bdb1fea52870c656c7a88d3bc408f909493b39e35e659d870d17937b9",
     "assets/receipt_camera_v637.js": "cf24a506fafbfe349973c52b696c187d604f28623a2819ee1d96a67cab84acb6",
     "assets/receipt_compact_v625.css": "7220d79011141f6d1dc383e67c2ad3ae16f832091ce11dea4409e2ca842b6203",
-    "assets/receipt_count_v619.js": "dbf57edc07ef4de9f4c67b8b9037aeb4dc2e7a9bc21fd4c64adcd25ed452a09b",
+    "assets/receipt_count_v619.js": "830c912fc82be8900f65a5cc683fe450348125399ced2062c81ef3eeb268515e",
     "assets/receipt_date_v623.js": "e23ea4c4cf96ab787721de592ddbfe1c6c9867fdebd322b39ff009e2aa7df7f7",
     "assets/receipt_image_quality_v620.css": "3f6468d89d0fc08c791a1febc89548d10063e20d9cce4323a64888ddeeea038c",
     "assets/receipt_image_quality_v620.js": "5e3e0516142646b7909cf2f021c20932c544a1341fc8abd1cb50f643604ef04e",
     "assets/receipt_invoice_v656.js": "736a10a97646552fba3d5cd2746b5cf6e1822e7b498c3f32e66fbbc9e71a2ba4",
     "assets/receipt_invoice_v657.js": "b0ef58078e6e3c2e137d4b102768c307e1c0aa29fc9fbd6622df31e3ae9a5c6e",
-    "assets/receipt_parser_v617.js": "91c8fc5d0a7a662d055e5d17610ef3b6d109a683200ac06aeeef0addd6a73972",
+    "assets/receipt_parser_v617.js": "f3e27a58b69f8bc8287245ade89983a6d44373d67f767d72b8408f54c0d916d0",
     "assets/receipt_preprocess_v621.css": "229c1d5425c70df71160d888986b3c19e18d49568605d82ab030c895f8108c3b",
     "assets/receipt_preprocess_v621.js": "80a0428fbbf3527aacf070ac71be06181d0477907ccef5d30e64e471b2a879ae",
     "assets/receipt_printed_delivery_v640.js": "8a14228759d8aa665803475d6f67a988f5b71021b2e4f8de5a746093ffaeba1b",
@@ -144,11 +147,11 @@
     "assets/receipt_reference_v617.js": "5162da47094d3d7bd693e8255a52d9d73874117dac27080c7c22e660e7f7a311",
     "assets/receipt_review_line_count_v689.js": "06f864352e211e1f84438cb52bbbbbffc664d3afc8b6056918871cd968139642",
     "assets/receipt_shipto_v631.js": "815aa674f5d521b17dcc445861eb1a6aa9b97c512a085664632928b49a5b0d3c",
-    "assets/receipt_spatial_v618.js": "6fb18b0c6717ad4d69b14b07d2c113e022329156d476a835199990483f4c1626",
-    "assets/receipt_templates_v635.js": "5c2e75b9bf098071a11cde9f8096eed737086f72bd002a33dfcbac9fd9fdbf1d",
+    "assets/receipt_spatial_v618.js": "8fb5e45ac79732b92a81207d40fe927abb6f3fa616e9d028cfcbd4f0455da8a9",
+    "assets/receipt_templates_v635.js": "4c5555e4ec8acb827de58a346e790a3efc50ce786c8b3792b8ca06a19aedfb34",
     "assets/receipt_ui_v614.css": "bc8d9af6431503cc10206de0d24fff38f4900f5d6fe4dc1673ebe510c82ca0c7",
     "assets/receipt_v611.css": "636e07df6913bca147d6caea1e9000f2bd5dafa57cac1ee0dcff14ace0227c7e",
-    "assets/receipt_v611.js": "54335ec319b2661e563bfd806b5689dd10fd4e61b23e056115930e4caf27ceb9",
+    "assets/receipt_v611.js": "bf4d86664edfd89a3f3eeec9ed88d738ff56eb98504ded8bc3a05459edbfd3ee",
     "assets/receiving_entry_v623.css": "f4539c49f8349bbabb315b6cf162f7a2d78f1b6ebbd6dc7df674fd86e70885ee",
     "assets/receiving_entry_v623.js": "28fe43460bfc386fbd090a6892c48cd503b507e45fcba0c66a9f45e67af58440",
     "assets/receiving_reset_v626.css": "7b00cf8d461381ac2c5dc0246cd1956c9c389ab74795fd2b6e8629096b806e81",
@@ -263,7 +266,7 @@
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_98.txt": "9da359b4856d5aa8a9a7c65047fdf7b576f6571cfb42b8de99649738df004433",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT_v6_99.txt": "7edc975d99f65987d14d4a285b4e94e18c1b9486c8029dbb223104767e68370a",
     "READ_FIRST_FULL_PROJECT_DEPLOYMENT.txt": "5f2061d183358e47a5c20b42b73177842c4fe2c27f6cae90213540641b72e25d",
-    "README.md": "5a92cb47b5c92cf332125aeaf913a794a373450a05fcbf2298b4be679f512d65",
+    "README.md": "fd481e071f9a8ab5da54c34c557cc3485efa06d5fea0b346f80ea189b9e8fbce",
     "RELEASE_NOTES_v6_98.md": "0f5bf315900332fe2dce1dfebc8ae990c96099b483d5e51863d42bf4e2581e09",
     "RELEASE_NOTES_v6_99.md": "5513bb1ecc327925370714904743f04f9d513358eb662058661e1876ecdefa1e",
     "RELEASE_NOTES_v7_00.md": "1a18285058d87195100cc568fdf4221b923f3cc6e4e625a37e0be0f7c3b5e79d",
@@ -401,7 +404,8 @@
     "tests/adjustment_batches_v726.test.php": "5efcc380bba6c2871e9696a7570ed9a799a87e692e556fe48c52f464c70d25dc",
     "tests/packing_slip_pdf_pages_v729.test.js": "bfd349c1aa7e61b7fe70fafca1c7ab5afba612bbae0ae1337eb75a8d6c11521a",
     "tests/invoice_pdf_overlap_v730.test.js": "e5121160174012b4fc1d9624c403279642c09a7b5a745765fdbe8595185d7de3",
-    "tests/packing_header_only_v731.test.js": "6983b6bec01fbdcda0e56ff21cf365a3992145b6d60de470a5727f9839631658"
+    "tests/packing_header_only_v731.test.js": "6983b6bec01fbdcda0e56ff21cf365a3992145b6d60de470a5727f9839631658",
+    "tests/packing_shipped_first_ocr_v732.test.js": "e1638f96ee914dc707adfe2900c86c30f01398c3524739e2091f71c74868b020"
   },
   "preexisting_missing_snapshot_files": [],
   "changed_test_files": []
