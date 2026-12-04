@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.42
+# RS8 Inventory Control v7.43
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -185,3 +185,7 @@ Stop automatically after an AI response fails page/row/template/reference valida
 ## v7.42 — Packing Slip header-only classification recovery
 
 Clarifies the shared AI prompt: repeated header-only continuations are not summary-only pages. A provider's mislabeled Packing Slip summary can be normalized only for an upload with zero actual/declared rows, matching-family official reference and visible title, valid page metadata/marker, and no table or totals evidence. The browser must independently confirm the exact continuation on the original digital PDF using the existing positioned-text and raster checks; otherwise the scan stops without automatic multi-model fallback. The server proof remains bound to the original file and requires final page confirmation. Ordinary invoice summaries and existing page/stock validation remain unchanged. No extra provider request, hardcoded document data, migration or reset. Browser raster corroboration is not server-side rendering. Live API/browser testing pending.
+
+## v7.43 — Temporary manual AI model selection
+
+The shared Receiving/Releasing document widget now offers Auto (Gemini 3.5 Flash Lite first) and all four configured AI model choices, with current readiness and quota status. Explicit selection uses only that model, bypasses the document-level result cache to perform a real fresh test, and never automatically fails over; switching selection and pressing Scan with selected AI reprocesses the same original. Selecting an option alone sends no extraction request. The selector is disabled during scanning and reset to Auto on receipt clear. Auto preserves v7.42 priority, cache and guarded fallback. Existing provider approval, PDF verification, scan proofs, human review and inventory posting rules remain unchanged. No migration or reset. Live browser/provider/hosting verification remains pending.

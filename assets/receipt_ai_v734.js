@@ -40,15 +40,19 @@
    return {template,parsed,count:{count:result.row_count,type:result.type,basis:'AI physical product rows across '+result.page_count+' page(s)',confidence:'review'}};
  }
  async function extract(file,{csrf,source='upload',products=[],openPdf,progress=()=>{},force=false,alive=()=>true,
-     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,wait=ms=>new Promise(r=>setTimeout(r,ms)),startAfter=''}={}){
+     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,wait=ms=>new Promise(r=>setTimeout(r,ms)),startAfter='',selectedModel=''}={}){
    if(!file||!csrf)throw Error('Missing original file or session token.');
+   if(selectedModel&&!MODELS.includes(selectedModel))throw Error('Unknown AI model selection.');
    const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
    let reader=null,number=1;
    const errors=[];
    const check=()=>{if(!alive())throw Error('Scan cancelled.');};
    try{
      const st=await getStatus(csrf);check();
-     if(!st.available)throw Error('All AI Vision models are unavailable. Ask Admin to check AI Vision configuration or retry after quota reset.');
+     if(selectedModel){
+       const selected=st.models?.find(m=>m.id===selectedModel);
+       if(!selected?.ready)throw Error(label(selectedModel)+' is unavailable: '+(selected?.reason||'Not configured or ready')+'. Select another AI or check status.');
+     }else if(!st.available)throw Error('All AI Vision models are unavailable. Ask Admin to check AI Vision configuration or retry after quota reset.');
      if(pdf){
        progress('Checking all PDF pages…');reader=await openPdf(file);check();number=reader.numPages;
        if(!Number.isSafeInteger(number)||number<1||number>4)throw Error('Upload the complete PDF (up to four pages).');
@@ -56,7 +60,8 @@
      // Only an explicit retry can start after a previously rejected model.
      // Each NEW document always begins at the configured priority order.
      const previous=MODELS.indexOf(startAfter);
-     const priority=previous<0?MODELS:[...MODELS.slice(previous+1),...MODELS.slice(0,previous+1)];
+     // Explicit testing is single-model only, even for a known provider rejection.
+     const priority=selectedModel?[selectedModel]:(previous<0?MODELS:[...MODELS.slice(previous+1),...MODELS.slice(0,previous+1)]);
      for(const model of priority){
        check();
        const state=st.models?.find(m=>m.id===model);
@@ -66,7 +71,9 @@
          progress('Extracting document using '+label(model)+'…');
          const make=()=>{
            const fd=data(csrf,'extract');fd.append('model',model);fd.append('source',source);fd.append('page_count',String(number));fd.append('document',file,file.name);
-           if(force||errors.length)fd.append('force','yes');return fd;
+           // The shared cache is document-based, not model-based. Explicit
+           // selection must really test that provider rather than reuse another model's result.
+           if(force||errors.length||selectedModel)fd.append('force','yes');return fd;
          };
          let response;
          if(model.startsWith('qwen/')&&pdf){
@@ -94,6 +101,7 @@
          check();
          const result=response?.result;
          if(result?.page_count!==number)throw Error('AI page count does not match the original.');
+         if(selectedModel&&(response.cached||result.model!==selectedModel))throw Error('AI response did not come from the selected model.');
          const prepared=format(result,products,source,inspector);
          let independentMismatch=false,pdfVerification=null;
          if(reader?.readIndependent){
@@ -147,13 +155,13 @@
          // Do not automatically submit an already answered document to
          // another provider. Server-side validation errors also arrive here
          // as HTTP 422; a network/endpoint error has an uncertain outcome.
-         if(!receivedResponse&&e?.kind==='unavailable'&&e.allowFailover===true){
+         if(!selectedModel&&!receivedResponse&&e?.kind==='unavailable'&&e.allowFailover===true){
            errors.push(detail);continue;
          }
          const stopped=Error(detail+' Scan stopped to protect your AI quota.');
          stopped.kind=e?.kind||'incomplete';
          stopped.scanModel=model;
-         stopped.retryNext=true;
+         stopped.retryNext=!selectedModel;
          throw stopped;
        }
      }

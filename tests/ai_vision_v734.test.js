@@ -43,6 +43,21 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  calls=[];
  await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));throw Object.assign(Error('Network error'),{kind:'unavailable',retryAfter:30})}}),/Scan stopped/);
  assert.deepEqual(calls,[ids[0]]);
+ // Explicit model selection is a real, fresh single-model request, regardless of auto priority or retry history.
+ calls=[];
+ const manual=await ai.extract(image,{...opts,selectedModel:ids[2],startAfter:ids[2],send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('force'),'yes');return {result:result(1,ids[2])}}});
+ assert.deepEqual(calls,[ids[2]]);assert.equal(manual.model,ids[2]);
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[1],send:async fd=>{calls.push(fd.get('model'));throw unavailable('429',60)}}),/Scan stopped/);
+ assert.deepEqual(calls,[ids[1]]);
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[1],getStatus:async()=>ready(ids[0]),send:async fd=>{calls.push(fd.get('model'));return {result:result()}}}),/is unavailable/);
+ assert.deepEqual(calls,[]);
+ await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:'unapproved-model',send:async()=>{throw Error('Must not call')}}),/Unknown AI model selection/);
+ await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[1],send:async()=>({result:result(1,ids[0]),cached:true})}),/did not come from the selected model/);
+ calls=[];
+ const manualGroq=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('force'),'yes');assert.equal(fd.get('page_1').n,1);assert.equal(fd.get('page_2').n,2);return {result:result(2,ids[3])}}});
+ assert.deepEqual(calls,[ids[3]]);assert.equal(manualGroq.model,ids[3]);
  // A reviewable count discrepancy must not spend another model request.
  calls=[];
  const conflicting=result();conflicting.count_mismatches=[{page:1,declared:3,extracted:2}];conflicting.needs_review=1;
