@@ -368,6 +368,11 @@ function rs8_receipt_widget(string $direction,int $replacementId=0): string {
          <div class="rs8-line-reconcile-top"><strong>Product lines</strong><span data-rs8-count-label>0 scanned</span></div>
          <label class="field"><span>Total lines on document</span><input type="number" name="receipt_document_line_count" data-rs8-document-line-count min="1" max="250" step="1" inputmode="numeric" aria-label="Product lines on original document" placeholder="Auto-counted"></label>
          <small class="rs8-count-source" data-rs8-count-source hidden></small>
+         <div class="rs8-source-warning" data-rs8-ai-count-review hidden>
+           <strong>Item count needs verification</strong>
+           <p data-rs8-ai-count-detail></p>
+           <label class="opening-attestation"><input type="checkbox" name="receipt_ai_count_verified" value="yes" data-rs8-ai-count-attest disabled><span>I counted every product line on the original document and entered its exact total above.</span></label>
+         </div>
          <p data-rs8-reconcile-status role="status"></p>
          <button type="button" class="btn secondary small-btn rs8-jump-unverified" data-rs8-next-unverified hidden>Find next item to verify ↓</button>
        </div>
@@ -424,7 +429,7 @@ function rs8_receipt_widget(string $direction,int $replacementId=0): string {
        <label class="opening-attestation" data-rs8-transaction-attestation><input type="checkbox" data-rs8-review-confirm><span>I verified all items, quantities, and document pages.</span></label><input type="hidden" name="receipt_pages_verified" data-rs8-pages-verified value="">
        
       </div>
-      <input type="hidden" name="receipt_ocr_snapshot" value="" data-rs8-ocr-snapshot>
+      <input type="hidden" name="receipt_ocr_snapshot" value="" data-rs8-ocr-snapshot><input type="hidden" name="receipt_ai_proof_id" value="" data-rs8-ai-proof>
       <input type="hidden" name="receipt_verified" value="" data-rs8-receipt-verified>
       <input type="hidden" name="receipt_line_audit" value="" data-rs8-receipt-audit>
       <div class="rs8-receipt-applied" data-rs8-receipt-applied hidden>Verified items added. Ready to create transaction.</div>

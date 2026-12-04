@@ -15,6 +15,15 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  let calls=[];
  const x=await ai.extract(image,{...opts,send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[0]){const e=Error('429');e.retryAfter=60;throw e}if(id===ids[1])return {result:result(2,id)};return {result:result(1,id)}}});
  assert.deepEqual(calls,ids.slice(0,3));assert.equal(x.model,ids[2]);assert.equal(x.parsed.rows[0].qty,110);assert.equal(x.parsed.rows[1].productId,'2');
+ // Try a consistent model before showing a count-discrepancy draft.
+ calls=[];
+ const conflicting=result();conflicting.count_mismatches=[{page:1,declared:3,extracted:2}];conflicting.needs_review=1;
+ const recovered=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0],ids[1]),send:async fd=>{
+   calls.push(fd.get('model'));return {result:fd.get('model')===ids[0]?conflicting:result(1,ids[1]),proof_id:fd.get('model')===ids[0]?'first':'second'};
+ }});
+ assert.deepEqual(calls,ids.slice(0,2));assert.equal(recovered.countReview,false);assert.equal(recovered.proofId,'second');
+ const review=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:conflicting,proof_id:'recount'})});
+ assert.equal(review.countReview,true);assert.equal(review.parsed.rows.length,2);assert.equal(review.countMismatches[0].declared,3);assert.equal(review.proofId,'recount');
  const unresolved=result();unresolved.rows[0].qty=null;unresolved.rows[0].name='Unknown Part';unresolved.needs_review=1;
  const y=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:unresolved})});
  assert.equal(y.parsed.rows[0].qty,null);assert.equal(y.parsed.rows[0].productId,'');assert.equal(y.parsed.rows[0].quantityNeedsReview,true);
@@ -30,7 +39,7 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.deepEqual(calls,ids.slice(0,2));assert.equal(m.count.count,3);assert.equal(m.independentMismatch,false);
  await assert.rejects(()=>ai.extract(image,{...opts,getStatus:async()=>ready(),send:async()=>{throw Error('Must not call')}}),/unavailable/);
  await assert.rejects(()=>ai.extract(pdf,{...opts,openPdf:async()=>({numPages:5}),send:async()=>{throw Error('Must not call')}}),/four pages/);
- await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async()=>({partial:true,next_page:3})}),/complete supported document/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async()=>({partial:true,next_page:3})}),/could not prepare a reviewable document/);
  return 'AI Vision mocked browser regressions passed';
 }
 module.exports=run;

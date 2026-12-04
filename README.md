@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.36
+# RS8 Inventory Control v7.37
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -161,3 +161,7 @@ Adds a 16px top margin to the AI Vision Save Configuration button, separating it
 ## v7.36 — Packing Slip sales-order date detection
 
 Recognizes complete SO sales-order header numbers near the matching official IF reference, including the Dynamix layout, without hardcoding a document number or date. Retains previous TO families and invoice/date rules. Embedded PDF text coordinates provide additional date evidence after successful AI extraction (including cached results), without an extra AI request. Conflicting dates require review. No migration/reset. Live browser verification pending.
+
+## v7.37 — AI item-count discrepancy review
+
+A bounded item-count disagreement no longer discards readable rows when every source page and document identity pass validation. Other available models are tried first. If all consistent attempts fail, the best reviewable draft requires an explicit original-document recount, confirmation, and matching verified rows before posting or saving a pending product request. Missing/unknown pages, empty item pages, malformed quantities, and invalid references remain rejected. No invented rows, no caching of mismatched results, and no silent non-AI fallback. Each new result has its own authenticated scan proof; prior strictly matched proof remains compatible. Error summaries include all attempted models. Existing quota and stock rules retained. No migration or reset.

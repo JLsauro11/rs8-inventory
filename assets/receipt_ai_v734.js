@@ -108,20 +108,22 @@
            try{packingPdfHeaders=await reader.readPackingDateHeaders();}catch(error){}
            check();
          }
-         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders};
+         const countMismatches=Array.isArray(result.count_mismatches)?result.count_mismatches:[];
+         const countReview=independentMismatch||countMismatches.length>0;
+         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,proofId:response.proof_id||''};
          // A structurally complete draft with illegible cells may be compared
          // with the next provider. Never mix quantities or row indices.
-         const penalty=r=>Number(r.result.needs_review||0)+(r.independentMismatch?1000:0);
+         const penalty=r=>Number(r.result.needs_review||0)+(r.countReview?1000:0);
          if(!best||penalty(candidate)<penalty(best))best=candidate;
-         if(!result.needs_review&&!independentMismatch)return candidate;
+         if(!result.needs_review&&!countReview)return candidate;
        }catch(e){
          check();errors.push(label(model)+': '+e.message);
        }
      }
-     // No partial/truncated document is allowed. A complete structural AI
-     // response with explicit blank values can be reviewed manually.
+     // All pages and document identity must have passed server validation.
+     // Keep the best reviewable draft; count discrepancies require a recount.
      if(best)return best;
-     throw Error('AI Vision could not extract a complete supported document. '+errors.slice(-2).join(' | '));
+     throw Error('AI Vision could not prepare a reviewable document. '+(errors.length?errors.join(' | '):'No configured model was ready.'));
    }finally{try{await reader?.destroy?.();}catch(e){}}
  }
  root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract};

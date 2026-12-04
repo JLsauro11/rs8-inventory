@@ -380,6 +380,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const recognizedDetails=widget.querySelector('[data-rs8-text-details]');
   const docLineCount=widget.querySelector('[data-rs8-document-line-count]');
   const countSource=widget.querySelector('[data-rs8-count-source]');
+  const countReviewPanel=widget.querySelector('[data-rs8-ai-count-review]');
+  const countReviewDetail=widget.querySelector('[data-rs8-ai-count-detail]');
+  const countAttest=widget.querySelector('[data-rs8-ai-count-attest]');
+  const aiProof=widget.querySelector('[data-rs8-ai-proof]');
+  function countReviewRequired(){return !stagedDocument&&!!aiDraft?.countReview;}
+  function countReviewConfirmed(){return !countReviewRequired()||!!(countManuallyEdited&&countAttest?.checked);}
+  function resetCountReview(){
+    if(countReviewPanel)countReviewPanel.hidden=true;
+    if(countReviewDetail)countReviewDetail.textContent='';
+    if(countAttest){countAttest.checked=false;countAttest.disabled=true;}
+    if(aiProof)aiProof.value='';
+  }
+  countAttest?.addEventListener('change',()=>{invalidate();reconcile();});
   const reconcileStatus=widget.querySelector('[data-rs8-reconcile-status]');
   const jumpUnverified=widget.querySelector('[data-rs8-next-unverified]');
   let lastUnverifiedJump=-1;
@@ -538,7 +551,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(stagedDocument)return; // an approved request remains on the server
     scanSequence++;
     file.value='';sourceMethod='upload';templateApproved=false;detectedTemplate=null;printedCustomerEdited=false;
-    aiDraft=null;aiDraftSignature='';aiScanAccepted=false;aiScanning=false;refreshAiControls();
+    aiDraft=null;aiDraftSignature='';aiScanAccepted=false;aiScanning=false;resetCountReview();refreshAiControls();
     const nameDisplay=widget.querySelector('[data-rs8-file-name]');
     if(nameDisplay)nameDisplay.textContent='Invoice / Packing Slip · Max 10 MB';
     const uploadTile=widget.querySelector('[data-rs8-choose-file]');
@@ -613,6 +626,8 @@ document.addEventListener('DOMContentLoaded', () => {
     reconcilePanel?.classList.remove('is-complete','is-unresolved');
     if(!expected||expected>250){
       reconcileStatus.textContent='Confirm total product lines.';
+    }else if(!countReviewConfirmed()){
+      reconcileStatus.textContent='Recount the original product lines and confirm the entered total.';
     }else if(expected>actual){
       reconcileStatus.textContent=`${expected-actual} missing line(s). Add the missing items.`;
     }else if(expected<actual){
@@ -627,7 +642,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     }
     reconcilePanel?.classList.add('is-unresolved');
-    return expected===actual && expected>0 && !invalid && !unmatched;
+    return expected===actual && expected>0 && expected<=250 && !invalid && !unmatched && countReviewConfirmed();
   }
   function renderSuggestions(row){
     const panel=row.querySelector('[data-rs8-match-suggestions]');
@@ -661,7 +676,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // the count to current cards; all edits invalidate previously applied stock.
   function syncCountAfterReviewAction(action,beforeRows){
     const afterRows=items.querySelectorAll('[data-rs8-review-row]').length;
-    if(!docLineCount)return;
+    if(!docLineCount||countReviewRequired())return; // never auto-adjust an independently recounted total
     const previous=docLineCount.value;
     const adjusted=window.RS8ReceiptReviewLineCount?.adjust(previous,beforeRows,afterRows,action);
     if(typeof adjusted==='string' && adjusted!==previous){
@@ -681,6 +696,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   docLineCount?.addEventListener('input',()=>{
     countManuallyEdited=true;
+    if(countAttest)countAttest.checked=false;
     if(countSource)countSource.textContent='Manual count. Compare against original.';
     invalidate();confirmed.checked=false;reconcile();
   });
@@ -867,9 +883,22 @@ document.addEventListener('DOMContentLoaded', () => {
         `The embedded PDF table indicates ${columnDraft.count} row(s), but AI prepared ${rows.length} review card(s). `+
         'Check the original and resolve missing/extra lines before posting.');
     }
-    if(docLineCount && !countManuallyEdited)docLineCount.value=sourceCount?String(sourceCount):'';
-    if(countSource && !countManuallyEdited){
-      countSource.textContent=reliableColumn?`${columnDraft.basis}. Confirm the count and all pages against the original.`:'AI estimated product row count. Confirm against the original.';
+    if(countReviewRequired()){
+      countManuallyEdited=false;
+      if(docLineCount)docLineCount.value='';
+      if(countReviewPanel)countReviewPanel.hidden=false;
+      if(countAttest){countAttest.disabled=false;countAttest.checked=false;}
+      const details=(aiDraft.countMismatches||[]).map(m=>'Page '+m.page+': AI counted '+m.declared+', extracted '+m.extracted+'.');
+      if(aiDraft.independentMismatch)details.push('Embedded PDF count evidence differs from the AI rows.');
+      if(countReviewDetail)countReviewDetail.textContent=details.join(' ')+' Enter the actual total, add missing rows or remove confirmed duplicates, then verify every item.';
+      if(countSource){countSource.hidden=false;countSource.textContent='Manual recount required; the AI total is not accepted automatically.';}
+    }else{
+      if(countReviewPanel)countReviewPanel.hidden=true;
+      if(countAttest){countAttest.disabled=true;countAttest.checked=false;}
+      if(docLineCount&&!countManuallyEdited)docLineCount.value=sourceCount?String(sourceCount):'';
+      if(countSource&&!countManuallyEdited){
+        countSource.textContent=reliableColumn?columnDraft.basis+'. Confirm the count and all pages against the original.':'AI estimated product row count. Confirm against the original.';
+      }
     }
     // Separate photo readability from OCR accuracy. A human-readable image can
     // still produce damaged OCR product names or incomplete table columns.
@@ -1257,7 +1286,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   async function scanReceipt(event){
     if(!file.files?.[0]||aiScanning){if(!file.files?.[0])status('Choose an invoice or packing slip file first.',true);return;}
-    templateApproved=false;detectedTemplate=null;photoPreflight=null;qualityNotice='';aiDraft=null;aiDraftSignature='';aiScanAccepted=false;
+    templateApproved=false;detectedTemplate=null;photoPreflight=null;qualityNotice='';aiDraft=null;aiDraftSignature='';aiScanAccepted=false;resetCountReview();
     const selected=file.files[0],sequence=++scanSequence;
     if(selected.size>10485760){status('Maximum document size is 10 MB.',true);return;}
     const button=widget.querySelector('[data-rs8-scan]');
@@ -1282,18 +1311,19 @@ document.addEventListener('DOMContentLoaded', () => {
       if(!alive())return;
       const r=output.result;
       aiDraft=output;ocr.value=r.text;aiDraftSignature=ocr.value;syncReviewedOcr();shipToSignature=ocr.value;
+      if(aiProof)aiProof.value=output.proofId||'';
       columnDraft=output.count;columnSignature=ocr.value;
       templateApproved=true;detectedTemplate=output.template;aiScanAccepted=true;
       qualityNotice='Extracted using '+aiEngine.label(output.model)+(output.cached?' (cached identical file)':'')+'. '+r.page_count+' page(s); '+r.row_count+' product line(s). Verify all items, quantities, units and pages.';
-      if(output.independentMismatch)qualityNotice+=' Embedded PDF table count differs; reconcile the original before Apply.';
+      if(output.countReview)qualityNotice+=' Item count discrepancy: recount the original, reconcile every row and confirm the total before Apply.';
       showComparison(aiEngine.label(output.model)+(output.cached?' · cached result':' · AI Vision'),qualityNotice);
       fillDocumentReference(ocr.value);fillDocumentDate(ocr.value);parseText();
       if(!uploadDate?.value)status('Document recognized. Date could not be verified automatically. Enter the exact original date in the unlocked field and confirm it.');
-      else if(r.needs_review||output.independentMismatch)status(qualityNotice,false);
+      else if(r.needs_review||output.countReview)status(qualityNotice,false);
       else status(r.row_count+' items extracted from '+r.page_count+' page(s). Verify all rows before Apply.');
     }catch(error){
       if(!alive())return;
-      aiScanAccepted=false;aiDraft=null;aiDraftSignature='';templateApproved=false;detectedTemplate=null;invalidate();
+      aiScanAccepted=false;aiDraft=null;aiDraftSignature='';templateApproved=false;detectedTemplate=null;resetCountReview();invalidate();
       typeScanAttempted=true;dateScanAttempted=true;docType.value='';ref.value='';if(uploadDate)uploadDate.value='';
       if(manualTimePanel)manualTimePanel.hidden=true;
       renderDocumentType();renderDocumentDate();fillShipToCustomer();
@@ -1316,7 +1346,7 @@ document.addEventListener('DOMContentLoaded', () => {
     invalidate();confirmed.checked=false;updateRequestButton();reconcile();statusAfterReviewAction();
   });
   file.addEventListener('change',()=>{
-    scanSequence++;aiScanning=false;aiDraft=null;aiDraftSignature='';aiScanAccepted=false;refreshAiControls();invalidate();confirmed.checked=false;items.replaceChildren();detectedRowCount=0;reconcile();section.hidden=true;
+    scanSequence++;aiScanning=false;aiDraft=null;aiDraftSignature='';aiScanAccepted=false;resetCountReview();refreshAiControls();invalidate();confirmed.checked=false;items.replaceChildren();detectedRowCount=0;reconcile();section.hidden=true;
     referenceSupplement='';qualityNotice='';incompletePages=false;spatialDraft=null;spatialSignature='';columnDraft=null;columnSignature='';printedTableText='';printedTableSignature='';countManuallyEdited=false;
     if(manualTimePanel)manualTimePanel.hidden=true;
     if(manualTimeInput)manualTimeInput.value='';if(manualTimeAttest)manualTimeAttest.checked=false;
@@ -1459,7 +1489,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!selectedLocation){status('Select the warehouse where this pending transaction belongs.',true);return;}
     const rows=Array.from(items.querySelectorAll('[data-rs8-review-row]'));
     const expected=integer(docLineCount?.value);
-    if(!rows.length||rows.length>250||!expected||expected>250||expected!==rows.length){
+    if(!rows.length||rows.length>250||!expected||expected>250||expected!==rows.length||!countReviewConfirmed()){
       status('Request New Product needs the confirmed total number of product lines on the original document. Add any missed rows before saving this draft.',true);docLineCount?.focus();return;
     }
     if(!docType.value){status('Document Type is missing. Re-scan a clear original before requesting a new product.',true);return;}
@@ -1545,7 +1575,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!docType.value || (uploadDate&&!uploadDate.value&&!legacyUndatedOutboundDraft)){e.preventDefault();status('Required document type/date is missing. If only the date failed OCR, enter and confirm it from the original.',true);return;}
     if(docType.value==='invoice'&&!invoiceReferenceValid(ref.value)){e.preventDefault();status('Invalid Invoice reference. '+invoiceReferenceRule(),true);ref.focus();return;}
     if(docType.value==='packing_slip'&&!/^IF[0-9]{4,9}$/.test(ref.value.trim().toUpperCase())){e.preventDefault();status('Invalid Packing Slip reference. Enter IF followed by the digits on the original document.',true);ref.focus();return;}
-    if(verified.value!=='yes'){
+    if(verified.value!=='yes'||!countReviewConfirmed()){
       e.preventDefault();status('Before creating a receipt-based transaction, verify every scanned item and tick the confirmation checkbox.',true);
       section.hidden=false;
     }
