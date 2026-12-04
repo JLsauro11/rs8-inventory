@@ -1,0 +1,37 @@
+<?php
+declare(strict_types=1);
+require_role('admin');
+?>
+<section class="card" data-rs8-ai-admin>
+  <div class="eyebrow">ADMINISTRATION / DOCUMENT EXTRACTION</div>
+  <h2>AI Vision</h2>
+  <p class="note">Gemini and Groq extract documents for Receiving and Releasing. Inventory still requires operator verification. API keys never appear in the browser after saving.</p>
+  <div role="status" aria-live="polite" data-ai-message class="note"></div>
+  <form data-ai-settings autocomplete="off">
+    <?=csrf()?>
+    <input type="hidden" name="action" value="settings">
+    <div class="rs8-ai-settings-grid">
+      <?php foreach(['gemini'=>'Google Gemini','groq'=>'Groq'] as $provider=>$label):?>
+      <fieldset class="rs8-ai-provider">
+        <legend><?=h($label)?></legend>
+        <p class="note" data-ai-key-state="<?=h($provider)?>">Checking configuration...</p>
+        <label class="field"><span>New API key (leave blank to keep saved key)</span><input type="password" maxlength="512" name="<?=h($provider)?>_key" autocomplete="new-password" placeholder="Enter API key"></label>
+        <label class="rs8-ai-check"><input type="checkbox" name="<?=h($provider)?>_enabled" value="yes"> Enable provider</label>
+        <label class="rs8-ai-check"><input type="checkbox" name="<?=h($provider)?>_remove" value="yes"> Remove saved key</label>
+      </fieldset>
+      <?php endforeach;?>
+    </div>
+    <label class="rs8-ai-check"><input type="checkbox" name="approved" value="yes"><span>I confirm company approval to send document content to enabled AI providers and have checked that the API projects use the intended free plan. I understand provider data-use terms and quota/billing changes are outside RS8's control.</span></label>
+    <p class="note">Gemini free-tier content may be used for product improvement. Verify <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">Google terms</a> and <a href="https://console.groq.com/docs/your-data" target="_blank" rel="noopener noreferrer">Groq data controls</a> before enabling company documents. Enable Zero Data Retention in Groq if available.</p>
+    <label class="field"><span>Confirm current Admin password</span><input type="password" name="admin_password" autocomplete="current-password" maxlength="256" required></label>
+    <button type="submit" class="btn primary">Save Configuration</button>
+  </form>
+</section>
+<section class="card" data-rs8-ai-usage>
+  <div class="rs8-ai-heading"><div><h2>AI Model Usage</h2><p class="note">Priority order is shown below. Counters are shared by RS8 users and are local estimates/recorded API usage, not the providers' account-wide balance.</p></div><button type="button" class="btn secondary" data-ai-refresh>Refresh</button></div>
+  <div class="rs8-ai-table-wrap"><table><thead><tr><th>Model / priority</th><th>Daily requests</th><th>Minute requests</th><th>Tokens used today</th><th>Minute tokens</th><th>Status</th><th>Connection</th></tr></thead><tbody data-ai-models><tr><td colspan="7">Loading...</td></tr></tbody></table></div>
+  <p class="note">Gemini daily requests reset at midnight Pacific time. Groq local token/request guard is a conservative rolling 24 hours. Gemini token counters track input tokens; Groq tracks combined reported tokens. Unknown/failed calls retain a conservative estimate. Provider 429 responses apply a cooldown. Quotas shown here are the agreed local caps, not a guarantee of independent model quotas.</p>
+  <p><a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Gemini rate limits</a> · <a href="https://console.groq.com/settings/limits" target="_blank" rel="noopener noreferrer">Groq rate limits</a></p>
+  <button type="button" class="btn secondary" data-ai-clear-cache>Clear extraction cache</button>
+  <p class="note">Complete extraction results may be reused for the exact same file for 24 hours. Cache does not contain original file bytes and does not bypass duplicate, warehouse or stock checks. Clearing it does not delete inventory documents.</p>
+</section>

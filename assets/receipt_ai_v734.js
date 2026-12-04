@@ -1,0 +1,115 @@
+'use strict';
+(function(root){
+ const MODELS=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash','qwen/qwen3.8-27b'];
+ const norm=s=>String(s||'').normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
+ const label=id=>({'gemini-3.5-flash-lite':'Gemini 3.5 Flash Lite','gemini-3.1-flash-lite':'Gemini 3.1 Flash Lite','gemini-3.8-flash':'Gemini 3.8 Flash','qwen/qwen3.8-27b':'Groq Qwen 3.8 27B'})[id]||id;
+ async function request(data,fetcher=root.fetch.bind(root)){
+   const response=await fetcher('ai_vision_api.php',{method:'POST',body:data,credentials:'same-origin',cache:'no-store'});
+   let value;
+   try{value=await response.json();}catch(error){throw Error('AI endpoint unavailable. Check your session, hosting and upload limits.');}
+   if(!response.ok||!value?.ok){
+     const e=Error(value?.message||'AI Vision unavailable.');
+     e.kind=value?.kind||'unavailable';e.retryAfter=Number(value?.retry_after)||0;throw e;
+   }
+   return value;
+ }
+ function data(csrf,action){const fd=new FormData();fd.append('csrf',csrf);fd.append('action',action);return fd;}
+ function status(csrf){return request(data(csrf,'status'));}
+ function format(result,products,source,templateInspector){
+   if(!result||!Array.isArray(result.rows)||!result.rows.length||result.rows.length!==result.row_count||result.row_count>250||typeof result.text!=='string'||!result.text.trim())throw Error('AI returned an incomplete document.');
+   const template=templateInspector?.inspect(result.text,source);
+   if(!template?.allowed||template.type!==result.type)throw Error(template?.reason||'AI source transcription does not match a supported document template.');
+   if((result.variant==='printed_delivery')!==(template.variant==='printed_delivery'))throw Error('Printed document type does not agree with its source transcription.');
+   const extracted=root.RS8ReceiptReference?.extractReference(result.text,result.type);
+   if(!extracted?.value||extracted.ambiguous||extracted.value!==result.reference)throw Error('AI official number does not match the source transcription.');
+   const rows=result.rows.map((row,i)=>{
+     const name=String(row.name||'').trim();
+     const matches=products.filter(p=>p?.id&&p?.name&&name&&norm(p.name)===norm(name));
+     const product=matches.length===1?matches[0]:null;
+     const qty=Number.isSafeInteger(row.qty)&&row.qty>0&&row.qty<=999999999?row.qty:null;
+     const unit=['box','pcs'].includes(row.unit)?row.unit:'';
+     const factor=unit==='pcs'?1:unit==='box'&&Number.isSafeInteger(row.factor)&&row.factor>0&&row.factor<=99999?row.factor:null;
+     return {sourceName:name||'',productId:product?String(product.id):'',qty,unit,factor,extractedFactor:factor,
+       quantityNeedsReview:qty===null,unitNeedsReview:result.type==='packing_slip'&&!unit,
+       productNeedsReview:!product,suggestions:product||!name?[]:root.RS8ReceiptParser?.suggestProducts(name,products,5)||[],
+       sourceReliability:'ai-vision-review',sourceText:'Page '+row.page+' · '+(name||'[Unreadable item '+(i+1)+']')+' · '+(qty===null?'[Verify quantity]':qty)+' '+unit};
+   });
+   const parsed={rows,detectedCount:rows.length,unmatched:rows.filter(r=>!r.productId).length,missingQuantities:rows.filter(r=>r.qty===null).length,mayBeIncomplete:!!result.needs_review,source:'ai-vision'};
+   return {template,parsed,count:{count:result.row_count,type:result.type,basis:'AI physical product rows across '+result.page_count+' page(s)',confidence:'review'}};
+ }
+ async function extract(file,{csrf,source='upload',products=[],openPdf,progress=()=>{},force=false,alive=()=>true,
+     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,wait=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+   if(!file||!csrf)throw Error('Missing original file or session token.');
+   const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
+   let reader=null,number=1,best=null;
+   const errors=[];
+   const check=()=>{if(!alive())throw Error('Scan cancelled.');};
+   try{
+     const st=await getStatus(csrf);check();
+     if(!st.available)throw Error('All AI Vision models are unavailable. Ask Admin to check AI Vision configuration or retry after quota reset.');
+     if(pdf){
+       progress('Checking all PDF pages…');reader=await openPdf(file);check();number=reader.numPages;
+       if(!Number.isSafeInteger(number)||number<1||number>4)throw Error('Upload the complete PDF (up to four pages).');
+     }
+     for(const model of MODELS){
+       check();
+       const state=st.models?.find(m=>m.id===model);
+       if(!state?.ready)continue;
+       try{
+         progress('Extracting document using '+label(model)+'…');
+         const make=()=>{
+           const fd=data(csrf,'extract');fd.append('model',model);fd.append('source',source);fd.append('page_count',String(number));fd.append('document',file,file.name);
+           if(force||best)fd.append('force','yes');return fd;
+         };
+         let response;
+         if(model.startsWith('qwen/')&&pdf){
+           // Re-render only for Groq, in groups of two. Do not send an incomplete
+           // batch to the review UI. Retry one short cooldown for this batch.
+           for(let start=1;start<=number;start+=2){
+             check();const fd=make();fd.append('page_start',String(start));
+             for(let i=start;i<=Math.min(start+1,number);i++){
+               progress('Preparing PDF page '+i+' of '+number+' for Groq…');
+               const blob=await reader.renderPage(i);check();fd.append('page_'+i,blob,'page-'+i+'.jpg');
+             }
+             progress('Groq Vision: reading page(s) '+start+'–'+Math.min(start+1,number)+'…');
+             try{response=await send(fd);}catch(e){
+               if(e.retryAfter>0&&e.retryAfter<=65){progress('Groq minute limit; retrying the same page batch after '+e.retryAfter+' seconds…');await wait((e.retryAfter+1)*1000);check();response=await send(fd);}
+               else throw e;
+             }
+             check();
+             if(response.result)break;
+             if(!response.partial||response.next_page!==start+2)throw Error('Groq did not confirm complete PDF page coverage.');
+           }
+         }else{
+           const fd=make();
+           try{response=await send(fd);}catch(e){
+             // Short transient limits may clear, but never loop indefinitely.
+             if(e.retryAfter>0&&e.retryAfter<=3){await wait((e.retryAfter+1)*1000);check();response=await send(fd);}
+             else throw e;
+           }
+         }
+         check();
+         const result=response?.result;
+         if(result?.page_count!==number)throw Error('AI page count does not match the original.');
+         const prepared=format(result,products,source,inspector);
+         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model};
+         // A structurally complete draft with illegible cells may be compared
+         // with the next provider. Never mix quantities or row indices.
+         if(!best||result.needs_review<best.result.needs_review)best=candidate;
+         if(!result.needs_review)return candidate;
+         // The server proof is for the LAST successful extraction; only return
+         // that exact text if no later model fully resolves the document.
+         best=candidate;
+       }catch(e){
+         check();errors.push(label(model)+': '+e.message);
+       }
+     }
+     // No partial/truncated document is allowed. A complete structural AI
+     // response with explicit blank values can be reviewed manually.
+     if(best)return best;
+     throw Error('AI Vision could not extract a complete supported document. '+errors.slice(-2).join(' | '));
+   }finally{try{await reader?.destroy?.();}catch(e){}}
+ }
+ root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract};
+ if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptAI;
+})(typeof window!=='undefined'?window:globalThis);
