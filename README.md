@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.27
+# RS8 Inventory Control v7.28
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -116,3 +116,7 @@ Run the additive v7.26 Inventory Adjustment Batches migration from System Mainte
 ## v7.27 — Inventory Adjustment table action alignment
 
 Reserve space for the Open action and keep the label and arrow on one line, including mobile cards. Scope the CSS to the adjustment table and refresh its asset cache version. No stock workflow, permissions, database schema or stored records changed. No new migration or reset; complete the v7.26 batch migration if still pending.
+
+## v7.28 — Inventory Adjustment table spacing
+
+Use a 6px gap between Short/Over badges and matching variance lines. Replace the ineffective desktop `:not(.mobile-cards)` selector (the shared script adds this class at all widths) with the existing 920px mobile breakpoint. Fixed desktop column widths reserve compact Status and Actions cells while the description receives remaining width. Preserve mobile card layout and the single-line Open action. UI only; no database migration or inventory reset.

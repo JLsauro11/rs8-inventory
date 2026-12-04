@@ -42,7 +42,7 @@ $stockMap=[];foreach($stockSnapshots as $s)$stockMap[(int)$s['product_id'].':'.(
 <p class="note" data-adjust-batch-message role="status" aria-live="polite">Select one batch to process or cancel.</p>
 </form>
 <?php endif;?>
-<div class="table-wrap"><table class="rs8-list-table" id="rs8-adjustment-table"><thead><tr><th class="bulk-select-head">Select</th><th>Reference / Date</th><th>Item Description / Bin</th><th>Type</th><th>Variance</th><th>Status</th><th class="actions-head">Actions</th></tr></thead><tbody>
+<div class="table-wrap"><table class="rs8-list-table" id="rs8-adjustment-table"><thead><tr><th class="bulk-select-head">Select</th><th class="rs8-adjustment-ref-head">Reference / Date</th><th>Item Description / Bin</th><th class="rs8-adjustment-type-head">Type</th><th class="rs8-adjustment-variance-head">Variance</th><th class="rs8-adjustment-status-head">Status</th><th class="actions-head">Actions</th></tr></thead><tbody>
 <?php foreach($groups as $anchor=>$group):
 $r=$group[0];$short=0;$over=0;$minus=0;$plus=0;
 foreach($group as $line){$delta=(int)$line['qty_change'];if($delta<0){$short++;$minus+=$delta;}else{$over++;$plus+=$delta;}}
@@ -53,9 +53,9 @@ $ref=$grouped?docno('BATCH',(int)$anchor):$r['doc_no'];
 <td class="bulk-select-cell"><?php if($batchReady&&!$pending&&in_array($r['status'],['draft','pending_approval','posted'],true)):?><input type="checkbox" form="rs8-adjustment-batch-form" name="batch_ids[]" value="<?=(int)$anchor?>" aria-label="Select <?=h($ref)?>" data-adjust-batch-item data-location="<?=(int)$r['location_id']?>" data-bin="<?=(int)$r['bin_id']?>" data-status="<?=h($r['status'])?>" data-grouped="<?=$grouped?'1':'0'?>" data-document="<?=h($r['document_number']??'')?>" data-own="<?=((int)$r['created_by']===u_id()?'1':'0')?>"><?php else:?>—<?php endif;?></td>
 <td><b><?=h($ref)?></b><div class="ref-line">Document #: <?=h($r['document_number']??'—')?></div><div class="ref-line">Document: <?=h(rs8_adjustment_date_label($r['document_date']??null))?></div><div class="ref-line">Creation: <?=h(rs8_adjustment_date_label($r['creation_date']??null))?></div><?php if(!$grouped):?><div class="ref-line">Legacy record</div><?php endif;?></td>
 <td><b><?=count($group)===1?h($r['product_name']):count($group).' items'?></b><?php if(count($group)>1):?><div class="ref-line"><?=h(implode(' · ',array_column($group,'product_name')))?></div><?php endif;?><div class="ref-line"><?=h($r['location_code'].' / '.$r['bin_code'].' · '.$r['requester'])?></div></td>
-<td><?php if($short):?><?=badge('short')?><?php endif;?> <?php if($over):?><?=badge('over')?><?php endif;?></td>
-<td><?php if($minus):?><div class="num negative"><?=number_format($minus)?> PCS</div><?php endif;?><?php if($plus):?><div class="num positive">+<?=number_format($plus)?> PCS</div><?php endif;?></td>
-<td><?=badge($r['status'])?><?php if($pending):?><div class="ref-line">Cancellation pending</div><?php endif;?></td>
+<td><div class="rs8-adjustment-type-stack"><?php if($short):?><?=badge('short')?><?php endif;?><?php if($over):?><?=badge('over')?><?php endif;?></div></td>
+<td><div class="rs8-adjustment-variance-stack"><?php if($minus):?><div class="num negative"><?=number_format($minus)?> PCS</div><?php endif;?><?php if($plus):?><div class="num positive">+<?=number_format($plus)?> PCS</div><?php endif;?></div></td>
+<td class="rs8-adjustment-status-cell"><?=badge($r['status'])?><?php if($pending):?><div class="ref-line">Cancellation pending</div><?php endif;?></td>
 <td class="actions-cell"><a class="btn light small-btn rs8-adjustment-open" href="<?=h(url('adjustment',['id'=>(int)$anchor]))?>">Open &rarr;</a></td></tr>
 <?php endforeach;?>
 <?php if(!$groups):?><tr><td colspan="7" class="empty">No adjustment batches yet.</td></tr><?php endif;?></tbody></table></div>
