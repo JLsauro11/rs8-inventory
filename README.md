@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.34
+# RS8 Inventory Control v7.35
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -153,3 +153,7 @@ Priority: Gemini 3.5 Flash Lite (500 RPD/15 RPM/250000 input TPM), Gemini 3.1 Fl
 
 Complete native PDF/original-image extractions may be reused for 24 hours; forced rescan bypasses cache. Groq browser-rendered PDFs cannot populate the shared cache because server cannot independently bind rendered pixels to the original PDF. New uploads/drafts require an authenticated AI proof tied to original file hash, document type and raw source transcription. This does not establish AI accuracy. If all models unavailable, new upload/camera disabled, manual entry still available. No real API keys included; live provider and Hostinger testing required before production use.
 Provider docs: https://ai.google.dev/gemini-api/docs/rate-limits ; https://ai.google.dev/gemini-api/docs/document-processing ; https://ai.google.dev/gemini-api/terms ; https://console.groq.com/docs/rate-limits ; https://console.groq.com/docs/your-data .
+
+## v7.35 — AI Vision form spacing
+
+Adds a 16px top margin to the AI Vision Save Configuration button, separating it from the Admin password input on desktop and mobile. CSS-only layout change with cache bust; no AI, authentication, quota, database or inventory logic changes.

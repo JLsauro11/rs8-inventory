@@ -10,3 +10,4 @@
 .rs8-ai-status-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
 .rs8-ai-status-actions [data-rs8-vision-status]{margin:0}
 @media(max-width:700px){.rs8-ai-settings-grid{grid-template-columns:1fr}.rs8-ai-provider{padding:12px}}
+[data-rs8-ai-admin] [data-ai-settings] > button[type="submit"]{margin-top:16px}
