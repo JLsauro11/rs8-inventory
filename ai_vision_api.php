@@ -16,7 +16,7 @@ try {
         // On shared hosting each browser request processes at most one provider
         // batch; the client switches automatically only for explicit quota or provider unavailability.
         if(function_exists('set_time_limit'))@set_time_limit(60);
-        $result=rs8_ai_extract($_POST,$_FILES,is_role('admin'));
+        $result=rs8_ai_extract($_POST,$_FILES);
     }elseif($action==='settings'||$action==='test'||$action==='clear_cache'){
         if(!is_role('admin'))throw new RS8AIError('Admin access required.','permission');
         if($action==='settings'){

@@ -260,6 +260,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // v7.52 compatibility: an older PHP template can survive a partial
   // deployment or a cached page. Remove only its obsolete receipt AI list.
   widget.querySelectorAll('[data-rs8-ai-model-states], .rs8-ai-model-states').forEach(node=>node.remove());
+  // v7.56: remove the temporary selector even from a stale PHP template.
+  widget.querySelectorAll('.rs8-ai-trial-picker').forEach(node=>node.remove());
   const file=widget.querySelector('[data-rs8-receipt-file]');
   const chooseFile=widget.querySelector('[data-rs8-choose-file]'),openCamera=widget.querySelector('[data-rs8-open-camera]');
   const visionStatus=widget.querySelector('[data-rs8-vision-status]');
@@ -267,13 +269,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const aiEngine=window.RS8ReceiptAI,aiCsrf=form.querySelector('input[name="csrf"]')?.value||'';
   let aiReady=false,aiScanning=false,aiDraft=null,aiDraftSignature='',aiScanAccepted=false,retryAfterModel='';
   const recheck=widget.querySelector('[data-rs8-ai-recheck]');
-  const trialPicker=widget.querySelector('[data-rs8-ai-trial]');
-  const activeTrial=()=>trialPicker?.value||'';
-  if(trialPicker&&aiEngine?.TRIAL_MODELS)for(const id of aiEngine.TRIAL_MODELS){const option=document.createElement('option');option.value=id;option.textContent=aiEngine.label(id);trialPicker.append(option);}
   let aiSnapshot=[],aiStatusRequest=null,aiStatusAt=0,aiWaiting=false;
   function refreshAiControls(){
     chooseFile.disabled=!aiReady||aiScanning;openCamera.disabled=!aiReady||aiScanning;if(recheck)recheck.disabled=aiScanning;
-    if(trialPicker)trialPicker.disabled=aiScanning||!aiEngine?.TRIAL_MODELS;
     const retry=widget.querySelector('[data-rs8-scan]');if(retry)retry.disabled=!aiReady||aiScanning;
   }
   function setVisionStatus(state,message){
@@ -282,7 +280,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Keep cooldown deadlines internally. The receipt form only needs one
   // status line; per-model diagnostics stay on the Admin AI Vision page.
   function tickAiStatus(){
-    const now=Date.now(),deadlines=aiSnapshot.filter(m=>activeTrial()?m.id===activeTrial():!m.trial_only).map(m=>m.deadline).filter(n=>n>0);
+    const now=Date.now(),deadlines=aiSnapshot.filter(m=>m.trial_only!==true).map(m=>m.deadline).filter(n=>n>0);
     const expired=deadlines.some(n=>n<=now);
     if(aiWaiting&&!aiScanning&&navigator.onLine!==false&&deadlines.length){
       const seconds=Math.max(0,Math.ceil((Math.min(...deadlines)-now)/1000));
@@ -312,20 +310,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const data=await aiEngine.status(aiCsrf);
         if(navigator.onLine===false)throw Error('Device is offline.');
         updateAiSnapshot(data);
-        if(trialPicker)for(const option of trialPicker.options){
-          if(!option.value)continue;
-          const m=aiSnapshot.find(row=>row.id===option.value&&row.trial_only===true);
-          const status=m?.ready?'Available':m?aiEngine.modelStatus(m).label:'Unavailable';
-          option.textContent=aiEngine.label(option.value)+' — '+status;
-        }
-        const trial=activeTrial(),candidate=aiSnapshot.find(m=>m.id===trial&&m.trial_only===true);
-        const first=aiEngine.MODELS.map(id=>data.models?.find(m=>m.id===id)).find(m=>m?.ready);
-        aiReady=trial?candidate?.ready===true:!!data.available;
-        if(!aiReady){
-          aiWaiting=true;
-          throw Error(trial?aiEngine.label(trial)+': '+(candidate?.reason||'Connection test required')+'.':'No AI available. Wait for cooldown or ask Admin to test connections.');
-        }
-        setVisionStatus('ready',trial?'Testing: '+aiEngine.label(trial)+' ready.':'Auto AI: '+(first?.label||'AI Vision')+' ready.');
+        const first=aiEngine.MODELS.map(id=>data.models?.find(m=>m.id===id)).find(m=>m?.ready&&m.trial_only!==true);
+        aiReady=!!data.available&&!!first;
+        if(!aiReady){aiWaiting=true;throw Error('No AI available. Wait for cooldown or ask Admin to test connections.');}
+        setVisionStatus('ready','Auto AI: '+first.label+' ready.');
         return data;
       }catch(error){
         aiReady=false;aiStatusAt=Date.now();
@@ -338,7 +326,6 @@ document.addEventListener('DOMContentLoaded', () => {
     try{return await pending;}finally{if(aiStatusRequest===pending)aiStatusRequest=null;}
   }
   recheck?.addEventListener('click',()=>{void checkVision().catch(()=>{});});
-  trialPicker?.addEventListener('change',()=>{setScanRetry();void checkVision().catch(()=>{});});
   window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;aiWaiting=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
   window.addEventListener('online',()=>{void checkVision().catch(()=>{});});
   // Countdown is local; status polling only reads the shared server state.
@@ -659,7 +646,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // in-memory scan data; invalidate pending async scans so old results stay gone.
   function clearReceipt(){
     if(stagedDocument)return; // an approved request remains on the server
-    if(trialPicker)trialPicker.value='';
     scanSequence++;setScanRetry();
     file.value='';sourceMethod='upload';templateApproved=false;detectedTemplate=null;printedCustomerEdited=false;
     aiDraft=null;aiDraftSignature='';aiScanAccepted=false;aiScanning=false;resetCountReview();refreshAiControls();
@@ -1409,8 +1395,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!file.files?.[0]||aiScanning){if(!file.files?.[0])status('Choose an invoice or packing slip file first.',true);return;}
     templateApproved=false;detectedTemplate=null;photoPreflight=null;qualityNotice='';aiDraft=null;aiDraftSignature='';aiScanAccepted=false;resetCountReview();
     const selected=file.files[0],sequence=++scanSequence;
-    const trialModel=activeTrial();
-    const startAfter=!trialModel&&event?.type==='click'?retryAfterModel:'';
+    const startAfter=event?.type==='click'?retryAfterModel:'';
     setScanRetry();
     if(selected.size>10485760){status('Maximum document size is 10 MB.',true);return;}
     const button=widget.querySelector('[data-rs8-scan]');
@@ -1435,7 +1420,7 @@ document.addEventListener('DOMContentLoaded', () => {
         onStatus:data=>{if(alive())updateAiSnapshot(data);},
         onCooldown:(id,seconds)=>{if(alive())markAiCooldown(id,seconds);},
         onModel:id=>{if(alive())setVisionStatus('ready','Scanning with '+aiEngine.label(id)+'…');},
-        force:event?.type==='click',startAfter,trialModel,alive});
+        force:event?.type==='click',startAfter,alive});
       if(!alive())return;
       const r=output.result;
       aiDraft=output;ocr.value=r.text;aiDraftSignature=ocr.value;syncReviewedOcr();shipToSignature=ocr.value;
@@ -1458,8 +1443,8 @@ document.addEventListener('DOMContentLoaded', () => {
       typeScanAttempted=true;dateScanAttempted=true;docType.value='';ref.value='';if(uploadDate)uploadDate.value='';
       if(manualTimePanel)manualTimePanel.hidden=true;
       renderDocumentType();renderDocumentDate();fillShipToCustomer();
-      if(!trialModel&&error.retryNext&&error.scanModel)setScanRetry(error.scanModel);
-      status((error.message||'AI Vision failed.')+' No stock was recorded.'+(trialModel?' Choose another test model or Auto, then Scan again.':retryAfterModel?' Scan again to automatically try the next available AI.':' Scan again when an AI is available.'),true);
+      if(error.retryNext&&error.scanModel)setScanRetry(error.scanModel);
+      status((error.message||'AI Vision failed.')+' No stock was recorded.'+(retryAfterModel?' Scan again to automatically try the next available AI.':' Scan again when an AI is available.'),true);
       section.hidden=true;
     }finally{
       if(alive()){

@@ -8,13 +8,13 @@ require dirname(__DIR__).'/app/ai_vision_v734.php';
 function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException('Failed: '.$label);}
 function rejects(callable $fn):void{try{$fn();}catch(RuntimeException $e){return;}throw new RuntimeException('Expected rejection');}
 try{
- check(count(rs8_ai_models())===6,'model allowlist includes only two trial candidates');
- $trialIds=['gemini-3.6-flash','gemini-3-flash-preview'];
+ check(array_keys(rs8_ai_models())===['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.6-flash','gemini-3-flash-preview','gemini-3.8-flash','qwen/qwen3.8-27b'],'Gemini-first production priority');
+ $promotedIds=['gemini-3.6-flash','gemini-3-flash-preview'];
  $removedIds=['gemini-2.5-flash-lite','gemini-4-hydrogen'];
  foreach($removedIds as $id){
    check(!isset(rs8_ai_models()[$id]),'retired model not allowed');
    rejects(fn()=>rs8_ai_test($id));
-   rejects(fn()=>rs8_ai_extract(['model'=>$id,'trial_model'=>'yes'],[],true));
+   rejects(fn()=>rs8_ai_extract(['model'=>$id],[]));
  }
  // Old saved health and usage must not resurrect a retired model.
  rs8_ai_state(static function(array &$s)use($removedIds):void{
@@ -24,19 +24,15 @@ try{
    check(!in_array($id,array_column(rs8_ai_status()['models'],'id'),true),'retired model hidden despite saved history');
  }
  check(rs8_ai_state(static fn(array &$s):bool=>isset($s['events']['gemini-4-hydrogen'][0]),false),'retired model history preserved');
- foreach($trialIds as $id){
-   check(rs8_ai_models()[$id]['trial_only']===true,'candidate manual-only');
-   check(rs8_ai_validate_trial_request($id,'yes',true),'admin explicit trial permitted');
-   rejects(fn()=>rs8_ai_validate_trial_request($id,'yes',false));
-   rejects(fn()=>rs8_ai_validate_trial_request($id,null,true));
+ foreach($promotedIds as $id){
+   check(empty(rs8_ai_models()[$id]['trial_only']),'promoted candidate is automatic');
+   rejects(fn()=>rs8_ai_extract(['model'=>$id,'trial_model'=>'yes'],[]));
  }
- check(!rs8_ai_validate_trial_request('gemini-3.5-flash-lite',null,false),'normal scan unchanged');
- rejects(fn()=>rs8_ai_validate_trial_request('gemini-3.5-flash-lite','yes',true));
  // Validate the exact REST generation configuration, including unchanged
  // production scan parameters and the retained candidates.
  check(rs8_ai_gemini_config('gemini-3.6-flash',4096,true)['thinkingConfig']===['thinkingLevel'=>'MINIMAL'],'3.6 minimal test thinking');
  check(rs8_ai_gemini_config('gemini-3-flash-preview',4096,true)['thinkingConfig']===['thinkingLevel'=>'MINIMAL'],'3 flash minimal test thinking');
- check(rs8_ai_gemini_config('gemini-3.6-flash',16000)===['responseMimeType'=>'application/json','maxOutputTokens'=>16000],'production trial extraction unchanged');
+ check(rs8_ai_gemini_config('gemini-3.6-flash',16000)===['responseMimeType'=>'application/json','maxOutputTokens'=>16000],'production extraction unchanged');
  check(!isset(rs8_ai_gemini_config('gemini-3.5-flash-lite',128,true)['thinkingConfig']),'existing primary test unchanged');
  $secret='mock-key-for-regression-123456';
  $sealed=rs8_ai_seal($secret);check($sealed!==$secret&&rs8_ai_unseal($sealed)===$secret,'credential encryption');
@@ -174,24 +170,28 @@ try{
    $model='gemini-3.5-flash-lite';
    $badModel='gemini-3.8-flash';
    $statusRow=static fn(string $id):array=>array_column(rs8_ai_status()['models'],null,'id')[$id];
-   rs8_ai_call($trialIds[0],[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true]);
-   check($statusRow($trialIds[0])['ready']&&$statusRow($trialIds[0])['trial_only'],'trial connection ready');
-   check(!rs8_ai_status()['available'],'trial alone cannot enable auto scanning');
+   rs8_ai_call($promotedIds[0],[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true]);
+   check($statusRow($promotedIds[0])['ready']&&empty($statusRow($promotedIds[0])['trial_only']),'promoted model ready');
+   check(rs8_ai_status()['available'],'promoted model alone enables auto scanning');
+   // A regular scan reservation no longer needs the connection-test bypass.
+   [$ticket,$key,$generation]=rs8_ai_reserve($promotedIds[0],0,false);
+   rs8_ai_finish($promotedIds[0],$ticket,12,200,0,$generation);
+   check($statusRow($promotedIds[0])['ready'],'normal scan reservation allowed');
    $success=static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true];
    $testCap=0;$testFlag=false;
-   rejects(static function()use($trialIds,&$testCap,&$testFlag):void{rs8_ai_call($trialIds[1],[],'test',1,true,static function($id,$key,$media,$prompt,$cap,$test)use(&$testCap,&$testFlag):array{
+   rejects(static function()use($promotedIds,&$testCap,&$testFlag):void{rs8_ai_call($promotedIds[1],[],'test',1,true,static function($id,$key,$media,$prompt,$cap,$test)use(&$testCap,&$testFlag):array{
        $testCap=$cap;$testFlag=$test;
        return ['http'=>200,'retry'=>0,'tokens'=>12,'text'=>'','complete'=>false,'finish_reason'=>'MAX_TOKENS'];
    });});
    check($testCap===4096&&$testFlag,'higher output cap only for candidate connection test');
-   check($statusRow($trialIds[1])['last_result']==='Test output limit'&&!$statusRow($trialIds[1])['ready']&&$statusRow($trialIds[1])['test_ready'],'test truncation is not a rate limit');
-   rs8_ai_call($trialIds[1],[],'test',1,true,$success);
-   check($statusRow($trialIds[1])['ready'],'candidate test can recover without cooldown');
-   rejects(fn()=>rs8_ai_call($trialIds[0],[],'test',1,true,static fn()=>['http'=>404,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]));
-   check($statusRow($trialIds[0])['last_result']==='API error 404'&&$statusRow($trialIds[0])['retry_after']>0,'model access error distinct from quota');
-   rejects(fn()=>rs8_ai_call($trialIds[1],[],'test',1,true,static fn()=>['http'=>503,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]));
-   check($statusRow($trialIds[1])['last_result']==='API error 503'&&$statusRow($trialIds[1])['retry_after']>0,'provider overload distinct from quota');
-   check(!rs8_ai_status()['available'],'trial tests cannot promote candidates into automatic scanning');
+   check($statusRow($promotedIds[1])['last_result']==='Test output limit'&&!$statusRow($promotedIds[1])['ready']&&$statusRow($promotedIds[1])['test_ready'],'test truncation is not a rate limit');
+   rs8_ai_call($promotedIds[1],[],'test',1,true,$success);
+   check($statusRow($promotedIds[1])['ready'],'candidate test can recover without cooldown');
+   rejects(fn()=>rs8_ai_call($promotedIds[0],[],'test',1,true,static fn()=>['http'=>404,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]));
+   check($statusRow($promotedIds[0])['last_result']==='API error 404'&&$statusRow($promotedIds[0])['retry_after']>0,'model access error distinct from quota');
+   rejects(fn()=>rs8_ai_call($promotedIds[1],[],'test',1,true,static fn()=>['http'=>503,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]));
+   check($statusRow($promotedIds[1])['last_result']==='API error 503'&&$statusRow($promotedIds[1])['retry_after']>0,'provider overload distinct from quota');
+   check(!rs8_ai_status()['available'],'failed promoted models do not enable automatic scanning');
    check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready'],'untested model skipped but test enabled');
    rejects(fn()=>rs8_ai_reserve($badModel,1000));
    rs8_ai_call($badModel,[],'test',1,true,$success);
