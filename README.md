@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.56
+# RS8 Inventory Control v7.57
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -241,3 +241,7 @@ Gemini 2.5 Flash Lite and Gemini 4 Hydrogen are removed from the server model al
 ## v7.56 — Promote tested Gemini models and restore automatic-only scanning
 
 Gemini 3.6 Flash and Gemini 3 Flash are promoted from temporary Admin testing to ordinary automatic document extraction after the operator confirmed successful tests. Priority is Gemini 3.5 Flash Lite, Gemini 3.1 Flash Lite, Gemini 3.6 Flash, Gemini 3 Flash, Gemini 3.8 Flash, and Groq Qwen 3.8 27B (if enabled). Receiving and Releasing remove the manual testing dropdown, including a scoped compatibility guard for stale markup. The backend rejects retired manual-test requests before dispatch. Existing model health checks, cooldowns, automatic failover, provider configuration, quota enforcement, Admin Test controls and stored usage are preserved. The promoted models retain their successful reduced-thinking and extended output connection-test configuration; production extraction remains as tested. New scans return to the first ready model in priority order. Failed connections still require Admin Test; no unattended provider probes or quota increases. No migration or inventory reset. Live hosting and API verification pending.
+
+## v7.57 — Recognize printed invoice number markers
+
+Gemini or another configured model can return the leading printed # in the structured invoice reference. Accept a single leading # (and optional horizontal space) only when followed by a complete supported invoice-family number; preserve the family, all digits and leading zeros, and retain the original verbatim text. The normalized number must still occur as a complete token in the source transcription. The common extraction prompt explicitly separates the display marker from the canonical reference. Receiving and Releasing uploads and camera scans share this server validation. Conflicting references, unsupported families, partial numbers, ambiguous results and incomplete printed page coverage remain blocked; a photo or image of page 1 of 2 is not a complete original. No quota, model priority, duplicate controls, inventory, or schema changes. Full PHP integration and live deployment verification pending.

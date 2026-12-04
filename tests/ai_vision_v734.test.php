@@ -3,7 +3,10 @@ declare(strict_types=1);
 $dir=sys_get_temp_dir().'/rs8-ai-test-'.bin2hex(random_bytes(8));mkdir($dir,0700);
 function cfg(string $key,mixed $default=null):mixed{return $key==='install_key'?'local-test-secret-not-for-deployment-123456':$default;}
 function rs8_private_storage_dir(string $name):string{global $dir;return $dir;}
-function rs8_receipt_assert_reference_type(string $type,string $ref):void{if($type!=='packing_slip'||!preg_match('/^IF\d{6}$/D',$ref))throw new RuntimeException('invalid ref');}
+function rs8_receipt_assert_reference_type(string $type,string $ref):void{
+    $pattern=match($type){'packing_slip'=>'/^IF[0-9]{4,9}$/D','invoice'=>'/^INV-(?:RDSPD|RS8)-[0-9]{4,12}$/D',default=>null};
+    if($pattern===null||!preg_match($pattern,$ref))throw new RuntimeException('invalid ref');
+}
 require dirname(__DIR__).'/app/ai_vision_v734.php';
 function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException('Failed: '.$label);}
 function rejects(callable $fn):void{try{$fn();}catch(RuntimeException $e){return;}throw new RuntimeException('Expected rejection');}
@@ -43,6 +46,32 @@ try{
  $p2=['page'=>2,'kind'=>'header_only','document_type'=>'packing_slip','reference'=>'IF005227','printed_page'=>2,'printed_total'=>2,'text'=>"Packing Slip\nIF005227\n2 of 2",'row_count'=>0,'rows'=>[]];
  $pages=rs8_ai_validate_pages(['pages'=>[$p1,$p2]],1,2,2,'upload');$result=rs8_ai_merge($pages,2,'upload');
  check($result['row_count']===1&&$result['page_count']===2&&$result['rows'][0]['qty']===110,'all page coverage and first product');
+ // Decorated invoice numbers from photographed or uploaded originals
+ // normalize only the printed marker, not the family or any digits.
+ $invoiceMarker=['page'=>1,'kind'=>'items','document_type'=>'invoice','reference'=>'#INV-RDSPD-000123','printed_page'=>1,'printed_total'=>1,'text'=>"#INV-RDSPD-000123\nBill To\nExample Customer\nQuantity Item Unit Price Amount\n1 Example Part A\n1 of 1",'row_count'=>1,'rows'=>[['name'=>'Example Part A','qty'=>1,'unit'=>'pcs','factor'=>1]]];
+ foreach(['upload','camera'] as $source){
+   $inv=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$invoiceMarker]],1,1,1,$source),1,$source);
+   check($inv['reference']==='INV-RDSPD-000123'&&$inv['text']===$invoiceMarker['text']&&$inv['row_count']===1,'normalize invoice marker without changing source or quantity');
+ }
+ check(rs8_ai_document_reference('# INV-RS8-000123','invoice','INV - RS8 - 000123')==='INV-RS8-000123','spacing and RS8 family preserved');
+ check(rs8_ai_document_reference('#INV-RDSPD-000123','printed_delivery','#INV-RDSPD-000123')==='INV-RDSPD-000123','printed delivery marker');
+ foreach(['##INV-RDSPD-000123','#INV-RDSPD-123','#INV-OTHER-000123','#INV-RDSPD-00O123','#INV-RDSPD-000123 extra','#INV-RDSPD-000123-45','#'] as $wrong)
+   rejects(fn()=>rs8_ai_document_reference($wrong,'invoice',$wrong));
+ rejects(fn()=>rs8_ai_document_reference('#INV-RS8-000123','printed_delivery','#INV-RS8-000123'));
+ rejects(fn()=>rs8_ai_document_reference('#INV-RDSPD-000123','invoice','#INV-RDSPD-0001234'));
+ rejects(fn()=>rs8_ai_document_reference('#INV-RDSPD-000123','invoice','#INV-RDSPD-000124'));
+ rejects(fn()=>rs8_ai_document_reference('#INV-RDSPD-000123','invoice','NOTINV-RDSPD-000123'));
+ // Complete-page guards must still reject a single image of page 1 of 2.
+ $firstOnly=$invoiceMarker;$firstOnly['printed_total']=2;$firstOnly['text']=str_replace('1 of 1','1 of 2',$firstOnly['text']);
+ foreach(['upload','camera'] as $source)
+   rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$firstOnly]],1,1,1,$source));
+ $missingMeta=$firstOnly;$missingMeta['printed_page']=$missingMeta['printed_total']=null;
+ rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$missingMeta]],1,1,1,'upload'));
+ $second=['page'=>2,'kind'=>'summary_only','document_type'=>'invoice','reference'=>'INV-RDSPD-000123','printed_page'=>2,'printed_total'=>2,'text'=>"#INV-RDSPD-000123\nGrand Total 100\n2 of 2",'row_count'=>0,'rows'=>[]];
+ $twoPages=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$firstOnly,$second]],1,2,2,'upload'),2,'upload');
+ check($twoPages['reference']==='INV-RDSPD-000123'&&$twoPages['page_count']===2&&$twoPages['row_count']===1,'complete invoice accepted across both pages');
+ $wrongSecond=$second;$wrongSecond['reference']='INV-RDSPD-000124';$wrongSecond['text']=str_replace('000123','000124',$wrongSecond['text']);
+ rejects(fn()=>rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$firstOnly,$wrongSecond]],1,2,2,'upload'),2,'upload'));
  // A real header-only page mislabeled by the model as summary_only.
  $header=$p2;$header['kind']='summary_only';
  $header['text']="Packing Slip\nIF005227\nRS8 Moto Corp\nTO-RS8-000478\n11/12/2026\n2 of 2";

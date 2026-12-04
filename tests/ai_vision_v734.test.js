@@ -228,6 +228,14 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.equal(inv.parsed.rows[0].unitNeedsReview,true);
  const invoiceNoUnit={...invoiceUnknown,rows:invoiceUnknown.rows.map((r,i)=>i===0?{...r,unit_needs_review:false}:r)};
  assert.equal(ai.format(invoiceNoUnit,products,'upload',{inspect:()=>({allowed:true,type:'invoice',variant:'invoice'})}).parsed.rows[0].unitNeedsReview,false);
+ // The verbatim invoice text retains #, but the canonical server
+ // reference has no marker. Both photo and upload recognize the same ID.
+ const decoratedInvoice={...result(),type:'invoice',variant:'invoice',reference:'INV-RDSPD-000123',text:'#INV-RDSPD-000123\n10/20/2026\nBill To\nExample Customer\nShip To\nExample Customer\nQuantity Item Unit Price Amount\n110 Example Part A PHP1.00 PHP110.00\n200 Example Part B PHP1.00 PHP200.00\n1 of 1'};
+ for(const source of ['upload','camera']){
+   calls=[];
+   const accepted=await ai.extract(image,{...opts,source,send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('source'),source);return {result:decoratedInvoice}}});
+   assert.deepEqual(calls,[ids[0]]);assert.equal(accepted.result.reference,'INV-RDSPD-000123');assert.equal(accepted.parsed.rows.length,2);
+ }
  const repeat=result();repeat.rows[1]={...repeat.rows[0]};assert.equal(ai.format(repeat,products,'upload',w.RS8ReceiptTemplates).parsed.rows.length,2);
  let renders=0,destroyed=0;
  const z=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,renderPage:async()=>{renders++;throw Error('Native PDF must not render')},destroy:async()=>{destroyed++}}),send:async fd=>{assert.equal(fd.get('document'),pdf);assert.equal(fd.get('page_count'),'2');assert.equal(fd.has('page_1'),false);return {result:result(2),cached:true}}});
