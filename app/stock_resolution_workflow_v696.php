@@ -81,7 +81,7 @@ function rs8_stock_resolution_v696_panel(array $context,string $currentPage): st
         <a class="btn rs8-stock-step" data-rs8-stock-step="transfer" href="<?=h($transferUrl)?>">Transfer verified stock &rarr;</a>
       <?php endif;?>
       <a class="btn rs8-stock-step <?= $active==='receiving'?'is-active':'' ?>" data-rs8-stock-step="receiving" href="<?=h($receiveUrl)?>" <?= $active==='receiving'?'aria-current="step"':'' ?>>Post verified Receiving &rarr;</a>
-      <a class="btn rs8-stock-step <?= $active==='adjustment'?'is-active':'' ?>" data-rs8-stock-step="adjustment" href="<?=h($adjustUrl)?>" <?= $active==='adjustment'?'aria-current="step"':'' ?>>Request verified Adjustment &rarr;</a>
+      <?php if(is_role('admin','warehouse_supervisor')):?><a class="btn rs8-stock-step <?= $active==='adjustment'?'is-active':'' ?>" data-rs8-stock-step="adjustment" href="<?=h($adjustUrl)?>" <?= $active==='adjustment'?'aria-current="step"':'' ?>>Request verified Adjustment &rarr;</a><?php endif;?>
     <?php else:?>
       <span class="rs8-release-stock-note"><?= $pending?'Ask an authorized officer to perform the verified stock correction.':'Return to the Releasing document for its latest status.' ?></span>
     <?php endif;?>
@@ -89,7 +89,7 @@ function rs8_stock_resolution_v696_panel(array $context,string $currentPage): st
   <?php if($currentPage==='receivings'):?>
     <p class="rs8-stock-step-hint">Receiving is selected. Create a verified Item Receipt below; posting is controlled by the normal Receiving approval process.</p>
   <?php elseif($currentPage==='adjustments'):?>
-    <p class="rs8-stock-step-hint">Adjustment is selected. Verify the physical count and submit a draft with evidence for independent approval below.</p>
+    <p class="rs8-stock-step-hint">Adjustment is selected. Verify the physical count below. Admin posts the batch directly; Supervisor submits it for Admin approval.</p>
   <?php else:?>
     <p class="rs8-stock-step-hint">Stock by Bin is the default view. Inventory by product is collapsed so you can inspect the exact physical source bin.</p>
   <?php endif;?>

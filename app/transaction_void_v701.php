@@ -165,5 +165,8 @@ function rs8_cancellation_history(string $kind,int $id): string {
     return $html.'</section>';
 }
 function rs8_block_pending_cancellation(string $kind,int $id): void {
+    if($kind==='adjustment'&&function_exists('rs8_adjustment_batch_schema_ready')&&rs8_adjustment_batch_schema_ready()){
+        $row=one('SELECT id,batch_id FROM inventory_adjustments WHERE id=?',[$id]);if($row&&!empty($row['batch_id']))$id=(int)$row['batch_id'];
+    }
     if(rs8_supervisor_schema_ready()&&one("SELECT id FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='pending' LIMIT 1",[$kind,$id]))throw new RuntimeException('Cancellation / void review is pending. Resolve that request before continuing this transaction.');
 }

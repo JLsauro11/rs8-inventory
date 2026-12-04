@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.25
+# RS8 Inventory Control v7.26
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -108,3 +108,7 @@ Remove the redundant Submit for approval and Direct Post Adjustment controls and
 ## v7.25 — Contextual Inventory Adjustment batch actions
 
 For Admin Draft selections show only Attach shared evidence and Direct post selected drafts. Other operational users retain Attach shared evidence and Submit selected for approval. Approve & post selected appears only for eligible pending selections reviewed by an independent authorized user. Mixed statuses or warehouse/bin selections cannot be processed together. Existing evidence, posting, authorization and approval server rules remain unchanged. No new migration or reset.
+
+## v7.26 — Inventory Adjustment batches and role-based posting/cancellation
+
+Run the additive v7.26 Inventory Adjustment Batches migration from System Maintenance after backups and prior upgrades. New submissions receive a durable batch anchor; Admin creates and posts all verified lines atomically, Supervisor submits the whole batch for Admin approval. Only Admin and Warehouse Supervisor can access the module. No new supporting attachment is required or accepted for adjustments; previous files remain readable to authorized users. One row and checkbox per batch; Admin can explicitly group matching old unposted records from the same original submission, never automatically based on a repeated document number. Pending cancellation freezes the batch; Supervisor requests cancellation, Admin directly cancels or reviews an existing request. Posted cancellation uses the existing per-line compensating reversal engine with current preview tokens, physical count where required, reservations, audit/ledger checks, and one transaction. No historical record is deleted. No inventory reset. Review on staging before live stock operations.

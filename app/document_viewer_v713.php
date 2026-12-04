@@ -16,6 +16,7 @@ function rs8_source_metadata(string $kind,int $id): array {
         $pages=['receiving'=>'receiving','outbound'=>'releasing','return'=>'returns','audit'=>'audit','adjustment'=>'adjustment'];
         $type=(string)$d['record_type'];
         if(!isset($tables[$type]))throw new RuntimeException('Invalid attachment type.');
+        if($type==='adjustment')require_role('admin','warehouse_supervisor');
         assert_entity_visible($tables[$type],(int)$d['record_id']);
         // A completed intake draft explicitly identifies its original attachment.
         // Never guess which other attachment belongs to a receipt hash.

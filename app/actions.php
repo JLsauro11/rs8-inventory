@@ -1044,6 +1044,7 @@ function action_transfer_create(): void {
 function action_attachment_upload(): void {
     require_role('admin','warehouse_supervisor','admin_officer');
     $type=req('kind',20);
+    if($type==='adjustment')throw new RuntimeException('Supporting evidence upload is no longer part of Inventory Adjustment.');
     $table=['receiving'=>'receivings','outbound'=>'outbounds','return'=>'return_cases','audit'=>'audits','adjustment'=>'inventory_adjustments'][$type]??null;
     if (!$table) throw new RuntimeException('Invalid attachment entity.');
     $id=valid_id($_POST['id']??null); $record=require_exists($table,$id);

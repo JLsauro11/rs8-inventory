@@ -265,6 +265,8 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
   document_date DATE NULL DEFAULT NULL,
   creation_date DATE NULL DEFAULT NULL,
   document_number VARCHAR(100) NULL DEFAULT NULL,
+  batch_id INT UNSIGNED NULL DEFAULT NULL,
+  INDEX idx_adjustment_batch (batch_id),
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY ux_adjustment_active (active_key),
   INDEX idx_adjustment_location_status (location_id,status,created_at),

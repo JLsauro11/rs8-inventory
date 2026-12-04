@@ -65,6 +65,7 @@ try {
         $title='Product Verification Request';
         $subtitle='Review the saved document and verify its products';
     }
+    if(in_array($page,['adjustments','adjustment'],true)&&!is_role('admin','warehouse_supervisor')){http_response_code(403);exit('Access denied.');}
     if (in_array($page,['users','system_maintenance'],true) && !is_role('admin')) { http_response_code(403); exit('Access denied.'); }
     if ($page==='login') { require __DIR__.'/pages/login.php'; exit; }
     if ($page==='system_maintenance') header('Cache-Control: private, no-store');

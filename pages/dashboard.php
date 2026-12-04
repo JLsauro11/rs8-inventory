@@ -13,8 +13,9 @@ $pending=(int)scalar("SELECT COUNT(*) FROM receivings r WHERE r.status IN ('expe
   +(int)scalar("SELECT COUNT(*) FROM outbounds o WHERE o.status IN ('requested','approved','picking','checked') AND {$outboundScope}")
   +(int)scalar("SELECT COUNT(*) FROM return_cases r JOIN outbounds o ON o.id=r.outbound_id WHERE r.status NOT IN ('posted','cancelled') AND {$returnScope}")
   +(int)scalar("SELECT COUNT(*) FROM audits a JOIN bins b ON b.id=a.bin_id WHERE a.status='pending_approval' AND {$auditScope}");
-if (rs8_adjustments_schema_ready()) {
-    $pending+=(int)scalar("SELECT COUNT(*) FROM inventory_adjustments a WHERE a.status IN ('draft','pending_approval') AND ".scope_condition('a.location_id'));
+if (is_role('admin','warehouse_supervisor')&&rs8_adjustments_schema_ready()) {
+    $adjustAnchor=rs8_adjustment_batch_schema_ready()?" AND (a.batch_id IS NULL OR a.id=a.batch_id)":"";
+    $pending+=(int)scalar("SELECT COUNT(*) FROM inventory_adjustments a WHERE a.status IN ('draft','pending_approval') AND ".scope_condition('a.location_id').$adjustAnchor);
 }
 $reserved=(int)scalar("SELECT COALESCE(SUM(ol.qty_requested),0) FROM outbound_lines ol JOIN outbounds o ON o.id=ol.outbound_id JOIN bins rb ON rb.id=ol.bin_id WHERE o.status IN ('approved','picking','checked') AND {$rbScope}");
 $low=all("SELECT * FROM (SELECT p.id,p.sku,p.name,p.reorder_level,
@@ -31,8 +32,8 @@ $queue=all("SELECT 'receiving' AS typ,r.id,r.doc_no,r.status,r.created_at FROM r
  UNION ALL SELECT 'releasing',o.id,o.doc_no,o.status,o.created_at FROM outbounds o WHERE o.status IN ('requested','approved','picking','checked') AND {$outboundScope}
  UNION ALL SELECT 'returns',r.id,r.doc_no,r.status,r.created_at FROM return_cases r JOIN outbounds o ON o.id=r.outbound_id WHERE r.status NOT IN ('posted','cancelled') AND {$returnScope}
  UNION ALL SELECT 'audit',a.id,a.audit_no,a.status,a.created_at FROM audits a JOIN bins b ON b.id=a.bin_id WHERE a.status IN ('investigating','pending_approval') AND {$auditScope} ORDER BY created_at DESC LIMIT 10");
-if (rs8_adjustments_schema_ready()) {
-    $adjustQueue=all("SELECT 'adjustment' AS typ,a.id,a.doc_no,a.status,a.created_at FROM inventory_adjustments a WHERE a.status='pending_approval' AND ".scope_condition('a.location_id')." ORDER BY a.id DESC LIMIT 10");
+if (is_role('admin','warehouse_supervisor')&&rs8_adjustments_schema_ready()) {
+    $adjustQueue=all("SELECT 'adjustment' AS typ,a.id,a.doc_no,a.status,a.created_at FROM inventory_adjustments a WHERE a.status='pending_approval' AND ".scope_condition('a.location_id').$adjustAnchor." ORDER BY a.id DESC LIMIT 10");
     $queue=array_merge($queue,$adjustQueue);
     usort($queue,static fn($a,$b)=>strcmp((string)$b['created_at'],(string)$a['created_at']));
     $queue=array_slice($queue,0,10);
@@ -44,7 +45,7 @@ if (rs8_adjustments_schema_ready()) {
   <div class="stat-card"><div class="stat-label">Processing &amp; non-sellable inventory</div><div class="stat-icon">◧</div><div class="stat-num"><?=number_format((int)$totals['damaged']+(int)$totals['packaging'])?></div><div class="stat-sub"><?=number_format((int)$totals['packaging'])?> for packaging · <?=number_format((int)$totals['damaged'])?> damage</div></div>
   <div class="stat-card attention"><div class="stat-label">Open workflow records</div><div class="stat-icon">◷</div><div class="stat-num"><?=number_format($pending)?></div><div class="stat-sub">Counts, dispatches, returns and approvals</div></div>
 </div>
-<?php if(is_role('admin','warehouse_supervisor','admin_officer')):?><div class="page-actions"><a class="btn primary" href="<?=h(url('receivings'))?>">+ New Expected Delivery</a><a class="btn secondary" href="<?=h(url('releasings'))?>">+ New Release Request</a><a class="btn secondary" href="<?=h(url('audits'))?>">+ Start Cycle Count</a><a class="btn secondary" href="<?=h(url('adjustments'))?>">+ Short / Over Adjustment</a></div><?php endif;?>
+<?php if(is_role('admin','warehouse_supervisor','admin_officer')):?><div class="page-actions"><a class="btn primary" href="<?=h(url('receivings'))?>">+ New Expected Delivery</a><a class="btn secondary" href="<?=h(url('releasings'))?>">+ New Release Request</a><a class="btn secondary" href="<?=h(url('audits'))?>">+ Start Cycle Count</a><?php if(is_role('admin','warehouse_supervisor')):?><a class="btn secondary" href="<?=h(url('adjustments'))?>">+ Short / Over Adjustment</a><?php endif;?></div><?php endif;?>
 <div class="grid-2">
   <section class="card"><div class="card-head"><div><h3>Action required</h3><p>Records waiting at a controlled workflow stage</p></div><span class="tag">LIVE QUEUE</span></div>
     <?php if (!$queue):?><div class="empty"><strong>All caught up</strong>No open transactions in the workflow queue.</div><?php endif;?>

@@ -27,7 +27,7 @@ function rs8_notification_entities(): array {
         'return'=>['from'=>'return_cases x JOIN outbounds o ON o.id=x.outbound_id','location'=>'o.location_id','ref'=>'x.doc_no','owner'=>'x.created_by','page'=>'returns','label'=>'Return'],
         'audit'=>['from'=>'audits x JOIN bins b ON b.id=x.bin_id','location'=>'b.location_id','ref'=>'x.audit_no','owner'=>'x.created_by','page'=>'audit','label'=>'Audit'],
     ];
-    if(rs8_adjustments_schema_ready())$out['adjustment']=['from'=>'inventory_adjustments x','location'=>'x.location_id','ref'=>'x.doc_no','owner'=>'x.created_by','page'=>'adjustment','label'=>'Adjustment'];
+    if(is_role('admin','warehouse_supervisor')&&rs8_adjustments_schema_ready())$out['adjustment']=['from'=>rs8_adjustment_batch_schema_ready()?'(SELECT * FROM inventory_adjustments WHERE batch_id IS NULL OR id=batch_id) x':'inventory_adjustments x','location'=>'x.location_id','ref'=>'x.doc_no','owner'=>'x.created_by','page'=>'adjustment','label'=>'Adjustment batch'];
     if(rs8_intake_schema_ready())$out['product_intake']=['from'=>'product_intake_drafts x','location'=>'x.location_id','ref'=>"COALESCE(NULLIF(x.document_ref,''),CONCAT('Draft #',x.id))",'owner'=>'x.created_by','page'=>'product_requests','label'=>'Product verification'];
     if(function_exists('rs8_void_schema_ready')&&rs8_void_schema_ready())$out['transfer']=['from'=>'transfers x JOIN bins fb ON fb.id=x.from_bin_id JOIN bins tb ON tb.id=x.to_bin_id','location'=>'fb.location_id','ref'=>'x.transfer_no','owner'=>'x.created_by','page'=>'transfer','label'=>'Stock transfer'];
     return $out;
@@ -66,8 +66,8 @@ function rs8_notification_tasks(array &$out,array $entities,int $uid,bool $revie
             ['approved','audit_owner','Approved audit ready to close','Retain evidence and close the completed audit.'],
         ],
         'adjustment'=>[
-            ['draft','owner','Adjustment draft needs submission','Attach physical count evidence and submit for approval.'],
-            ['pending_approval','independent_reviewer','Stock adjustment awaiting approval','Independently review the Short / Over correction.'],
+            ['draft','owner','Legacy adjustment draft needs processing','Open the batch to submit or post the verified count.'],
+            ['pending_approval','adjustment_admin','Adjustment batch awaiting Admin approval','Review the verified Short / Over batch.'],
         ],
     ];
     foreach($rules as $entity=>$stages){
@@ -82,6 +82,7 @@ function rs8_notification_tasks(array &$out,array $entities,int $uid,bool $revie
                 'reviewer_or_legacy_owner'=>$reviewer?'1=1':"(x.created_by=$uid AND x.workflow_mode='legacy')",
                 'audit_reviewer'=>$reviewer?"COALESCE(x.counted_by,0)<>$uid":'1=0',
                 'independent_reviewer'=>$reviewer?"x.created_by<>$uid":'1=0',
+                'adjustment_admin'=>$admin?"x.created_by<>$uid":'1=0',
                 default=>'1=0',
             };
             if($recipient==='1=0')continue;

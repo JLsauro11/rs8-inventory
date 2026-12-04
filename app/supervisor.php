@@ -83,6 +83,7 @@ function rs8_cancel_apply(string $kind,int $id,string $reason,string $operation=
 function action_cancellation_request(): void {
     require_role('admin','warehouse_supervisor','admin_officer');rs8_require_supervisor_upgrade();
     $kind=req('record_type',24);$id=valid_id($_POST['id']??null);
+    if($kind==='adjustment')throw new RuntimeException('Use the Inventory Adjustment batch cancellation action.');
     $reason=req('cancel_reason',500);if(strlen($reason)<8)throw new RuntimeException('Explain the cancellation in at least eight characters.');
     $operation=(string)($_POST['cancel_operation']??'legacy');
     if(!in_array($operation,['legacy','stock_void'],true))throw new RuntimeException('Invalid cancellation operation.');
@@ -145,6 +146,9 @@ function action_cancellation_review(): void {
         // Server-side approval authorization; never trust the dropdown filter or posted warehouse.
         assert_location_visible((int)$item['location_id']);
         if($item['status']!=='pending')throw new RuntimeException('This request has already been reviewed.');
+        if(function_exists('rs8_adjustment_is_group_request')&&rs8_adjustment_is_group_request($item)){
+            rs8_adjustment_review_group_cancel_locked($item,$decision,$note,$_POST);return;
+        }
         $ownRequest=(int)$item['requested_by']===u_id();
         $operation=(string)($item['operation']??'legacy');
         // Existing pending requests, including an Admin's own request, remain reviewable.

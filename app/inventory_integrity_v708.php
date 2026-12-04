@@ -48,6 +48,10 @@ function rs8_v708_integrity_report(): array {
     db()->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
     return tx(static function(){
         $results=[];
+        // A batch reversal is approved once at its immutable anchor. Keep pre-upgrade reports usable.
+        $batchReady=function_exists('rs8_adjustment_batch_schema_ready')&&rs8_adjustment_batch_schema_ready();
+        $movementVoidMatch=$batchReady?"(c.record_id=m.source_id OR (m.source_type='adjustment' AND EXISTS(SELECT 1 FROM inventory_adjustments ba WHERE ba.id=m.source_id AND ba.batch_id=c.record_id)))":"c.record_id=m.source_id";
+        $recordVoidMatch=$batchReady?"(c.record_id=x.record_id OR (x.kind='adjustment' AND EXISTS(SELECT 1 FROM inventory_adjustments ba WHERE ba.id=x.record_id AND ba.batch_id=c.record_id)))":"c.record_id=x.record_id";
         $add=static function(string $label,string $sql)use(&$results){
             $count=(int)scalar('SELECT COUNT(*) FROM ('.$sql.') issues');
             $rows=$count?all('SELECT * FROM ('.$sql.') issues LIMIT 25'):[];
@@ -68,10 +72,10 @@ function rs8_v708_integrity_report(): array {
             UNION ALL SELECT 'transfer',id,product_id,from_bin_id,'transfer_out',-CAST(qty AS SIGNED) FROM transfers
             UNION ALL SELECT 'transfer',id,product_id,to_bin_id,'transfer_in',CAST(qty AS SIGNED) FROM transfers";
         $add('Original posted documents versus ledger movements',"SELECT kind,record_id,product_id,bin_id,movement_type,SUM(expected) AS expected_qty,SUM(posted) AS posted_qty,SUM(expected)-SUM(posted) AS difference FROM (SELECT kind,record_id,product_id,bin_id,movement_type,qty AS expected,0 AS posted FROM ($original) orig UNION ALL SELECT source_type,source_id,product_id,bin_id,movement_type,0,qty_change FROM stock_movements WHERE source_type IN ('receiving','outbound','return','audit','adjustment','transfer') AND movement_type<>'void_reversal') x GROUP BY kind,record_id,product_id,bin_id,movement_type HAVING SUM(expected)<>SUM(posted)");
-        $add('Reversal movements without matching approved void',"SELECT m.source_type,m.source_id,m.product_id,m.bin_id,m.reference_no,m.id AS movement_id FROM stock_movements m WHERE m.movement_type='void_reversal' AND NOT EXISTS(SELECT 1 FROM cancellation_requests c WHERE c.record_type=m.source_type AND c.record_id=m.source_id AND c.operation='stock_void' AND c.status='approved' AND m.reference_no=CONCAT('VOID-',LPAD(c.id,GREATEST(6,CHAR_LENGTH(c.id)),'0')))");
+        $add('Reversal movements without matching approved void',"SELECT m.source_type,m.source_id,m.product_id,m.bin_id,m.reference_no,m.id AS movement_id FROM stock_movements m WHERE m.movement_type='void_reversal' AND NOT EXISTS(SELECT 1 FROM cancellation_requests c WHERE c.record_type=m.source_type AND $movementVoidMatch AND c.operation='stock_void' AND c.status='approved' AND m.reference_no=CONCAT('VOID-',LPAD(c.id,GREATEST(6,CHAR_LENGTH(c.id)),'0')))");
         $warehouseSql="SELECT m.id AS movement_id,m.source_type,m.source_id,m.product_id,m.bin_id,b.location_id AS actual_warehouse,CASE m.source_type WHEN 'receiving' THEN r.location_id WHEN 'outbound' THEN o.location_id WHEN 'return' THEN ro.location_id WHEN 'audit' THEN ab.location_id WHEN 'adjustment' THEN a.location_id END AS expected_warehouse FROM stock_movements m JOIN bins b ON b.id=m.bin_id LEFT JOIN receivings r ON m.source_type='receiving' AND r.id=m.source_id LEFT JOIN outbounds o ON m.source_type='outbound' AND o.id=m.source_id LEFT JOIN return_cases rc ON m.source_type='return' AND rc.id=m.source_id LEFT JOIN outbounds ro ON ro.id=rc.outbound_id LEFT JOIN audits au ON m.source_type='audit' AND au.id=m.source_id LEFT JOIN bins ab ON ab.id=au.bin_id LEFT JOIN inventory_adjustments a ON m.source_type='adjustment' AND a.id=m.source_id WHERE m.source_type IN ('receiving','outbound','return','audit','adjustment')";
         $add('Original document warehouse versus posted bin',"SELECT * FROM ($warehouseSql) w WHERE expected_warehouse IS NULL OR expected_warehouse<>actual_warehouse");
-        $add('Cancelled posted documents without approved stock void',"SELECT x.kind,x.record_id FROM (SELECT 'receiving' AS kind,id AS record_id FROM receivings WHERE status='cancelled' AND posted_at IS NOT NULL UNION ALL SELECT 'outbound',id FROM outbounds WHERE status='cancelled' AND dispatched_at IS NOT NULL UNION ALL SELECT 'return',id FROM return_cases WHERE status='cancelled' AND posted_at IS NOT NULL UNION ALL SELECT 'audit',id FROM audits WHERE status='cancelled' AND approved_at IS NOT NULL UNION ALL SELECT 'adjustment',id FROM inventory_adjustments WHERE status='cancelled' AND posted_at IS NOT NULL) x WHERE NOT EXISTS(SELECT 1 FROM cancellation_requests c WHERE c.record_type=x.kind AND c.record_id=x.record_id AND c.status='approved' AND c.operation='stock_void')");
+        $add('Cancelled posted documents without approved stock void',"SELECT x.kind,x.record_id FROM (SELECT 'receiving' AS kind,id AS record_id FROM receivings WHERE status='cancelled' AND posted_at IS NOT NULL UNION ALL SELECT 'outbound',id FROM outbounds WHERE status='cancelled' AND dispatched_at IS NOT NULL UNION ALL SELECT 'return',id FROM return_cases WHERE status='cancelled' AND posted_at IS NOT NULL UNION ALL SELECT 'audit',id FROM audits WHERE status='cancelled' AND approved_at IS NOT NULL UNION ALL SELECT 'adjustment',id FROM inventory_adjustments WHERE status='cancelled' AND posted_at IS NOT NULL) x WHERE NOT EXISTS(SELECT 1 FROM cancellation_requests c WHERE c.record_type=x.kind AND $recordVoidMatch AND c.status='approved' AND c.operation='stock_void')");
         $add('Multiple approved stock voids for one source',"SELECT record_type,record_id,COUNT(*) AS approved_count FROM cancellation_requests WHERE operation='stock_void' AND status='approved' GROUP BY record_type,record_id HAVING COUNT(*)>1");
         $catalog=rs8_cancel_catalog();$voidProblems=[];$voidCount=0;
         foreach(all("SELECT * FROM cancellation_requests WHERE operation='stock_void' AND status='approved' ORDER BY id") as $c){
@@ -80,7 +84,11 @@ function rs8_v708_integrity_report(): array {
                 if(!isset($catalog[$kind]))throw new RuntimeException('Unsupported source type.');
                 $row=one('SELECT * FROM '.$catalog[$kind]['table'].' WHERE id=?',[(int)$c['record_id']]);
                 if(!$row)throw new RuntimeException('Missing original record.');
-                rs8_v708_verify_approved_void($c,$row);
+                if($batchReady&&$kind==='adjustment'&&(int)($row['batch_id']??0)===(int)$row['id']){
+                    $members=all('SELECT * FROM inventory_adjustments WHERE batch_id=? ORDER BY id',[(int)$row['id']]);
+                    rs8_adjustment_group_validate($members,(int)$row['id']);
+                    foreach($members as $member)rs8_v708_verify_approved_void(array_replace($c,['record_id'=>$member['id']]),$member);
+                }else rs8_v708_verify_approved_void($c,$row);
             }catch(RuntimeException $e){
                 if($e instanceof PDOException)throw $e;
                 $voidCount++;

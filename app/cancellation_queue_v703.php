@@ -48,7 +48,7 @@ function rs8_cq_filters(array $input,array $catalog,array $warehouses,bool $void
     return $filters;
 }
 function rs8_cq_scope(): string {
-    return approval_scope_condition('c.location_id')." AND (c.record_type<>'transfer' OR EXISTS(SELECT 1 FROM transfers t JOIN bins dest ON dest.id=t.to_bin_id WHERE t.id=c.record_id AND ".approval_scope_condition('dest.location_id')."))";
+    return approval_scope_condition('c.location_id').(is_role('admin','warehouse_supervisor')?'':" AND c.record_type<>'adjustment'")." AND (c.record_type<>'transfer' OR EXISTS(SELECT 1 FROM transfers t JOIN bins dest ON dest.id=t.to_bin_id WHERE t.id=c.record_id AND ".approval_scope_condition('dest.location_id')."))";
 }
 /** Source references only from records associated with the cancellation's warehouse.
  * Each join is by primary key; return/audit/transfer refs are restricted through their bin/outbound.

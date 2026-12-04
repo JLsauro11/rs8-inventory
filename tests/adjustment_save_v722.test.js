@@ -22,7 +22,7 @@ const response=(status,body,extra={})=>({status,ok:status>=200&&status<300,type:
   await assert.rejects(read(response(500,{ok:true,redirect:'index.php?page=adjustment&id=42'})),/unexpected/);
   assert.ok(src.includes('new URLSearchParams(payload)'));
   assert.ok(src.includes("payload.set('_rs8_adjustment_ajax','1')"));
-  assert.ok(src.includes('withFile?payload:new URLSearchParams(payload)'));
+  assert.ok(src.includes('const data=new URLSearchParams(payload)'));
   assert.ok(src.includes("form.getAttribute('action')||'index.php'"));
   assert.ok(!src.includes('fetch(form.action,'));
   console.log('PASS: adjustment response handling, safe redirect, and URL-encoded AJAX marker');

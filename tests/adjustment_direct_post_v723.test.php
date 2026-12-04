@@ -46,9 +46,10 @@ foreach(['warehouse_supervisor','admin_officer','viewer'] as $role){
 }
 fixture('pending_approval');reject(fn()=>rs8_adjustment_approve_locked(42,'',true),'Pending cannot bypass independent approval');
 reject(fn()=>rs8_adjustment_approve_locked(42,''),'Independent self-approval still blocked');
-fixture('pending_approval',8);$GLOBALS['role']='warehouse_supervisor';rs8_adjustment_approve_locked(42,'Reviewed');
-ck($GLOBALS['row']['status']==='posted'&&str_contains($GLOBALS['events'][0],'independently approved'),'Independent supervisor approval unchanged');
-foreach(['evidence'=>false,'fresh'=>false,'cancel'=>true,'audit'=>true,'movement'=>true,'reserved'=>15,'qty'=>19] as $key=>$value){
+fixture('pending_approval',8);$GLOBALS['role']='warehouse_supervisor';reject(fn()=>rs8_adjustment_approve_locked(42,'Reviewed'),'Supervisor cannot approve adjustments');$GLOBALS['role']='admin';rs8_adjustment_approve_locked(42,'Reviewed');
+ck($GLOBALS['row']['status']==='posted'&&str_contains($GLOBALS['events'][0],'independently approved'),'Admin independently approves Supervisor submission');
+fixture();$GLOBALS['evidence']=false;rs8_adjustment_approve_locked(42,'',true);ck($GLOBALS['row']['status']==='posted','Evidence no longer required');
+foreach(['fresh'=>false,'cancel'=>true,'audit'=>true,'movement'=>true,'reserved'=>15,'qty'=>19] as $key=>$value){
     fixture();$GLOBALS[$key]=$value;reject(fn()=>rs8_adjustment_approve_locked(42,'',true),'Reject unsafe direct post: '.$key);
     ck(!$GLOBALS['moves']&&$GLOBALS['row']['status']==='draft','No movement or status change on failed validation');
 }

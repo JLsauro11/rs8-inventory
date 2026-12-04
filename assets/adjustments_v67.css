@@ -123,3 +123,4 @@
 .rs8-adjustment-create-actions{display:flex;gap:10px;flex-wrap:wrap}
 .rs8-adjustment-create-actions>.btn{flex:1 1 180px;min-width:0}
 @media(max-width:600px){.rs8-adjustment-create-actions{flex-direction:column}.rs8-adjustment-create-actions>.btn{flex:0 0 auto;width:100%}}
+#batch-cancellation{scroll-margin-top:100px}.rs8-adjustment-facts{margin-bottom:12px}
