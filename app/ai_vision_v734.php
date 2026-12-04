@@ -24,8 +24,6 @@ function rs8_ai_models(): array {
         'qwen/qwen3.8-27b'=>['label'=>'Groq Qwen 3.8 27B','provider'=>'groq','rpm'=>30,'tpm'=>8000,'rpd'=>1000,'tpd'=>200000],
         'gemini-3.6-flash'=>['label'=>'Gemini 3.6 Flash','provider'=>'gemini','rpm'=>5,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
         'gemini-3-flash-preview'=>['label'=>'Gemini 3 Flash','provider'=>'gemini','rpm'=>5,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
-        'gemini-2.5-flash-lite'=>['label'=>'Gemini 2.5 Flash Lite','provider'=>'gemini','rpm'=>10,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
-        'gemini-4-hydrogen'=>['label'=>'Gemini 4 Hydrogen','provider'=>'gemini','rpm'=>5,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
     ];
 }
 function rs8_ai_secret(): string {
@@ -287,10 +285,6 @@ function rs8_ai_gemini_config(string $id,int $maxOutput,bool $test=false): array
     if($test&&!empty(rs8_ai_models()[$id]['trial_only'])){
         if(in_array($id,['gemini-3.6-flash','gemini-3-flash-preview'],true))
             $config['thinkingConfig']=['thinkingLevel'=>'MINIMAL'];
-        elseif($id==='gemini-2.5-flash-lite')
-            $config['thinkingConfig']=['thinkingBudget'=>0];
-        elseif($id==='gemini-4-hydrogen')
-            $config['thinkingConfig']=['thinkingLevel'=>'LOW'];
     }
     return $config;
 }

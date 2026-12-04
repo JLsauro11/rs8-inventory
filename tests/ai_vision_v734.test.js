@@ -145,7 +145,11 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.match(markup,/if\(is_role\('admin'\)\)[:?\s>]*<label class="field rs8-ai-trial-picker"/);
  assert.match(widget,/trialModel,alive/);
  const trials=ai.TRIAL_MODELS;
- assert.deepEqual(trials,["gemini-3.6-flash","gemini-3-flash-preview","gemini-2.5-flash-lite","gemini-4-hydrogen"]);
+ assert.deepEqual(trials,["gemini-3.6-flash","gemini-3-flash-preview"]);
+ for(const retired of ["gemini-2.5-flash-lite","gemini-4-hydrogen"]){
+   assert.equal(ai.MODELS.includes(retired),false);
+   await assert.rejects(()=>ai.extract(image,{...opts,trialModel:retired,send:async()=>{throw Error('retired provider must not be contacted')}}),/Unknown new Gemini test model/);
+ }
  const withTrial=(normal,trial,trialReady=true)=>({...normal,models:[...normal.models,...trials.map(id=>({id,trial_only:true,ready:trialReady&&id===trial,reason:trialReady?'Configured':'Connection test required'}))]});
  for(const id of trials){
    calls=[];

@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.54
+# RS8 Inventory Control v7.55
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -233,3 +233,7 @@ Receiving and Releasing share a compact Admin-only AI testing dropdown: Auto (no
 ## v7.54 — Distinguish Gemini connection-test failures from rate limits
 
 Temporary Gemini candidate connection tests now have a 4,096-token output ceiling rather than 128, with model-specific minimal/low thinking for supported Gemini 3/4 candidates and zero thinking budget for 2.5 Flash-Lite. These settings affect only explicit candidate connection tests; normal document extraction, automatic rotation, provider quotas and existing-model connection-test settings remain unchanged. A truncated connection test is recorded as Test output limit rather than a generic failed test. The compact shared status labels distinguish model unavailable (404), access denied (401/403), provider busy (503), network error, test failed, output limit and cooldown. Existing retry guards/countdowns and successful Admin test requirements are preserved; no automatic retry or provider access guarantee. A 2.5 model may be restricted for new users even when AI Studio displays a reference allowance. Actual provider responses on the active API key still need testing. No migration, data reset or billing changes.
+
+## v7.55 — Remove two unsuccessful Gemini trial models
+
+Gemini 2.5 Flash Lite and Gemini 4 Hydrogen are removed from the server model allowlist and the temporary Admin testing dropdown. They no longer appear in AI Model Usage or accept connection-test/document-extraction requests. Historical usage state is preserved but not displayed. Gemini 3.6 Flash and Gemini 3 Flash remain manual-test-only pending document verification. Existing automatic model rotation, Groq configuration, cooldowns, API keys, quota settings, and inventory data remain unchanged. No database migration or reset. Deploy before live verification.

@@ -1,9 +1,9 @@
 'use strict';
 (function(root){
  const MODELS=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash','qwen/qwen3.8-27b'];
- const TRIAL_MODELS=["gemini-3.6-flash","gemini-3-flash-preview","gemini-2.5-flash-lite","gemini-4-hydrogen"];
+ const TRIAL_MODELS=["gemini-3.6-flash","gemini-3-flash-preview"];
  const norm=s=>String(s||'').normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
- const label=id=>({'gemini-3.5-flash-lite':'Gemini 3.5 Flash Lite','gemini-3.1-flash-lite':'Gemini 3.1 Flash Lite','gemini-3.8-flash':'Gemini 3.8 Flash','qwen/qwen3.8-27b':'Groq Qwen 3.8 27B','gemini-3.6-flash':'Gemini 3.6 Flash','gemini-3-flash-preview':'Gemini 3 Flash','gemini-2.5-flash-lite':'Gemini 2.5 Flash Lite','gemini-4-hydrogen':'Gemini 4 Hydrogen'})[id]||id;
+ const label=id=>({'gemini-3.5-flash-lite':'Gemini 3.5 Flash Lite','gemini-3.1-flash-lite':'Gemini 3.1 Flash Lite','gemini-3.8-flash':'Gemini 3.8 Flash','qwen/qwen3.8-27b':'Groq Qwen 3.8 27B','gemini-3.6-flash':'Gemini 3.6 Flash','gemini-3-flash-preview':'Gemini 3 Flash'})[id]||id;
  async function request(data,fetcher=root.fetch.bind(root)){
    const response=await fetcher('ai_vision_api.php',{method:'POST',body:data,credentials:'same-origin',cache:'no-store'});
    let value;
