@@ -106,19 +106,27 @@
            }
          };
          if(groq&&pdf){
-           // Re-render only for Groq, in groups of two. Do not send an incomplete
-           // batch to the review UI. Retain successful earlier batches.
-           for(let start=1;start<=number;start+=2){
-             check();if(start>1)waitedForProvider=false;const fd=make();fd.append('page_start',String(start));
-             for(let i=start;i<=Math.min(start+1,number);i++){
-               progress('Preparing PDF page '+i+' of '+number+' for Groq…');
-               const blob=await reader.renderPage(i);check();fd.append('page_'+i,blob,'page-'+i+'.jpg');
-             }
-             progress('Groq Vision: reading page(s) '+start+'–'+Math.min(start+1,number)+'…');
+           // Read one physical page per request, preventing a multi-page
+           // JSON response from exhausting the output ceiling. A scan ID
+           // isolates partial batches in the server session.
+           const scanId=root.crypto?.randomUUID?.()||(Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-pdf');
+           for(let start=1;start<=number;start++){
+             check();if(start>1)waitedForProvider=false;
+             const fd=make();fd.append('page_start',String(start));fd.append('page_batch_size','1');fd.append('scan_id',scanId);
+             progress('Preparing PDF page '+start+' of '+number+' for Groq…');
+             const blob=await reader.renderPage(start);check();fd.append('page_'+start,blob,'page-'+start+'.jpg');
+             progress('Groq Vision: reading page '+start+' of '+number+'…');
              response=await sendGroq(fd,start>1);
              receivedResponse=true;check();
-             if(response.result)break;
-             if(!response.partial||response.next_page!==start+2)throw Error('Groq did not confirm complete PDF page coverage.');
+             if(response.result){
+               // Only a complete, existing verified cache may bypass all
+               // pages in Auto. A new extraction must finish every page.
+               if(start!==number&&!(start===1&&!selectedModel&&response.cached===true))
+                 throw Error('Groq returned a result before all PDF pages were processed.');
+               break;
+             }
+             if(start===number||!response.partial||response.next_page!==start+1)
+               throw Error('Groq did not confirm complete PDF page coverage.');
            }
          }else{
            response=await (groq?sendGroq(make()):send(make()));receivedResponse=true;

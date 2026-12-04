@@ -124,6 +124,10 @@ try{
  check(rs8_ai_cache_get($sha,'upload',1)===null,'cache cannot ignore page count');
  // Only reported tokens count in the RS8 usage display, including old state.
  $groq='qwen/qwen3.8-27b';$now=1700000000;
+ check(str_contains(rs8_ai_prompt(2,1,2,'upload'),'"page":2'),'single-page continuation example uses actual index');
+ check(str_contains(rs8_ai_incomplete_message('length'),'output token limit reached'),'Groq finish length diagnostic');
+ check(str_contains(rs8_ai_incomplete_message('MAX_TOKENS'),'output token limit reached'),'Gemini finish length diagnostic');
+ check(!str_contains(rs8_ai_incomplete_message('private arbitrary provider content'),'private'),'unknown finish reason is not exposed');
  $quotaFixture=['events'=>[$groq=>[['time'=>$now-45,'tokens'=>7896,'reported'=>false],['time'=>$now-10,'tokens'=>256,'reported'=>true]]]];
  $quotaUsage=rs8_ai_usage($quotaFixture,$groq,$now);
  check($quotaUsage['tokens_minute']===256&&$quotaUsage['unreported_minute']===1,'estimated legacy reservations excluded');
@@ -188,20 +192,31 @@ try{
    rs8_ai_call($groq,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>256,'text'=>'{"ok":true}','complete'=>true]);
    $sent=0;
    $mock=static function()use(&$sent):array{$sent++;return ['http'=>200,'retry'=>0,'tokens'=>1000,'text'=>'{"pages":[]}','complete'=>true];};
-   rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
-   check($sent===1,'256 prior actual tokens do not reject two-page request');
+   rs8_ai_call($groq,[[]],'extract',1,false,$mock);
+   check($sent===1,'256 prior actual tokens do not reject single-page request');
    check($statusRow($groq)['usage']['tokens_minute']===1256,'usage from provider only');
+   $outputCap=0;
+   try{
+       rs8_ai_call($groq,[[]],'extract',1,false,static function($id,$key,$media,$prompt,$maxOutput)use(&$outputCap):array{
+           $outputCap=$maxOutput;
+           return ['http'=>200,'retry'=>0,'tokens'=>3500,'text'=>'{"pages":[','complete'=>false,'finish_reason'=>'length'];
+       });
+       throw new LogicException('Truncated JSON must never be accepted');
+   }catch(RS8AIError $e){
+       check($e->kind==='incomplete'&&!$e->allowFailover&&str_contains($e->getMessage(),'output token limit reached'),'output truncation stays fail closed');
+   }
+   check($outputCap===4096&&$statusRow($groq)['health_verified'],'larger per-page output ceiling does not quarantine responding Groq');
    // Even large historic estimates and reference caps cannot manufacture a block.
    rs8_ai_state(static function(array &$s)use($groq):void{$s['events'][$groq][]=['time'=>time(),'tokens'=>999999,'reported'=>false];});
-   rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
+   rs8_ai_call($groq,[[]],'extract',1,false,$mock);
    check($sent===2&&$statusRow($groq)['usage']['unreported_minute']===1,'legacy estimate does not block');
    // A real Groq zero-remaining header with a future reset does block.
    rs8_ai_state(static function(array &$s)use($groq,$headers):void{$s['provider_quota'][$groq]=rs8_ai_groq_quota($headers,time());});
-   try{rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);throw new LogicException('Expected provider quota rejection');}
+   try{rs8_ai_call($groq,[[]],'extract',1,false,$mock);throw new LogicException('Expected provider quota rejection');}
    catch(RS8AIError $e){check($e->providerMinuteQuota&&$e->allowFailover&&$e->retryAfter>0,'real provider reset guard');}
    check($sent===2&&$statusRow($groq)['health_verified'],'no provider call or health quarantine on actual header guard');
    rs8_ai_state(static function(array &$s)use($groq):void{$s['provider_quota'][$groq]['tpm']['reset_at']=time()-1;});
-   rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
+   rs8_ai_call($groq,[[]],'extract',1,false,$mock);
    check($sent===3,'provider reset allows new scan');
    rs8_ai_save_settings(['approved'=>'yes','gemini_enabled'=>'yes','groq_enabled'=>'yes','quota_limits'=>[$model=>['rpm'=>'12','rpd'=>'345','tpm'=>'234567','tpd'=>'']]]);
    check($statusRow($model)['rpm']===12&&$statusRow($model)['limit_sources']['rpm']==='Admin dashboard','exact dashboard limits can be recorded');

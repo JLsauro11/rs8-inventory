@@ -68,21 +68,36 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:'unapproved-model',send:async()=>{throw Error('Must not call')}}),/Unknown AI model selection/);
  await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[1],send:async()=>({result:result(1,ids[0]),cached:true})}),/did not come from the selected model/);
  calls=[];
- const manualGroq=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('force'),'yes');assert.equal(fd.get('page_1').n,1);assert.equal(fd.get('page_2').n,2);return {result:result(2,ids[3])}}});
- assert.deepEqual(calls,[ids[3]]);assert.equal(manualGroq.model,ids[3]);
+ const completeGroq=(fd,n=2)=>Number(fd.get('page_start'))<n?{partial:true,next_page:Number(fd.get('page_start'))+1}:{result:result(n,ids[3])};
+ let scanId;
+ const manualGroq=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async fd=>{
+   const start=Number(fd.get('page_start'));calls.push(start);assert.equal(fd.get('model'),ids[3]);assert.equal(fd.get('force'),'yes');assert.equal(fd.get('page_batch_size'),'1');assert.equal(fd.get('page_'+start).n,start);assert.equal(fd.has('page_'+(start===1?2:1)),false);
+   if(!scanId)scanId=fd.get('scan_id');assert.equal(fd.get('scan_id'),scanId);return completeGroq(fd);
+ }});
+ assert.deepEqual(calls,[1,2]);assert.equal(manualGroq.model,ids[3]);
+ // No new extraction may claim success before the final physical page.
+ await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async()=>({result:result(2,ids[3])})}),/before all PDF pages/);
+ // Truncated JSON on page two must stop, not produce a partial draft or
+ // automatically dispatch to another model (including in Auto).
+ calls=[];
+ await assert.rejects(()=>ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async fd=>{
+   calls.push(fd.get('model'));if(fd.get('page_start')==='1')return {partial:true,next_page:2};
+   throw Object.assign(Error('Groq page 2 of 2: AI response was incomplete: output token limit reached.'),{kind:'incomplete',allowFailover:false});
+ }}),/page 2 of 2.*output token limit/);
+ assert.deepEqual(calls,[ids[3],ids[3]]);
  // IF005228-style two-page Groq upload only waits for a real exhausted
  // provider quota with a known reset; no estimated reservation.
  const providerQuota=(seconds=12)=>Object.assign(unavailable('Provider minute token quota exhausted',seconds),{providerMinuteQuota:true});
  const groqReader=async()=>({numPages:2,renderPage:async n=>({n})});
  calls=[];let waits=[],messages=[],renderCount=0;
- const retried=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>{renderCount++;return {n}}}),wait:async ms=>waits.push(ms),progress:m=>messages.push(m),send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('page_start'),'1');if(calls.length===1)throw providerQuota();return {result:result(2,ids[3])}}});
- assert.deepEqual(calls,[ids[3],ids[3]]);assert.deepEqual(waits,[13000]);assert.equal(renderCount,2);assert.equal(retried.model,ids[3]);assert.match(messages.join(' '),/No AI request was sent/);
+ const retried=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>{renderCount++;return {n}}}),wait:async ms=>waits.push(ms),progress:m=>messages.push(m),send:async fd=>{calls.push(fd.get('page_start'));if(calls.length===1)throw providerQuota();return completeGroq(fd)}});
+ assert.deepEqual(calls,['1','1','2']);assert.deepEqual(waits,[13000]);assert.equal(renderCount,2);assert.equal(retried.model,ids[3]);assert.match(messages.join(' '),/No AI request was sent/);
  // A healthy Groq with a provider-reported exhausted minute is still manually queueable.
  const full=ready();Object.assign(full.models[3],{reason:'Provider minute token quota exhausted',health_verified:true,retry_after:15});
  assert.equal(ai.manualEligible(full.models[3]),true);assert.equal(ai.manualEligible({...full.models[3],health_verified:false}),false);
  calls=[];waits=[];
- await ai.extract(pdf,{...opts,selectedModel:ids[3],getStatus:async()=>full,openPdf:groqReader,wait:async ms=>waits.push(ms),send:async fd=>{calls.push(fd.get('model'));return {result:result(2,ids[3])}}});
- assert.deepEqual(calls,[ids[3]]);assert.deepEqual(waits,[16000]);
+ await ai.extract(pdf,{...opts,selectedModel:ids[3],getStatus:async()=>full,openPdf:groqReader,wait:async ms=>waits.push(ms),send:async fd=>{calls.push(fd.get('model'));return completeGroq(fd)}});
+ assert.deepEqual(calls,[ids[3],ids[3]]);assert.deepEqual(waits,[16000]);
  // Auto still skips a provider quota-blocked Groq first attempt.
  calls=[];waits=[];
  const autoQuota=await ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:groqReader,wait:async ms=>waits.push(ms),send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[3])throw providerQuota();return {result:result(2,id)}}});
@@ -153,8 +168,8 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  const z=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,renderPage:async()=>{renders++;throw Error('Native PDF must not render')},destroy:async()=>{destroyed++}}),send:async fd=>{assert.equal(fd.get('document'),pdf);assert.equal(fd.get('page_count'),'2');assert.equal(fd.has('page_1'),false);return {result:result(2),cached:true}}});
  assert.equal(renders,0);assert.equal(destroyed,1);assert.equal(z.cached,true);
  calls=[];let attempt=0;
- const g=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{const start=fd.get('page_start');calls.push(start);assert.equal(fd.get('page_'+start).n,Number(start));assert.equal(fd.get('page_'+(Number(start)+1)).n,Number(start)+1);if(start==='1')return {partial:true,next_page:3};if(!attempt++)throw unavailable('TPM',1);return {result:result(4,ids[3])}}});
- assert.deepEqual(calls,['1','3','3']);assert.equal(g.result.page_count,4);
+ const g=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{const start=fd.get('page_start');calls.push(start);assert.equal(fd.get('page_'+start).n,Number(start));assert.equal(fd.has('page_'+(Number(start)+1)),false);if(start==='3'&&!attempt++)throw unavailable('TPM',1);return completeGroq(fd,4)}});
+ assert.deepEqual(calls,['1','2','3','3','4']);assert.equal(g.result.page_count,4);
  calls=[];
  const m=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[0],ids[1]),openPdf:async()=>({numPages:2,readEvidence:async()=>[2,1]}),send:async fd=>{const id=fd.get('model');calls.push(id);const r=result(2,id);if(id===ids[1]){r.rows.push({name:'Example Part A',qty:1,unit:'pcs',factor:1,page:2});r.row_count=3;r.page_counts=[2,1]}return {result:r}}});
  assert.deepEqual(calls,[ids[0]]);assert.equal(m.count.count,3);assert.equal(m.independentMismatch,true);assert.equal(m.countReview,true);assert.equal(m.parsed.rows.length,2);
@@ -200,7 +215,7 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  // Explicit retry selecting Groq first must not restart on Gemini when
  // a later Groq page batch was rejected after earlier pages responded.
  calls=[];
- await assert.rejects(()=>ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{calls.push(fd.get('model'));if(fd.get('page_start')==='1')return {partial:true,next_page:3};throw unavailable('Daily quota',86400)}}),/Scan stopped/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{calls.push(fd.get('model'));if(fd.get('page_start')==='1')return {partial:true,next_page:2};throw unavailable('Daily quota',86400)}}),/Scan stopped/);
  assert.deepEqual(calls,[ids[3],ids[3]]);
  // Check error propagation across the real JSON endpoint adapter.
  let apiError;
