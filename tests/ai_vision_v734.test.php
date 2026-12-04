@@ -122,12 +122,21 @@ try{
  $_POST['receipt_ocr_snapshot']=$result['text'];file_put_contents($file,'other');rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
  rs8_ai_cache_put($sha,'upload',$result);check(rs8_ai_cache_get($sha,'upload',2)===$result,'identical-file cache');
  check(rs8_ai_cache_get($sha,'upload',1)===null,'cache cannot ignore page count');
- // The two-page Groq request reserves 7896 tokens against 8000 TPM.
- // An earlier 256-token call must expire, not merely the oldest 25-token call.
+ // Only reported tokens count in the RS8 usage display, including old state.
  $groq='qwen/qwen3.8-27b';$now=1700000000;
- $quotaFixture=['events'=>[$groq=>[['time'=>$now-45,'tokens'=>25],['time'=>$now-10,'tokens'=>256]]]];
+ $quotaFixture=['events'=>[$groq=>[['time'=>$now-45,'tokens'=>7896,'reported'=>false],['time'=>$now-10,'tokens'=>256,'reported'=>true]]]];
  $quotaUsage=rs8_ai_usage($quotaFixture,$groq,$now);
- check(rs8_ai_minute_retry($quotaFixture,$groq,$now,7896,$quotaUsage)===51,'wait until entire Groq PDF reservation fits');
+ check($quotaUsage['tokens_minute']===256&&$quotaUsage['unreported_minute']===1,'estimated legacy reservations excluded');
+ check(rs8_ai_duration_seconds('2m59.56s')===180&&rs8_ai_duration_seconds('7.66s')===8&&rs8_ai_duration_seconds('5s bad')===0,'provider reset parsing');
+ $headers=['x-ratelimit-limit-requests'=>'1234','x-ratelimit-remaining-requests'=>'123','x-ratelimit-reset-requests'=>'2m59.56s','x-ratelimit-limit-tokens'=>'9000','x-ratelimit-remaining-tokens'=>'0','x-ratelimit-reset-tokens'=>'7.66s'];
+ $providerQuota=rs8_ai_groq_quota($headers,$now);
+ check($providerQuota['rpd']['limit']===1234&&$providerQuota['tpm']['limit']===9000,'headers map to RPD and TPM only');
+ $wait=rs8_ai_quota_wait($providerQuota,$now);
+ check($wait['minute']&&$wait['retry_after']===8,'actual provider exhausted tokens');
+ check(rs8_ai_quota_wait($providerQuota,$now+8)===null,'provider reset expires');
+ check(rs8_ai_quota_wait(rs8_ai_groq_quota(['x-ratelimit-limit-tokens'=>'8000','x-ratelimit-remaining-tokens'=>'1','x-ratelimit-reset-tokens'=>'10s'],$now),$now)===null,'positive remaining not blocked by guessed request size');
+ $shown=rs8_ai_display_limits(['provider_quota'=>[$groq=>$providerQuota],'dashboard_limits'=>[$groq=>['rpm'=>40,'tpm'=>7000]]],$groq);
+ check($shown['rpm']===40&&$shown['tpm']===9000&&$shown['rpd']===1234&&$shown['limit_sources']['tpm']==='Provider header','provider header overrides dashboard/reference');
  if(extension_loaded('curl')){
    $model='gemini-3.5-flash-lite';
    $badModel='gemini-3.8-flash';
@@ -179,17 +188,24 @@ try{
    rs8_ai_call($groq,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>256,'text'=>'{"ok":true}','complete'=>true]);
    $sent=0;
    $mock=static function()use(&$sent):array{$sent++;return ['http'=>200,'retry'=>0,'tokens'=>1000,'text'=>'{"pages":[]}','complete'=>true];};
-   try{
-     rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
-     throw new LogicException('Expected local minute quota rejection');
-   }catch(RS8AIError $e){
-     check($e->localMinuteQuota&&$e->allowFailover&&$e->retryAfter>0&&$e->retryAfter<=61,'explicit safe minute quota wait');
-   }
-   check($sent===0&&$statusRow($groq)['usage']['requests_day']===1,'local rejection spends no provider request');
-   check($statusRow($groq)['health_verified'],'local quota does not change connection health');
-   rs8_ai_state(static function(array &$s)use($groq):void{foreach($s['events'][$groq] as &$e)$e['time']=time()-61;unset($e);});
    rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
-   check($sent===1,'full two-page request proceeds after quota expiry');
+   check($sent===1,'256 prior actual tokens do not reject two-page request');
+   check($statusRow($groq)['usage']['tokens_minute']===1256,'usage from provider only');
+   // Even large historic estimates and reference caps cannot manufacture a block.
+   rs8_ai_state(static function(array &$s)use($groq):void{$s['events'][$groq][]=['time'=>time(),'tokens'=>999999,'reported'=>false];});
+   rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
+   check($sent===2&&$statusRow($groq)['usage']['unreported_minute']===1,'legacy estimate does not block');
+   // A real Groq zero-remaining header with a future reset does block.
+   rs8_ai_state(static function(array &$s)use($groq,$headers):void{$s['provider_quota'][$groq]=rs8_ai_groq_quota($headers,time());});
+   try{rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);throw new LogicException('Expected provider quota rejection');}
+   catch(RS8AIError $e){check($e->providerMinuteQuota&&$e->allowFailover&&$e->retryAfter>0,'real provider reset guard');}
+   check($sent===2&&$statusRow($groq)['health_verified'],'no provider call or health quarantine on actual header guard');
+   rs8_ai_state(static function(array &$s)use($groq):void{$s['provider_quota'][$groq]['tpm']['reset_at']=time()-1;});
+   rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
+   check($sent===3,'provider reset allows new scan');
+   rs8_ai_save_settings(['approved'=>'yes','gemini_enabled'=>'yes','groq_enabled'=>'yes','quota_limits'=>[$model=>['rpm'=>'12','rpd'=>'345','tpm'=>'234567','tpd'=>'']]]);
+   check($statusRow($model)['rpm']===12&&$statusRow($model)['limit_sources']['rpm']==='Admin dashboard','exact dashboard limits can be recorded');
+   check($statusRow($groq)['tpm']===9000&&$statusRow($groq)['limit_sources']['tpm']==='Provider header','header limits persist');
  }
  echo "AI Vision PHP regressions passed.\n";
 }finally{foreach(glob($dir.'/*')?:[] as $file)unlink($file);rmdir($dir);}

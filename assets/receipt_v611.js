@@ -303,7 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
         throw Error('No responding AI model is ready. '+(retry?'Check again after '+Math.ceil(retry/60)+' minute(s), or ask Admin to test the connection.':'Ask Admin to test AI connections.'));
       }
       aiReady=true;
-      setVisionStatus('ready',chosen&&aiEngine.groqMinuteWait(first)?first.label+' · minute quota waiting. The selected scan will wait for the local token window.':skipped+'AI Vision available for scan'+(first?' · '+first.label:'')+(chosen?' (manual selection)':' (auto)')+'.');
+      setVisionStatus('ready',chosen&&aiEngine.groqMinuteWait(first)?first.label+' · minute quota waiting. The selected scan will wait for the provider token reset.':skipped+'AI Vision available for scan'+(first?' · '+first.label:'')+(chosen?' (manual selection)':' (auto)')+'.');
       return data;
     }catch(error){
       setVisionStatus('error',error.message||'AI Vision unavailable.');

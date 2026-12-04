@@ -11,14 +11,14 @@
      const e=Error(value?.message||'AI Vision unavailable.');
      e.kind=value?.kind||'unavailable';e.retryAfter=Number(value?.retry_after)||0;
      // Missing flag (old server, HTML error, generic failure) is fail closed.
-     e.allowFailover=value?.allow_failover===true;e.localMinuteQuota=value?.local_minute_quota===true;throw e;
+     e.allowFailover=value?.allow_failover===true;e.providerMinuteQuota=value?.provider_minute_quota===true;throw e;
    }
    return value;
  }
  function data(csrf,action){const fd=new FormData();fd.append('csrf',csrf);fd.append('action',action);return fd;}
  function status(csrf){return request(data(csrf,'status'));}
  const shortWait=n=>Number.isFinite(n)&&n>0&&n<=65;
- const groqMinuteWait=m=>!!(m?.id?.startsWith('qwen/')&&m.health_verified===true&&m.reason==='Local minute quota reached'&&shortWait(m.retry_after));
+ const groqMinuteWait=m=>!!(m?.id?.startsWith('qwen/')&&m.health_verified===true&&m.reason==='Provider minute token quota exhausted'&&shortWait(m.retry_after));
  const manualEligible=m=>m?.ready===true||groqMinuteWait(m);
  function format(result,products,source,templateInspector){
    if(!result||!Array.isArray(result.rows)||!result.rows.length||result.rows.length!==result.row_count||result.row_count>250||typeof result.text!=='string'||!result.text.trim())throw Error('AI returned an incomplete document.');
@@ -80,27 +80,26 @@
          };
          let response;
          const groq=model.startsWith('qwen/');
-         // A manually selected, responding Groq may be waiting for its local
-         // rolling-minute budget. Do not change providers or spend another
-         // request to recover. Auto mode continues skipping blocked models.
-         let waitedForLocal=false;
-         const waitForLocal=async seconds=>{
-           waitedForLocal=true;
-           progress('Groq: waiting '+seconds+' seconds for the local token budget. No AI request was sent for this attempt.');
+         // Wait only for a provider-reported exhausted minute with a known
+         // reset. Auto continues skipping blocked models.
+         let waitedForProvider=false;
+         const waitForProvider=async seconds=>{
+           waitedForProvider=true;
+           progress('Groq: waiting '+seconds+' seconds for the provider token reset. No AI request was sent for this attempt.');
            await wait((seconds+1)*1000);check();
          };
-         if(groq&&selectedModel&&groqMinuteWait(state))await waitForLocal(state.retry_after);
+         if(groq&&selectedModel&&groqMinuteWait(state))await waitForProvider(state.retry_after);
          const sendGroq=async(fd,continuation=false)=>{
            try{return await send(fd);}catch(e){
-             const safeLocal=e?.kind==='unavailable'&&e.allowFailover===true&&e.localMinuteQuota===true&&shortWait(e.retryAfter);
+             const safeProvider=e?.kind==='unavailable'&&e.allowFailover===true&&e.providerMinuteQuota===true&&shortWait(e.retryAfter);
              // First-batch wait is allowed only for an explicitly selected
-             // Groq and a confirmed pre-request local limit. Never replay an
+             // Groq and a confirmed provider-header pre-request limit. Never replay an
              // uncertain transport, provider rejection, or invalid AI result.
-             if(safeLocal&&!waitedForLocal&&(selectedModel||continuation)){
-               await waitForLocal(e.retryAfter);return send(fd);
+             if(safeProvider&&!waitedForProvider&&(selectedModel||continuation)){
+               await waitForProvider(e.retryAfter);return send(fd);
              }
              // Preserve the existing bounded continuation-only provider quota retry.
-             if(continuation&&!e.localMinuteQuota&&e?.kind==='unavailable'&&e.allowFailover===true&&shortWait(e.retryAfter)){
+             if(continuation&&!e.providerMinuteQuota&&e?.kind==='unavailable'&&e.allowFailover===true&&shortWait(e.retryAfter)){
                progress('Groq minute limit; retrying the continuation after '+e.retryAfter+' seconds…');await wait((e.retryAfter+1)*1000);check();return send(fd);
              }
              throw e;
@@ -110,7 +109,7 @@
            // Re-render only for Groq, in groups of two. Do not send an incomplete
            // batch to the review UI. Retain successful earlier batches.
            for(let start=1;start<=number;start+=2){
-             check();if(start>1)waitedForLocal=false;const fd=make();fd.append('page_start',String(start));
+             check();if(start>1)waitedForProvider=false;const fd=make();fd.append('page_start',String(start));
              for(let i=start;i<=Math.min(start+1,number);i++){
                progress('Preparing PDF page '+i+' of '+number+' for Groq…');
                const blob=await reader.renderPage(i);check();fd.append('page_'+i,blob,'page-'+i+'.jpg');

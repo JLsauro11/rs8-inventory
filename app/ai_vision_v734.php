@@ -9,10 +9,10 @@ final class RS8AIError extends RuntimeException {
     public string $kind;
     public int $retryAfter;
     public bool $allowFailover;
-    public bool $localMinuteQuota;
-    public function __construct(string $message, string $kind='invalid', int $retryAfter=0, bool $allowFailover=false, bool $localMinuteQuota=false) {
+    public bool $providerMinuteQuota;
+    public function __construct(string $message, string $kind='invalid', int $retryAfter=0, bool $allowFailover=false, bool $providerMinuteQuota=false) {
         parent::__construct($message);
-        $this->kind=$kind; $this->retryAfter=$retryAfter; $this->allowFailover=$allowFailover; $this->localMinuteQuota=$localMinuteQuota;
+        $this->kind=$kind; $this->retryAfter=$retryAfter; $this->allowFailover=$allowFailover; $this->providerMinuteQuota=$providerMinuteQuota;
     }
 }
 
@@ -67,40 +67,76 @@ function rs8_ai_state(callable $fn,bool $write=true): mixed {
     if(!$lock || !flock($lock,LOCK_EX))throw new RS8AIError('AI usage store is unavailable.','setup');
     try {
         $state=rs8_ai_read($dir.'/state.json');
-        $state+=['keys'=>[],'enabled'=>[],'approved'=>false,'events'=>[],'cooldown'=>[],'health'=>[],'health_verified'=>[],'generation'=>0];
+        $state+=['keys'=>[],'enabled'=>[],'approved'=>false,'events'=>[],'cooldown'=>[],'health'=>[],'health_verified'=>[],'provider_quota'=>[],'dashboard_limits'=>[],'generation'=>0];
         $result=$fn($state);
         if($write)rs8_ai_write($dir.'/state.json',$state);
         return $result;
     } finally { flock($lock,LOCK_UN);fclose($lock); }
 }
 function rs8_ai_day_start(string $provider,int $now): int {
-    // Google resets RPD at midnight Pacific. Groq local guard uses a
-    // conservative rolling 24-hour window; provider headers remain authoritative.
+    // Gemini calendar-day and Groq rolling 24h are RS8 reporting windows.
+    // Groq organization quota windows are controlled by Groq itself.
     if($provider==='groq')return $now-86400;
     return (new DateTimeImmutable('@'.$now))->setTimezone(new DateTimeZone('America/Los_Angeles'))->setTime(0,0)->getTimestamp();
 }
 function rs8_ai_usage(array $state,string $model,int $now): array {
     $m=rs8_ai_models()[$model];$day=rs8_ai_day_start($m['provider'],$now);
-    $out=['requests_day'=>0,'tokens_day'=>0,'requests_minute'=>0,'tokens_minute'=>0,'oldest_minute'=>0,'oldest_day'=>0];
+    $out=['requests_day'=>0,'tokens_day'=>0,'requests_minute'=>0,'tokens_minute'=>0,'unreported_day'=>0,'unreported_minute'=>0];
     foreach($state['events'][$model]??[] as $e){
-        $t=(int)($e['time']??0);$tokens=max(0,(int)($e['tokens']??0));
-        if($t>=$day){$out['requests_day']++;$out['tokens_day']+=$tokens;if(!$out['oldest_day']||$t<$out['oldest_day'])$out['oldest_day']=$t;}
-        if($t>$now-60){$out['requests_minute']++;$out['tokens_minute']+=$tokens;if(!$out['oldest_minute']||$t<$out['oldest_minute'])$out['oldest_minute']=$t;}
+        $t=(int)($e['time']??0);
+        $known=($e['reported']??false)===true&&is_int($e['tokens']??null)&&$e['tokens']>=0;
+        $tokens=$known?$e['tokens']:0;
+        if($t>=$day){$out['requests_day']++;$out['tokens_day']+=$tokens;if(!$known)$out['unreported_day']++;}
+        if($t>$now-60){$out['requests_minute']++;$out['tokens_minute']+=$tokens;if(!$known)$out['unreported_minute']++;}
     }
     return $out;
 }
-/** Earliest expiry at which the entire next reservation fits the rolling minute. */
-function rs8_ai_minute_retry(array $state,string $model,int $now,int $reserve,array $usage): int {
-    $m=rs8_ai_models()[$model];
-    $active=array_values(array_filter($state['events'][$model]??[],static fn($e)=>(int)($e['time']??0)>$now-60));
-    usort($active,static fn($a,$b)=>(int)$a['time']<=>(int)$b['time']);
-    $requests=$usage['requests_minute'];$tokens=$usage['tokens_minute'];
-    foreach($active as $e){
-        $requests--; $tokens-=max(0,(int)($e['tokens']??0));
-        if($requests<$m['rpm']&&$tokens+max(1,$reserve)<=$m['tpm'])
-            return max(1,(int)$e['time']+61-$now);
+/** Parse only bounded numeric provider timing fields; never expose raw errors. */
+function rs8_ai_duration_seconds(string $value): int {
+    $value=trim($value);
+    if($value===''||strlen($value)>64)return 0;
+    if(!preg_match_all('/(\d+(?:\.\d+)?)(ms|d|h|m|s)/D',$value,$parts,PREG_SET_ORDER))return 0;
+    if(implode('',array_column($parts,0))!==$value)return 0;
+    $units=['d'=>86400,'h'=>3600,'m'=>60,'s'=>1,'ms'=>0.001];$seconds=0.0;
+    foreach($parts as $part)$seconds+=(float)$part[1]*$units[$part[2]];
+    return is_finite($seconds)&&$seconds<=604800?(int)ceil($seconds):0;
+}
+function rs8_ai_quota_integer(mixed $value): ?int {
+    if(!is_int($value)&&!is_string($value))return null;
+    $value=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>1000000000]]);
+    return $value===false?null:$value;
+}
+/** Groq request headers are RPD, not RPM; token headers are TPM, not TPD. */
+function rs8_ai_groq_quota(array $headers,int $now): array {
+    $out=[];
+    foreach(['rpd'=>'requests','tpm'=>'tokens'] as $metric=>$suffix){
+        $limit=rs8_ai_quota_integer($headers['x-ratelimit-limit-'.$suffix]??null);
+        $remaining=rs8_ai_quota_integer($headers['x-ratelimit-remaining-'.$suffix]??null);
+        $reset=rs8_ai_duration_seconds((string)($headers['x-ratelimit-reset-'.$suffix]??''));
+        if($limit!==null&&$limit>0)$out[$metric]=['limit'=>$limit,'remaining'=>$remaining!==null&&$remaining<=$limit?$remaining:null,'reset_at'=>$reset>0?$now+$reset:0,'observed_at'=>$now];
     }
-    return 61;
+    return $out;
+}
+/** Stop only on an explicitly exhausted, not-yet-reset provider allowance. */
+function rs8_ai_quota_wait(array $quota,int $now): ?array {
+    $wait=null;
+    foreach(['rpd'=>'Provider daily request quota exhausted','tpm'=>'Provider minute token quota exhausted'] as $metric=>$reason){
+        $q=$quota[$metric]??[];
+        $seconds=(int)($q['reset_at']??0)-$now;
+        if(($q['remaining']??null)===0&&$seconds>0&&($wait===null||$seconds>$wait['retry_after']))
+            $wait=['reason'=>$reason,'retry_after'=>$seconds,'minute'=>$metric==='tpm'];
+    }
+    return $wait;
+}
+function rs8_ai_display_limits(array $state,string $id): array {
+    $base=rs8_ai_models()[$id];$values=[];$sources=[];
+    foreach(['rpm','rpd','tpm','tpd'] as $metric){
+        $observed=$state['provider_quota'][$id][$metric]['limit']??null;
+        $configured=$state['dashboard_limits'][$id][$metric]??null;
+        $values[$metric]=$observed??$configured??$base[$metric];
+        $sources[$metric]=$observed!==null?'Provider header':($configured!==null?'Admin dashboard':'Reference only');
+    }
+    return $values+['limit_sources'=>$sources];
 }
 /** Previously responding models survive a temporary quota rejection, not a connection failure. */
 function rs8_ai_health_verified(array $state,string $model): bool {
@@ -118,13 +154,11 @@ function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0,bool $co
         return ['ready'=>false,'reason'=>'PHP cURL / OpenSSL required','retry_after'=>0,'usage'=>$u];
     if((int)($state['cooldown'][$model]??0)>$now)
         return ['ready'=>false,'reason'=>'Provider cooldown','retry_after'=>(int)$state['cooldown'][$model]-$now,'usage'=>$u];
-    if($u['requests_day']>=$m['rpd']||($m['tpd']&&$u['tokens_day']+max(1,$reserve)>$m['tpd'])){
-        $retry=$m['provider']==='gemini'?(new DateTimeImmutable('@'.$now))->setTimezone(new DateTimeZone('America/Los_Angeles'))->setTime(0,0)->modify('+1 day')->getTimestamp()-$now:max(1,$u['oldest_day']+86400-$now+1);
-        return ['ready'=>false,'reason'=>'Local daily quota reached','retry_after'=>$retry,'usage'=>$u];
-    }
-    if($reserve>$m['tpm'])return ['ready'=>false,'reason'=>'Document exceeds per-minute token guard','retry_after'=>0,'usage'=>$u];
-    if($u['requests_minute']>=$m['rpm']||$u['tokens_minute']+max(1,$reserve)>$m['tpm'])
-        return ['ready'=>false,'reason'=>'Local minute quota reached','retry_after'=>rs8_ai_minute_retry($state,$model,$now,$reserve,$u),'usage'=>$u];
+    // Never reject based on a guessed prompt/output token reservation,
+    // an unverified public quota, or RS8-only counters. The provider is
+    // authoritative for project/organization limits and shared usage.
+    $wait=rs8_ai_quota_wait($state['provider_quota'][$model]??[],$now);
+    if($wait!==null)return ['ready'=>false,'reason'=>$wait['reason'],'retry_after'=>$wait['retry_after'],'usage'=>$u];
     // A cooldown expiry alone is not proof that an unhealthy provider recovered.
     // Only an Admin connection test may bypass the health gate, not the quota,
     // provider approval, credentials, PHP extension or cooldown guards.
@@ -138,22 +172,24 @@ function rs8_ai_status(): array {
         foreach(rs8_ai_models() as $id=>$m){
             $gate=rs8_ai_gate($s,$id,$now);
             $ready=$ready||$gate['ready'];
-            $test=rs8_ai_gate($s,$id,$now,256,true);
-            $rows[]=array_merge(['id'=>$id],$m,$gate,[
+            $test=rs8_ai_gate($s,$id,$now,0,true);
+            $rows[]=array_merge(['id'=>$id],$m,rs8_ai_display_limits($s,$id),$gate,[
                 'last_result'=>$s['health'][$id]??'Not tested',
                 'health_verified'=>rs8_ai_health_verified($s,$id),
+                'provider_quota'=>$s['provider_quota'][$id]??[],
+                'dashboard_limits'=>$s['dashboard_limits'][$id]??[],
                 'test_ready'=>$test['ready'],'test_reason'=>$test['reason'],'test_retry_after'=>$test['retry_after'],
             ]);
         }
         return ['available'=>$ready,'approved'=>!empty($s['approved']),'providers'=>[
             'gemini'=>['configured'=>!empty($s['keys']['gemini']),'enabled'=>!empty($s['enabled']['gemini'])],
             'groq'=>['configured'=>!empty($s['keys']['groq']),'enabled'=>!empty($s['enabled']['groq'])],
-        ],'models'=>$rows,'scope'=>'RS8 requests only; provider console is authoritative.'];
+        ],'models'=>$rows,'scope'=>'RS8 attempts and reported tokens only; provider quotas and account dashboards are authoritative.'];
     },false);
 }
 function rs8_ai_save_settings(array $post): array {
     rs8_ai_state(static function(array &$s)use($post):void{
-        $approved=($post['approved']??'')==='yes';
+        $approved=($post['approved']??'')==='yes';$rotated=[];
         foreach(['gemini','groq'] as $p){
             $raw=$post[$p.'_key']??'';
             if(!is_string($raw))throw new RS8AIError('Invalid API key.');
@@ -165,7 +201,25 @@ function rs8_ai_save_settings(array $post): array {
             }
             $s['enabled'][$p]=$approved&&($post[$p.'_enabled']??'')==='yes'&&!empty($s['keys'][$p]);
             if($changed){
-                foreach(rs8_ai_models() as $id=>$m)if($m['provider']===$p){unset($s['health'][$id],$s['health_verified'][$id],$s['cooldown'][$id]);}
+                $rotated[$p]=true;
+                foreach(rs8_ai_models() as $id=>$m)if($m['provider']===$p){unset($s['health'][$id],$s['health_verified'][$id],$s['cooldown'][$id],$s['provider_quota'][$id],$s['dashboard_limits'][$id]);}
+            }
+        }
+        // Optional administrator transcription of actual account dashboard
+        // limits. These label the display; providers still enforce quotas.
+        if(isset($post['quota_limits'])){
+            if(!is_array($post['quota_limits']))throw new RS8AIError('Invalid dashboard limits.');
+            foreach(rs8_ai_models() as $id=>$m){
+                if(isset($rotated[$m['provider']])||!isset($post['quota_limits'][$id]))continue;
+                $row=$post['quota_limits'][$id];
+                if(!is_array($row))throw new RS8AIError('Invalid dashboard limit row.');
+                foreach(['rpm','rpd','tpm','tpd'] as $metric){
+                    $raw=$row[$metric]??'';
+                    if($raw===''){unset($s['dashboard_limits'][$id][$metric]);continue;}
+                    $value=rs8_ai_quota_integer($raw);
+                    if($value===null||$value<1)throw new RS8AIError('Dashboard limits must be positive whole numbers or blank.');
+                    $s['dashboard_limits'][$id][$metric]=$value;
+                }
             }
         }
         $s['approved']=$approved;
@@ -174,32 +228,35 @@ function rs8_ai_save_settings(array $post): array {
     // No cached documents are returned after approval is withdrawn.
     return rs8_ai_status();
 }
-/** Reservations count failed/unknown calls conservatively and cannot be raced. */
+/** Record an attempt under the existing state lock. Unknown usage is not invented. */
 function rs8_ai_reserve(string $id,int $estimate,bool $connectionTest=false): array {
     return rs8_ai_state(static function(array &$s)use($id,$estimate,$connectionTest):array {
-        $now=time();$g=rs8_ai_gate($s,$id,$now,$estimate,$connectionTest);
-        // A rejected reservation has not sent an API request. Another ready
-        // model may be used for model-specific quota/configuration/cooldown.
-        // A global setup/consent failure must not trigger additional calls.
+        $now=time();$g=rs8_ai_gate($s,$id,$now,0,$connectionTest);
+        // A rejected attempt has not sent an API request. Only an actual
+        // provider quota, cooldown or model-specific guard permits safe skip.
         if(!$g['ready']){
-            $switch=!empty($s['approved'])&&in_array($g['reason'],['Not configured / approved','Provider cooldown','Local daily quota reached','Document exceeds per-minute token guard','Local minute quota reached','Connection test required'],true);
-            $minute=!$connectionTest&&$g['reason']==='Local minute quota reached'&&rs8_ai_health_verified($s,$id);
+            $switch=!empty($s['approved'])&&in_array($g['reason'],['Not configured / approved','Provider cooldown','Provider daily request quota exhausted','Provider minute token quota exhausted','Connection test required'],true);
+            $minute=!$connectionTest&&$g['reason']==='Provider minute token quota exhausted'&&rs8_ai_health_verified($s,$id);
             throw new RS8AIError($g['reason'],'unavailable',$g['retry_after'],$switch,$minute);
         }
         $p=rs8_ai_models()[$id]['provider'];$key=rs8_ai_unseal($s['keys'][$p]);
         $ticket=bin2hex(random_bytes(12));
         $s['events'][$id]=array_values(array_filter($s['events'][$id]??[],static fn($e)=>(int)($e['time']??0)>$now-172800));
-        $s['events'][$id][]=['id'=>$ticket,'time'=>$now,'tokens'=>$estimate,'reported'=>false];
+        $s['events'][$id][]=['id'=>$ticket,'time'=>$now,'tokens'=>null,'reported'=>false];
         return [$ticket,$key,(int)$s['generation']];
     });
 }
-function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation,bool $testPassed=true): void {
-    rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation,$testPassed):void {
+function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation,bool $testPassed=true,array $quota=[]): void {
+    rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation,$testPassed,$quota):void {
         foreach($s['events'][$id]??[] as $i=>$e)if(($e['id']??'')===$ticket){
             if($tokens!==null&&$tokens>=0){$s['events'][$id][$i]['tokens']=$tokens;$s['events'][$id][$i]['reported']=true;}
             break;
         }
         if((int)$s['generation']!==$generation)return;
+        if($quota&&rs8_ai_models()[$id]['provider']==='groq'&&in_array($http,[200,429],true)){
+            // Keep only whitelisted numeric headers from the current key.
+            foreach($quota as $metric=>$value)$s['provider_quota'][$id][$metric]=$value;
+        }
         $wasVerified=rs8_ai_health_verified($s,$id);
         $s['health_verified'][$id]=($http===200&&$testPassed)||($http===429&&$wasVerified);
         $s['health'][$id]=$http===200?($testPassed?'API responded':'Structured connection test failed'):($http===429?'Rate limited':($http===401||$http===403?'Check key / access':($http===0?'Network error':'API error '.$http)));
@@ -233,12 +290,15 @@ function rs8_ai_http(string $id,string $key,array $media,string $prompt,int $max
         foreach($media as $item)$parts[]=['type'=>'image_url','image_url'=>['url'=>'data:'.$item['mime'].';base64,'.base64_encode($item['bytes'])]];
         $body=['model'=>$id,'messages'=>[['role'=>'user','content'=>$parts]],'response_format'=>['type'=>'json_object'],'reasoning_effort'=>'none','temperature'=>0.2,'max_completion_tokens'=>$maxOutput,'stream'=>false];
     }
-    $retry=0;$response='';$c=curl_init($url);
+    $retry=0;$response='';$rateHeaders=[];$c=curl_init($url);
     if(!$c)throw new RS8AIError('AI HTTP initialization failed.','unavailable');
     curl_setopt_array($c,[CURLOPT_POST=>true,CURLOPT_HTTPHEADER=>$headers,CURLOPT_POSTFIELDS=>json_encode($body,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES),
         CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>45,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,
-        CURLOPT_HEADERFUNCTION=>static function($ch,string $line)use(&$retry):int {
-            if(preg_match('/^retry-after:\s*(\d+)/i',$line,$m))$retry=(int)$m[1];
+        CURLOPT_HEADERFUNCTION=>static function($ch,string $line)use(&$retry,&$rateHeaders):int {
+            if(preg_match('/^HTTP\//i',$line)){$retry=0;$rateHeaders=[];}
+            if(preg_match('/^retry-after:\s*(\d+)\s*$/i',trim($line),$m))$retry=min(604800,(int)$m[1]);
+            if(preg_match('/^(x-ratelimit-(?:limit|remaining|reset)-(?:requests|tokens)):\s*(.{1,64})$/i',trim($line),$m))
+                $rateHeaders[strtolower($m[1])]=trim($m[2]);
             return strlen($line);
         },
         CURLOPT_WRITEFUNCTION=>static function($ch,string $chunk)use(&$response):int {
@@ -262,14 +322,24 @@ function rs8_ai_http(string $id,string $key,array $media,string $prompt,int $max
         $complete=($json['choices'][0]['finish_reason']??'')==='stop';
         $text=is_string($json['choices'][0]['message']['content']??null)?$json['choices'][0]['message']['content']:'';
     }
+    $quota=$provider==='groq'?rs8_ai_groq_quota($rateHeaders,time()):[];
+    if($http===429){
+        // Gemini may provide google.rpc.RetryInfo even without Retry-After.
+        if($provider==='gemini')foreach($json['error']['details']??[] as $detail){
+            if(is_array($detail)&&($detail['@type']??'')==='type.googleapis.com/google.rpc.RetryInfo')
+                $retry=max($retry,rs8_ai_duration_seconds((string)($detail['retryDelay']??'')));
+        }
+        $knownWait=rs8_ai_quota_wait($quota,time());
+        if($knownWait)$retry=max($retry,$knownWait['retry_after']);
+    }
     // Never echo provider errors, prompts, responses or credentials to logs/client.
-    return ['http'=>$http,'retry'=>$retry,'tokens'=>$tokens,'text'=>$text,'complete'=>$complete];
+    return ['http'=>$http,'retry'=>$retry,'tokens'=>$tokens,'text'=>$text,'complete'=>$complete,'quota'=>$quota];
 }
 function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $test=false,?callable $transport=null): array {
     $m=rs8_ai_models()[$id]??null;if(!$m)throw new RS8AIError('Unknown AI model.');
     $maxOutput=$test?128:($m['provider']==='groq'?2800:16000);
-    $estimate=$test?256:($m['provider']==='groq'?(2048*count($media)+1000+$maxOutput):($pages*12000+2000));
-    [$ticket,$key,$generation]=rs8_ai_reserve($id,$estimate,$test);
+    // Output ceiling protects response size; it is NOT a token charge.
+    [$ticket,$key,$generation]=rs8_ai_reserve($id,0,$test);
     try{$r=($transport??'rs8_ai_http')($id,$key,$media,$prompt,$maxOutput);}
     catch(Throwable $e){rs8_ai_finish($id,$ticket,null,0,0,$generation);throw new RS8AIError('AI connection failed.','unavailable',30);}
     $http=(int)($r['http']??0);$retry=(int)($r['retry']??0);
@@ -277,7 +347,7 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
     // An HTTP 200 alone cannot restore a failed model on an Admin test.
     // Normal document content validation stays separate from connection health.
     $testPassed=!$test||(is_array($value)&&($value['ok']??null)===true);
-    rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation,$testPassed);
+    rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation,$testPassed,is_array($r['quota']??null)?$r['quota']:[]);
     // Only a definite provider rejection for quota/unavailability authorizes
     // automatic failover. A timeout, ambiguous network error, auth/setup
     // error, or HTTP 200 with invalid extraction must stop this scan.
@@ -515,8 +585,8 @@ function rs8_ai_extract(array $post,array $uploads): array {
     if(!$chosen['ready']){
         // Reject before cache or provider dispatch. A stale browser cannot
         // send documents to an unhealthy model; this pre-request skip is safe.
-        $minute=$chosen['reason']==='Local minute quota reached'&&!empty($chosen['health_verified']);
-        // A local minute guard is pre-dispatch, even if no other model is ready.
+        $minute=$chosen['reason']==='Provider minute token quota exhausted'&&!empty($chosen['health_verified']);
+        // A provider-reported exhausted minute is a pre-dispatch guard.
         throw new RS8AIError($chosen['reason'].'. '.$chosen['last_result'],'unavailable',(int)$chosen['retry_after'],$status['available']||$minute,$minute);
     }
     $sha=$original['sha'];$provider=rs8_ai_models()[$id]['provider'];
@@ -530,7 +600,7 @@ function rs8_ai_extract(array $post,array $uploads): array {
         $pages=rs8_ai_validate_pages(rs8_ai_call($id,[$original],rs8_ai_prompt(1,1,1,$source),1),1,1,1,$source);
     }else{
         // PDF fallback: client renders each physical source page with PDF.js.
-        // Batch size <=2 keeps the request under Groq's free TPM guard.
+        // Batch size <=2 limits payload size; the provider enforces its quota.
         // Partial page results never grant a proof or enter the full cache.
         $start=filter_var($post['page_start']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>$total]]);
         if($start===false||($start!==1&&$start!==3))throw new RS8AIError('Invalid PDF page batch.');

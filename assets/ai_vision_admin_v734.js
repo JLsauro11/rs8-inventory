@@ -6,14 +6,43 @@ document.addEventListener('DOMContentLoaded',()=>{
  const form=settings.querySelector('[data-ai-settings]');
  const message=settings.querySelector('[data-ai-message]');
  const tbody=usage.querySelector('[data-ai-models]');
+ const limitInputs=settings.querySelector('[data-ai-limit-inputs]');
  const api=window.RS8ReceiptAI;
  const csrf=form.elements.csrf.value;
  let busy=false;
  function notify(text,error=false){message.textContent=text;message.style.color=error?'#b42318':'';}
  function td(tr,text){const c=document.createElement('td');c.textContent=text;tr.append(c);return c;}
+ function displayUsage(value,m,metric,unknown=0){
+   const cap=m[metric],source=m.limit_sources?.[metric]||'Reference only';
+   return Number(value).toLocaleString()+(unknown?' + '+unknown+' unreported':'')+(cap?' / '+Number(cap).toLocaleString()+' ('+source+')':' / not supplied');
+ }
+ function quotaSummary(m){
+   const now=Math.floor(Date.now()/1000),details=[];
+   for(const metric of ['rpd','tpm']){
+     const q=m.provider_quota?.[metric];
+     if(!q)continue;
+     if(Number.isFinite(q.remaining)&&q.reset_at>now)details.push(metric.toUpperCase()+' provider remaining '+q.remaining.toLocaleString()+' · reset '+Math.max(1,q.reset_at-now)+'s');
+     else details.push(metric.toUpperCase()+' last reported limit; remaining not current');
+   }
+   return details.length?' · '+details.join(' · '):'';
+ }
  function render(s,updateForm=false){
    if(updateForm){
      form.elements.approved.checked=s.approved;
+     if(limitInputs){
+       limitInputs.replaceChildren();
+       for(const m of s.models){
+         const row=document.createElement('tr');td(row,m.label);
+         for(const metric of ['rpm','rpd','tpm','tpd']){
+           const cell=td(row,''),input=document.createElement('input');
+           input.type='number';input.min='1';input.max='1000000000';input.step='1';
+           input.name='quota_limits['+m.id+']['+metric+']';input.value=m.dashboard_limits?.[metric]??'';
+           input.placeholder='Unknown';input.setAttribute('aria-label',m.label+' '+metric.toUpperCase());
+           cell.append(input);
+         }
+         limitInputs.append(row);
+       }
+     }
      for(const p of ['gemini','groq']){
        form.elements[p+'_enabled'].checked=!!s.providers[p].enabled;
        settings.querySelector('[data-ai-key-state="'+p+'"]').textContent=s.providers[p].configured?'API key saved securely':'No key configured';
@@ -24,11 +53,11 @@ document.addEventListener('DOMContentLoaded',()=>{
    for(const [index,m] of s.models.entries()){
      const row=document.createElement('tr'),u=m.usage;
      td(row,(index+1)+'. '+m.label);
-     td(row,u.requests_day.toLocaleString()+' / '+m.rpd.toLocaleString());
-     td(row,u.requests_minute+' / '+m.rpm);
-     td(row,u.tokens_day.toLocaleString()+(m.tpd?' / '+m.tpd.toLocaleString():''));
-     td(row,u.tokens_minute.toLocaleString()+' / '+m.tpm.toLocaleString());
-     td(row,(m.ready?'Available':'Skipped')+' · '+m.last_result+(!m.ready?' · '+m.reason:'')+(m.retry_after?' · retry in '+m.retry_after+'s':''));
+     td(row,displayUsage(u.requests_day,m,'rpd'));
+     td(row,displayUsage(u.requests_minute,m,'rpm'));
+     td(row,displayUsage(u.tokens_day,m,'tpd',u.unreported_day));
+     td(row,displayUsage(u.tokens_minute,m,'tpm',u.unreported_minute));
+     td(row,(m.ready?'Available':'Skipped')+' · '+m.last_result+(!m.ready?' · '+m.reason:'')+(m.retry_after?' · retry in '+m.retry_after+'s':'')+quotaSummary(m));
      const cell=td(row,''),button=document.createElement('button');
      button.type='button';button.className='btn secondary';button.textContent='Test';
      // Unhealthy models must still be testable after the quota/cooldown guard.
