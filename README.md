@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.29
+# RS8 Inventory Control v7.30
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -124,3 +124,7 @@ Use a 6px gap between Short/Over badges and matching variance lines. Replace the
 ## v7.29 — Multi-page Packing Slip PDF extraction
 
 Receiving and Releasing share the same scanner. The new digital `Item | Shipped | Units` layout is read from the original PDF text cells and column positions; duplicated titles/subtitles are not counted as extra items. Separate baselines recover repeated descriptions even under overlapping page headers. Only quantities in Shipped are used, and ambiguous or unmatched items stay in review. Existing `Item | Ordered | Units | Shipped` single-page behavior is preserved; multi-page slips are parsed per page. Conflicting references, inconsistent printed page numbers, unreadable new-layout pages and oversized line counts are rejected. All existing item, quantity, packaging, original-document, duplicate and stock checks remain unchanged. This change targets original digital PDFs; visually overlapped flattened photos/scans still require readable source or manual verification. No database upgrade or reset. Tests use synthetic positional fixtures, not uploaded company documents.
+
+## v7.30 — Sales Invoice PDF overlapping text recovery
+
+The shared Receiving/Releasing invoice PDF parser checks original PDF.js cells when text overlaps an item title. It recovers repeated descriptions or independently identifiable exact titles; conflicting identities stay in operator review. Quantity anchors remain the source of row counts; unreadable quantities remain blank. Prices/amounts are never used as quantities. Repeated SKUs in separate printed Quantity rows remain separate. Clean invoice parsing, multi-page/summary-page handling, camera OCR, invoice family/date validation, packaging conversion, allocation, stock posting and duplicate checks remain unchanged. The existing four-page limit is retained. No database migration or reset. Tests use synthetic overlapping layouts and the existing sanitized invoice fixture; actual affected invoice upload needs verification.

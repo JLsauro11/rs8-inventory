@@ -105,6 +105,85 @@
      text:l.words.sort((a,b)=>a.x-b.x).map(w=>w.text).join(' ')})).sort((a,b)=>a.y-b.y);
  }
  const median=n=>{const s=[...n].sort((a,b)=>a-b);return s[Math.floor(s.length/2)]||0;};
+ /** v7.30: original digital PDF cells have independent text baselines even
+  * when the rendered invoice overlaps. Preserve the normal Quantity anchors,
+  * title policy and BOX/PCS review; only intervene on overlapping rows.
+  */
+ function digitalCells(input){
+   return (Array.isArray(input)?input:[]).map(c=>({text:String(c.text||'').trim(),x0:Number(c.x0),x1:Number(c.x1),y:Number(c.y),h:Number(c.h)}))
+     .filter(c=>c.text&&[c.x0,c.x1,c.y,c.h].every(Number.isFinite)&&c.x1>c.x0&&c.h>0);
+ }
+ function overlapTitle(cells,anchor,next,geometry,products,original){
+   if(!cells.length)return null;
+   const {h,headerY,endY,itemLeft,itemRight,qtyLeft,qtyRight}=geometry;
+   const lower=Math.max(headerY+h*.60,anchor.y-Math.max(4,h*.55));
+   const upper=Math.min(endY,next?next.y-Math.max(4,h*.55):Infinity,anchor.y+Math.max(21,h*2.6));
+   // Include strings crossing the Item boundary, e.g. a long address.
+   const band=cells.filter(c=>c.y>=lower&&c.y<upper&&c.x0<itemRight&&c.x1>qtyLeft);
+   const itemBand=band.filter(c=>c.x1>itemLeft&&c.x0<itemRight);
+   const intersects=(a,b)=>Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0)>1&&Math.abs(a.y-b.y)<Math.max(1,Math.min(a.h,b.h)*.82);
+   const overlap=itemBand.some((a,i)=>itemBand.slice(i+1).some(b=>intersects(a,b)));
+   const numericBand=band.filter(c=>c.x0>=qtyLeft-1&&c.x1<=qtyRight+1&&Math.abs(c.y-anchor.y)<=Math.max(2,h*.45));
+   const qtyOverlap=band.some((a,i)=>a.x0<qtyRight&&a.x1>qtyLeft&&band.slice(i+1).some(b=>b.x0<qtyRight&&b.x1>qtyLeft&&intersects(a,b)));
+   if(!overlap&&!qtyOverlap)return null;
+   const lines=[];
+   for(const c of itemBand.filter(c=>c.x0>=itemLeft-2).sort((a,b)=>a.y-b.y||a.x0-b.x0)){
+     let line=lines.find(l=>Math.abs(l.y-c.y)<=.20);
+     if(!line){line={y:c.y,cells:[]};lines.push(line);}line.cells.push(c);
+   }
+   const candidates=[];
+   for(const line of lines){
+     const ordered=line.cells.sort((a,b)=>a.x0-b.x0);
+     // Do not fabricate a combined title from overlapping address and item.
+     const collision=ordered.some((c,i)=>ordered.slice(0,i).some(a=>intersects(a,c)));
+     const texts=collision?ordered.map(c=>c.text):[ordered.map(c=>c.text).join(' ')];
+     for(const text of texts){
+       const name=stripMoney(text);
+       if(isDescription(name,products))candidates.push({name,y:line.y});
+     }
+   }
+   // Exact normalized identity, not the legacy substring or fuzzy match.
+   // Multiple matching master products or conflicting titles need review.
+   const master=new Map();
+   for(const product of products||[]){
+     if(!product?.id||!product?.name)continue;
+     const key=norm(product.name);if(!master.has(key))master.set(key,[]);
+     master.get(key).push(product);
+   }
+   const found=new Map();
+   for(const candidate of candidates){
+     for(const match of master.get(norm(candidate.name))||[])found.set(String(match.id),match);
+   }
+   const repeated=candidates.filter((c,i)=>candidates.slice(0,i).some(a=>norm(a.name)===norm(c.name)&&Math.abs(a.y-c.y)>Math.max(2,h*.45)));
+   const repeatedKeys=[...new Set(repeated.map(c=>norm(c.name)))];
+   const primary=candidates.filter(c=>Math.abs(c.y-anchor.y)<=Math.max(5,h*.72));
+   let name=original.sourceName,match=null;
+   if(overlap){
+     if(repeatedKeys.length===1){
+       name=repeated[0].name;
+       const matches=master.get(repeatedKeys[0])||[];
+       if(matches.length===1&&found.size===1)match=matches[0];
+     }else if(!repeatedKeys.length&&found.size===1){
+       const only=[...found.values()][0];
+       const title=primary.find(c=>norm(c.name)===norm(only.name));
+       if(title){name=title.name;match=only;}
+     }
+     if(found.size>1||repeatedKeys.length>1)match=null;
+     if(!match&&!repeatedKeys.length){
+       name=primary.length===1?primary[0].name:'Overlapping item title - verify original';
+     }
+   }else{
+     match=original.productId?(products||[]).find(p=>String(p.id)===original.productId)||null:null;
+   }
+   const rawQuantities=numericBand.map(c=>positive(c.text)).filter(Number.isInteger);
+   // Never derive quantity from price, amount or an address fragment.
+   const qty=qtyOverlap&&(rawQuantities.length!==1||rawQuantities[0]!==original.qty)?null:original.qty;
+   return {...original,sourceName:name,productId:match?String(match.id):'',qty,
+     productNeedsReview:!match,quantityNeedsReview:qty===null,
+     suggestions:match?[]:(parser()?.suggestProducts(name,products,5)||[]),
+     sourceReliability:overlap?'invoice-pdf-overlap-review':'invoice-pdf-quantity-overlap-review',
+     sourceText:('PRINTED QUANTITY: '+(qty===null?'[verify original]':qty)+'\nORIGINAL PDF ITEM CELLS:\n'+itemBand.map(c=>c.text).join('\n')).slice(0,600)};
+ }
  function parseWords(input,products,settings={}){
    const words=wordList(input);if(words.length<6)return null;
    const h0=median(words.map(w=>w.y1-w.y0))||12;
@@ -177,7 +256,7 @@
    }
    anchors.sort((a,b)=>a.y-b.y);
    if(anchors.length>250)return null;
-   const rows=[];
+   const rows=[],cells=digitalCells(settings.pdfCells);let overlapRows=0;
    for(let i=0;i<anchors.length;i++){
      const anchor=anchors[i],range=Math.max(11,h*1.15);
      const same=titleLines.filter(l=>Math.abs(l.y-anchor.y)<=range)
@@ -196,10 +275,13 @@
      const rawValues=anchor.words.filter(w=>w.confidence>=40).map(w=>positive(w.text)).filter(Number.isInteger);
      const distinct=[...new Set(rawValues)];
      const qty=!anchor.inferred&&distinct.length===1?distinct[0]:null;
-     rows.push(rowFrom(title,qty,anchor.inferred?'invoice-quantity-unreadable-cell':'invoice-quantity-column',products,
-       `PRINTED QUANTITY ${i+1}: ${qty===null?'[unreadable - enter from original]':qty}\nBOLD ITEM TITLE:\n${title.join('\n')||'[unreadable - verify source]'}`));
+     const original=rowFrom(title,qty,anchor.inferred?'invoice-quantity-unreadable-cell':'invoice-quantity-column',products,
+       `PRINTED QUANTITY ${i+1}: ${qty===null?'[unreadable - enter from original]':qty}\nBOLD ITEM TITLE:\n${title.join('\n')||'[unreadable - verify source]'}`);
+     const fixed=overlapTitle(cells,anchor,anchors[i+1],{h,headerY:header.y,endY,itemLeft,itemRight,qtyLeft,qtyRight},products,original);
+     if(fixed)overlapRows++;
+     rows.push(fixed||original);
    }
-   return finish(rows,'invoice-quantity-column',anchors.length-recovered,recovered);
+   return {...finish(rows,'invoice-quantity-column',anchors.length-recovered,recovered),overlapRows};
  }
  // A totals-only final page is normal for NetSuite PDFs. Its lack of a
  // Quantity/Item header must not invalidate already extracted product pages.
@@ -211,11 +293,11 @@
  }
  function parsePdfPages(pages,products,counter){
    const rows=[],summaryPages=[],reviewPages=[],countedPages=[];
-   let count=0,observed=0,recovered=0;
+   let count=0,observed=0,recovered=0,overlapRows=0;
    for(const [i,page] of (pages||[]).entries()){
      const words=page.words||[];
      const independent=counter?.detect(words,'invoice')||null;
-     const positioned=parseWords(words,products,{preserveItemTokens:!!page.digital});
+     const positioned=parseWords(words,products,{preserveItemTokens:!!page.digital,pdfCells:page.digital?page.cells:undefined});
      // A page-wise text fallback is safer than reparsing the entire PDF and
      // dropping good spatial rows just because another page has no items.
      const parsed=positioned?.rows?.length?positioned:parseText(page.text,products);
@@ -227,11 +309,12 @@
      count+=Math.max(parsed.rows.length,independent?.count||0);
      observed+=parsed.quantityCellsObserved??parsed.rows.length;
      recovered+=parsed.quantityCellsRecovered||0;
+     overlapRows+=parsed.overlapRows||0;
      if(!positioned?.rows?.length||parsed.missingQuantities||parsed.unmatched||
         (independent && (independent.count!==parsed.rows.length||independent.confidence!=='high'))||!independent)reviewPages.push(i+1);
    }
    if(!rows.length)return null;
-   const parsed=finish(rows,'invoice-quantity-pdf-pages',observed,recovered);
+   const parsed={...finish(rows,'invoice-quantity-pdf-pages',observed,recovered),overlapRows};
    if(reviewPages.length)parsed.mayBeIncomplete=true;
    return {parsed,count:{count,type:'invoice',basis:'Quantity cells across PDF product pages',
      confidence:reviewPages.length||count!==rows.length?'review':'high'},summaryPages,reviewPages,countedPages};

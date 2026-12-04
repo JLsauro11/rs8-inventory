@@ -1147,6 +1147,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }else if(pdfInvoice){
           invoiceDraft=pdfInvoice.parsed;columnDraft=pdfInvoice.count;
           qualityNotice=`Detected ${invoiceDraft.rows.length} product line(s) on PDF page(s) ${pdfInvoice.countedPages.join(', ')}.`;
+          if(invoiceDraft.overlapRows)qualityNotice+=` ${invoiceDraft.overlapRows} row(s) checked using separate overlapping PDF text cells.`;
           if(pdfInvoice.summaryPages.length)qualityNotice+=` Totals-only page(s) ${pdfInvoice.summaryPages.join(', ')} excluded from item count.`;
           if(pdfInvoice.reviewPages.length){
             qualityNotice+=` Check PDF page(s) ${pdfInvoice.reviewPages.join(', ')} against the original; add any missing lines or correct unreadable values before confirming.`;
