@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.50
+# RS8 Inventory Control v7.51
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -217,3 +217,7 @@ AI Vision, Receiving and Releasing now show per-model Available/Cooldown/Test re
 ## v7.50 — Automatic-only AI document selection
 
 Receiving and Releasing no longer show or use a manual model selector. New uploads and camera scans automatically choose the first ready model in the established priority order. The same model availability list and live cooldown timers remain visible; confirmed provider rejection/cooldown automatically advances to an eligible fallback. An explicit Scan again action after an incomplete or uncertain response rotates automatically without exposing any model picker. Failed connections still require a successful Admin Test, and a fully unavailable pool does not dispatch or queue background uploads. Existing document cache, page verification, provider quota enforcement, inventory posting and manual single-entry workflow are unchanged. Admin connection tests remain available. No schema migration, quota increase or inventory reset. Live hosting and API verification pending.
+
+## v7.51 — Compact automatic scanner status
+
+Remove the per-model AI availability list from the shared Receiving and Releasing receipt widget. Keep a single compact automatic scanner status and Check AI status button, with a countdown on that line when no model is ready and a cooldown exists. Model status, cooldown and retry tracking remain internal; the complete per-model list and countdowns remain on the Admin AI Vision page. Automatic selection, fallback, quota limits, document verification and inventory posting are unchanged. No migration or reset. Live hosting layout verification pending.

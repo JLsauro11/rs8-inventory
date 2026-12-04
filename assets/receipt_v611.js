@@ -264,8 +264,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const aiEngine=window.RS8ReceiptAI,aiCsrf=form.querySelector('input[name="csrf"]')?.value||'';
   let aiReady=false,aiScanning=false,aiDraft=null,aiDraftSignature='',aiScanAccepted=false,retryAfterModel='';
   const recheck=widget.querySelector('[data-rs8-ai-recheck]');
-  const aiModelStates=widget.querySelector('[data-rs8-ai-model-states]');
-  let aiSnapshot=[],aiStatusRequest=null,aiStatusAt=0;
+  let aiSnapshot=[],aiStatusRequest=null,aiStatusAt=0,aiWaiting=false;
   function refreshAiControls(){
     chooseFile.disabled=!aiReady||aiScanning;openCamera.disabled=!aiReady||aiScanning;if(recheck)recheck.disabled=aiScanning;
     const retry=widget.querySelector('[data-rs8-scan]');if(retry)retry.disabled=!aiReady||aiScanning;
@@ -273,35 +272,31 @@ document.addEventListener('DOMContentLoaded', () => {
   function setVisionStatus(state,message){
     if(visionStatus){visionStatus.dataset.state=state;visionStatus.hidden=false;visionStatus.textContent=message;}
   }
-  function renderAiModels(){
-    if(!aiEngine)return false;
-    let expired=false;const now=Date.now();
-    if(aiModelStates)aiModelStates.replaceChildren();
-    for(const m of aiSnapshot){
-      const state=aiEngine.modelStatus(m),seconds=m.deadline?Math.max(0,Math.ceil((m.deadline-now)/1000)):0;
-      if(m.deadline&&!seconds)expired=true;
-      const caption=state.label+(m.deadline?(seconds?' '+aiEngine.cooldownText(seconds):' · checking'):'');
-      if(aiModelStates){
-        const row=document.createElement('div');row.className='rs8-ai-model-state';
-        const name=document.createElement('span');name.className='rs8-ai-model-name';name.textContent=aiEngine.label(m.id);
-        const pill=document.createElement('span');pill.className='rs8-ai-state rs8-ai-state-'+state.tone;pill.textContent=caption;
-        row.append(name,pill);aiModelStates.append(row);
-      }
+  // Keep cooldown deadlines internally. The receipt form only needs one
+  // status line; per-model diagnostics stay on the Admin AI Vision page.
+  function tickAiStatus(){
+    const now=Date.now(),deadlines=aiSnapshot.map(m=>m.deadline).filter(n=>n>0);
+    const expired=deadlines.some(n=>n<=now);
+    if(aiWaiting&&!aiScanning&&navigator.onLine!==false&&deadlines.length){
+      const seconds=Math.max(0,Math.ceil((Math.min(...deadlines)-now)/1000));
+      const message=seconds?'AI cooldown: '+aiEngine.cooldownText(seconds)+'.':'Checking AI availability…';
+      setVisionStatus(seconds?'error':'checking',message);
     }
     return expired;
   }
   function updateAiSnapshot(data){
     const now=Date.now();
     aiSnapshot=(data.models||[]).map(m=>({...m,deadline:aiEngine.cooldownSeconds(m)?now+aiEngine.cooldownSeconds(m)*1000:0}));
-    aiStatusAt=now;renderAiModels();
+    aiStatusAt=now;
   }
   function markAiCooldown(id,seconds){
     const now=Date.now();
     aiSnapshot=aiSnapshot.map(m=>m.id===id?{...m,ready:false,reason:'Provider cooldown',retry_after:seconds,deadline:now+seconds*1000}:m);
-    renderAiModels();
+    tickAiStatus();
   }
   async function checkVision(quiet=false){
     if(aiStatusRequest)return aiStatusRequest;
+    aiWaiting=false;
     if(!quiet){aiReady=false;refreshAiControls();setVisionStatus('checking','Checking AI Vision availability…');}
     const pending=(async()=>{
       try{
@@ -312,12 +307,13 @@ document.addEventListener('DOMContentLoaded', () => {
         updateAiSnapshot(data);
         const first=aiEngine.MODELS.map(id=>data.models?.find(m=>m.id===id)).find(m=>m?.ready);
         aiReady=!!data.available;
-        if(!aiReady)throw Error('No AI available. Wait for cooldown or ask Admin to test connections.');
+        if(!aiReady){aiWaiting=true;throw Error('No AI available. Wait for cooldown or ask Admin to test connections.');}
         setVisionStatus('ready','Auto AI: '+(first?.label||'AI Vision')+' ready.');
         return data;
       }catch(error){
         aiReady=false;aiStatusAt=Date.now();
         setVisionStatus('error',error.message||'AI Vision unavailable.');
+        if(aiWaiting)tickAiStatus();
         throw error;
       }finally{refreshAiControls();}
     })();
@@ -325,13 +321,13 @@ document.addEventListener('DOMContentLoaded', () => {
     try{return await pending;}finally{if(aiStatusRequest===pending)aiStatusRequest=null;}
   }
   recheck?.addEventListener('click',()=>{void checkVision().catch(()=>{});});
-  window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
+  window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;aiWaiting=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
   window.addEventListener('online',()=>{void checkVision().catch(()=>{});});
   // Countdown is local; status polling only reads the shared server state.
   // Never probe a provider or enable a model merely because the clock hit 0.
   setInterval(()=>{
     if(document.hidden||!widget.getClientRects().length)return;
-    const expired=renderAiModels(),age=Date.now()-aiStatusAt;
+    const expired=tickAiStatus(),age=Date.now()-aiStatusAt;
     if(!aiScanning&&!aiStatusRequest&&navigator.onLine!==false&&(age>=15000||(expired&&age>=1000)))void checkVision(true).catch(()=>{});
   },1000);
   const docType=widget.querySelector('[data-rs8-receipt-type]'),ref=widget.querySelector('[data-rs8-receipt-ref]');

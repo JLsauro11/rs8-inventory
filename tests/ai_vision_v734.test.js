@@ -115,7 +115,10 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  const markup=read('app/receipt_v611.php'),widget=read('assets/receipt_v611.js');
  assert.equal(/data-rs8-ai-model(?:[\s=\]])/.test(markup),false);
  assert.equal(/selectedAiModel|aiModelSelect|selectedModel/.test(widget),false);
- assert.match(markup,/data-rs8-ai-model-states/);assert.match(widget,/onCooldown:/);assert.match(widget,/onModel:/);
+ assert.equal(/data-rs8-ai-model-states/.test(markup),false);
+ assert.equal(/aiModelStates|renderAiModels/.test(widget),false);
+ assert.match(markup,/data-rs8-vision-status/);assert.match(markup,/data-rs8-ai-recheck/);
+ assert.match(widget,/onCooldown:/);assert.match(widget,/onModel:/);assert.match(widget,/tickAiStatus/);
  // A reviewable count discrepancy must not spend another model request.
  calls=[];
  const conflicting=result();conflicting.count_mismatches=[{page:1,declared:3,extracted:2}];conflicting.needs_review=1;

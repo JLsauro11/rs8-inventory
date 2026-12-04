@@ -321,7 +321,6 @@ function rs8_receipt_widget(string $direction,int $replacementId=0): string {
         <input type="file" name="receipt_file" accept="application/pdf,image/jpeg,image/png,image/webp" data-rs8-receipt-file aria-label="Upload invoice or packing slip" hidden>
       </div>
       <div class="rs8-ai-status-actions"><p class="rs8-vision-status" data-rs8-vision-status data-state="idle" role="status" aria-live="polite">Checking AI Vision...</p><button type="button" class="btn light" data-rs8-ai-recheck>Check AI status</button></div>
-      <div class="rs8-ai-model-states" data-rs8-ai-model-states aria-label="AI model availability"></div>
       <section class="rs8-document-scanner" data-rs8-document-scanner role="dialog" aria-modal="true" aria-label="Auto-capture printed document" hidden>
         <div class="rs8-camera-header"><div><strong>Scan printed document</strong><small>Focus on readable text · auto-capture when stable</small></div><button type="button" class="rs8-camera-close" data-rs8-camera-close>✕ Close</button></div>
         <div class="rs8-camera-modes" role="group" aria-label="Camera scanning area">
