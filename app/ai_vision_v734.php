@@ -8,9 +8,10 @@ const RS8_AI_MAX_PAGES = 4;
 final class RS8AIError extends RuntimeException {
     public string $kind;
     public int $retryAfter;
-    public function __construct(string $message, string $kind='invalid', int $retryAfter=0) {
+    public bool $allowFailover;
+    public function __construct(string $message, string $kind='invalid', int $retryAfter=0, bool $allowFailover=false) {
         parent::__construct($message);
-        $this->kind=$kind; $this->retryAfter=$retryAfter;
+        $this->kind=$kind; $this->retryAfter=$retryAfter; $this->allowFailover=$allowFailover;
     }
 }
 
@@ -147,7 +148,13 @@ function rs8_ai_save_settings(array $post): array {
 function rs8_ai_reserve(string $id,int $estimate): array {
     return rs8_ai_state(static function(array &$s)use($id,$estimate):array {
         $now=time();$g=rs8_ai_gate($s,$id,$now,$estimate);
-        if(!$g['ready'])throw new RS8AIError($g['reason'],'unavailable',$g['retry_after']);
+        // A rejected reservation has not sent an API request. Another ready
+        // model may be used for model-specific quota/configuration/cooldown.
+        // A global setup/consent failure must not trigger additional calls.
+        if(!$g['ready']){
+            $switch=!empty($s['approved'])&&in_array($g['reason'],['Not configured / approved','Provider cooldown','Local daily quota reached','Document exceeds per-minute token guard','Local minute quota reached'],true);
+            throw new RS8AIError($g['reason'],'unavailable',$g['retry_after'],$switch);
+        }
         $p=rs8_ai_models()[$id]['provider'];$key=rs8_ai_unseal($s['keys'][$p]);
         $ticket=bin2hex(random_bytes(12));
         $s['events'][$id]=array_values(array_filter($s['events'][$id]??[],static fn($e)=>(int)($e['time']??0)>$now-172800));
@@ -234,8 +241,11 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
     catch(Throwable $e){rs8_ai_finish($id,$ticket,null,0,0,$generation);throw new RS8AIError('AI connection failed.','unavailable',30);}
     $http=(int)($r['http']??0);$retry=(int)($r['retry']??0);
     rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation);
-    if($http!==200)throw new RS8AIError($http===429?'Provider quota/rate limit reached.':($http===401||$http===403?'AI key or model access denied.':($http===404?'AI model unavailable.':'AI provider unavailable (HTTP '.$http.').')),'unavailable',$http===429?max(1,$retry?:60):0);
-    if(empty($r['complete']))throw new RS8AIError('AI response was incomplete. Trying another available model.','incomplete');
+    // Only a definite provider rejection for quota/unavailability authorizes
+    // automatic failover. A timeout, ambiguous network error, auth/setup
+    // error, or HTTP 200 with invalid extraction must stop this scan.
+    if($http!==200)throw new RS8AIError($http===429?'Provider quota/rate limit reached.':($http===401||$http===403?'AI key or model access denied.':($http===404?'AI model unavailable.':($http===0?'AI connection outcome unknown.':'AI provider unavailable (HTTP '.$http.').'))),'unavailable',$http===429?max(1,$retry?:60):0,in_array($http,[429,503,404],true));
+    if(empty($r['complete']))throw new RS8AIError('AI response was incomplete.','incomplete');
     $value=json_decode(trim((string)$r['text']),true);
     if(!is_array($value))throw new RS8AIError('AI did not return valid structured data.','incomplete');
     return $value;

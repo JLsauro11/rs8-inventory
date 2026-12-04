@@ -13,8 +13,36 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  }
  const ready=(...models)=>({available:models.length>0,models:ids.map(id=>({id,ready:models.includes(id)}))}),opts={csrf:'mock',products,getStatus:async()=>ready(...ids),wait:async()=>{}};
  let calls=[];
- const x=await ai.extract(image,{...opts,send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[0]){const e=Error('429');e.retryAfter=60;throw e}if(id===ids[1])return {result:result(2,id)};return {result:result(1,id)}}});
- assert.deepEqual(calls,ids.slice(0,3));assert.equal(x.model,ids[2]);assert.equal(x.parsed.rows[0].qty,110);assert.equal(x.parsed.rows[1].productId,'2');
+ const unavailable=(message,retryAfter=0)=>Object.assign(Error(message),{kind:'unavailable',retryAfter,allowFailover:true});
+ const x=await ai.extract(image,{...opts,send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[0])throw unavailable('429',60);return {result:result(1,id)}}});
+ assert.deepEqual(calls,ids.slice(0,2));assert.equal(x.model,ids[1]);assert.equal(x.parsed.rows[0].qty,110);assert.equal(x.parsed.rows[1].productId,'2');
+ // Reproduce the user's counter increase: both Gemini models could respond
+ // but document validation rejects their result. Never cascade on that.
+ calls=[];let stopped;
+ try{await ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));throw Object.assign(Error('AI did not account for every supplied page.'),{kind:'incomplete',allowFailover:false})}})}catch(e){stopped=e}
+ assert.deepEqual(calls,[ids[0]]);assert.equal(stopped.scanModel,ids[0]);assert.equal(stopped.retryNext,true);
+ assert.match(stopped.message,/did not account for every supplied page/);
+ // Explicit next-AI retry, not automatic: second model is selected only on
+ // the subsequent user action. A different upload restores priority.
+ calls=[];
+ const explicit=await ai.extract(image,{...opts,startAfter:stopped.scanModel,force:true,send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('force'),'yes');return {result:result(1,fd.get('model'))}}});
+ assert.equal(explicit.model,ids[1]);assert.deepEqual(calls,[ids[1]]);
+ calls=[];
+ const fresh=await ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));return {result:result(1,fd.get('model'))}}});
+ assert.equal(fresh.model,ids[0]);assert.deepEqual(calls,[ids[0]]);
+ // Known HTTP 503 may fail over, but an HTTP 200 result with bad page
+ // coverage or unsupported template must stop even after a quota fallback.
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[0])throw unavailable('503');return {result:result(2,id)}}}),/page count does not match/);
+ assert.deepEqual(calls,ids.slice(0,2));
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));return {result:{...result(),text:'Not a supported receipt'}}}}),/Scan stopped/);
+ assert.deepEqual(calls,[ids[0]]);
+ // Endpoint/network failure may already have consumed a call. No implicit
+ // failover unless the API explicitly authorized it.
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));throw Object.assign(Error('Network error'),{kind:'unavailable',retryAfter:30})}}),/Scan stopped/);
+ assert.deepEqual(calls,[ids[0]]);
  // A reviewable count discrepancy must not spend another model request.
  calls=[];
  const conflicting=result();conflicting.count_mismatches=[{page:1,declared:3,extracted:2}];conflicting.needs_review=1;
@@ -57,7 +85,7 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  const z=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,renderPage:async()=>{renders++;throw Error('Native PDF must not render')},destroy:async()=>{destroyed++}}),send:async fd=>{assert.equal(fd.get('document'),pdf);assert.equal(fd.get('page_count'),'2');assert.equal(fd.has('page_1'),false);return {result:result(2),cached:true}}});
  assert.equal(renders,0);assert.equal(destroyed,1);assert.equal(z.cached,true);
  calls=[];let attempt=0;
- const g=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{const start=fd.get('page_start');calls.push(start);assert.equal(fd.get('page_'+start).n,Number(start));assert.equal(fd.get('page_'+(Number(start)+1)).n,Number(start)+1);if(start==='1')return {partial:true,next_page:3};if(!attempt++){const e=Error('TPM');e.retryAfter=1;throw e}return {result:result(4,ids[3])}}});
+ const g=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{const start=fd.get('page_start');calls.push(start);assert.equal(fd.get('page_'+start).n,Number(start));assert.equal(fd.get('page_'+(Number(start)+1)).n,Number(start)+1);if(start==='1')return {partial:true,next_page:3};if(!attempt++)throw unavailable('TPM',1);return {result:result(4,ids[3])}}});
  assert.deepEqual(calls,['1','3','3']);assert.equal(g.result.page_count,4);
  calls=[];
  const m=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[0],ids[1]),openPdf:async()=>({numPages:2,readEvidence:async()=>[2,1]}),send:async fd=>{const id=fd.get('model');calls.push(id);const r=result(2,id);if(id===ids[1]){r.rows.push({name:'Example Part A',qty:1,unit:'pcs',factor:1,page:2});r.row_count=3;r.page_counts=[2,1]}return {result:r}}});
@@ -81,26 +109,37 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  calls=[];
  const limited=await ai.extract(image,{...opts,send:async fd=>{
    const id=fd.get('model');calls.push(id);
-   if(id===ids[0]){const e=Error('429');e.retryAfter=1;throw e}
+   if(id===ids[0])throw unavailable('429',1);
    return {result:result(1,id)};
  }});
  assert.deepEqual(calls,ids.slice(0,2));assert.equal(limited.model,ids[1]);
  // Fully unreadable product names are not a usable extraction.
  calls=[];
  const noNames=result();noNames.rows=noNames.rows.map(row=>({...row,name:'',qty:null}));noNames.needs_review=2;
- const recoveredNames=await ai.extract(image,{...opts,send:async fd=>{
+ await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{
    const id=fd.get('model');calls.push(id);return {result:id===ids[0]?noNames:result(1,id)};
- }});
- assert.deepEqual(calls,ids.slice(0,2));assert.equal(recoveredNames.model,ids[1]);
+ }}),/could not read any product names/);
+ assert.deepEqual(calls,[ids[0]]);
  // No cached or reviewable result is permitted when every model is down.
  let unavailableCalls=0;
  await assert.rejects(()=>ai.extract(image,{...opts,getStatus:async()=>ready(),send:async()=>{unavailableCalls++;throw Error('Must not call')}}),/unavailable/);
  assert.equal(unavailableCalls,0);
  calls=[];
- await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));throw Error('Provider unavailable')}}),/could not prepare a reviewable document/);
+ await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));throw unavailable('Provider unavailable')}}),/could not prepare a reviewable document/);
  assert.deepEqual(calls,ids);
  await assert.rejects(()=>ai.extract(pdf,{...opts,openPdf:async()=>({numPages:5}),send:async()=>{throw Error('Must not call')}}),/four pages/);
- await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async()=>({partial:true,next_page:3})}),/could not prepare a reviewable document/);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async()=>({partial:true,next_page:3})}),/Groq did not confirm complete PDF page coverage/);
+ // Explicit retry selecting Groq first must not restart on Gemini when
+ // a later Groq page batch was rejected after earlier pages responded.
+ calls=[];
+ await assert.rejects(()=>ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async fd=>{calls.push(fd.get('model'));if(fd.get('page_start')==='1')return {partial:true,next_page:3};throw unavailable('Daily quota',86400)}}),/Scan stopped/);
+ assert.deepEqual(calls,[ids[3],ids[3]]);
+ // Check error propagation across the real JSON endpoint adapter.
+ let apiError;
+ try{await ai.request(new FormDataMock(),async()=>({ok:false,json:async()=>({ok:false,kind:'unavailable',message:'429',allow_failover:true,retry_after:5})}))}catch(e){apiError=e}
+ assert.equal(apiError.allowFailover,true);assert.equal(apiError.retryAfter,5);
+ try{await ai.request(new FormDataMock(),async()=>({ok:false,json:async()=>({ok:false,kind:'incomplete',message:'Bad rows'})}))}catch(e){apiError=e}
+ assert.equal(apiError.allowFailover,false);assert.equal(apiError.kind,'incomplete');
  return 'AI Vision mocked browser regressions passed';
 }
 module.exports=run;

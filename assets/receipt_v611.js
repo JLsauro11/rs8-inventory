@@ -252,7 +252,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const visionStatus=widget.querySelector('[data-rs8-vision-status]');
   let sourceMethod='upload',templateApproved=false,detectedTemplate=null,scanner=null;
   const aiEngine=window.RS8ReceiptAI,aiCsrf=form.querySelector('input[name="csrf"]')?.value||'';
-  let aiReady=false,aiScanning=false,aiDraft=null,aiDraftSignature='',aiScanAccepted=false;
+  let aiReady=false,aiScanning=false,aiDraft=null,aiDraftSignature='',aiScanAccepted=false,retryAfterModel='';
   const recheck=widget.querySelector('[data-rs8-ai-recheck]');
   function refreshAiControls(){chooseFile.disabled=!aiReady||aiScanning;openCamera.disabled=!aiReady||aiScanning;if(recheck)recheck.disabled=aiScanning;}
   function setVisionStatus(state,message){
@@ -573,6 +573,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const pagesVerified=widget.querySelector('[data-rs8-pages-verified]');
   const metadata=widget.querySelector('[data-rs8-document-metadata]');
   const scanAgain=widget.querySelector('[data-rs8-scan]');
+  function setScanRetry(model=''){
+    retryAfterModel=model;
+    if(scanAgain)scanAgain.textContent=model?'↻ Try next available AI':'↻ Scan again';
+  }
   function invalidate(){
     verified.value='';audit.value='';if(pagesVerified)pagesVerified.value='';if(pdfCountProof)pdfCountProof.value='';applied.hidden=true;
     // Draft verification is independent from final stock-transaction verification.
@@ -589,7 +593,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // in-memory scan data; invalidate pending async scans so old results stay gone.
   function clearReceipt(){
     if(stagedDocument)return; // an approved request remains on the server
-    scanSequence++;
+    scanSequence++;setScanRetry();
     file.value='';sourceMethod='upload';templateApproved=false;detectedTemplate=null;printedCustomerEdited=false;
     aiDraft=null;aiDraftSignature='';aiScanAccepted=false;aiScanning=false;resetCountReview();refreshAiControls();
     const nameDisplay=widget.querySelector('[data-rs8-file-name]');
@@ -1337,6 +1341,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!file.files?.[0]||aiScanning){if(!file.files?.[0])status('Choose an invoice or packing slip file first.',true);return;}
     templateApproved=false;detectedTemplate=null;photoPreflight=null;qualityNotice='';aiDraft=null;aiDraftSignature='';aiScanAccepted=false;resetCountReview();
     const selected=file.files[0],sequence=++scanSequence;
+    const startAfter=event?.type==='click'?retryAfterModel:'';
+    setScanRetry();
     if(selected.size>10485760){status('Maximum document size is 10 MB.',true);return;}
     const button=widget.querySelector('[data-rs8-scan]');
     aiScanning=true;button.disabled=true;refreshAiControls();
@@ -1356,7 +1362,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if(imageQualityBlocked)throw Error('The image is blank, unreadable or too small. Upload a clearer original.');
       }else showQuality({level:'review',headline:isPdf?'Checking PDF pages':'Checking original image',messages:['AI Vision will prepare a review draft, not an inventory transaction.']});
       const output=await aiEngine.extract(selected,{csrf:aiCsrf,source:sourceMethod,products:options,openPdf:openAiPdf,
-        progress:message=>{if(alive())status(message);},force:event?.type==='click',alive});
+        progress:message=>{if(alive())status(message);},force:event?.type==='click',startAfter,alive});
       if(!alive())return;
       const r=output.result;
       aiDraft=output;ocr.value=r.text;aiDraftSignature=ocr.value;syncReviewedOcr();shipToSignature=ocr.value;
@@ -1378,7 +1384,8 @@ document.addEventListener('DOMContentLoaded', () => {
       typeScanAttempted=true;dateScanAttempted=true;docType.value='';ref.value='';if(uploadDate)uploadDate.value='';
       if(manualTimePanel)manualTimePanel.hidden=true;
       renderDocumentType();renderDocumentDate();fillShipToCustomer();
-      status((error.message||'AI Vision failed.')+' No stock was recorded. Retry when an AI model is available.',true);
+      if(error.retryNext&&error.scanModel)setScanRetry(error.scanModel);
+      status((error.message||'AI Vision failed.')+' No stock was recorded.'+(retryAfterModel?' Click Try next available AI only if you want another scan (uses another request).':' Retry when an AI model is available.'),true);
       section.hidden=true;
     }finally{
       if(alive()){
@@ -1397,7 +1404,7 @@ document.addEventListener('DOMContentLoaded', () => {
     invalidate();confirmed.checked=false;updateRequestButton();reconcile();statusAfterReviewAction();
   });
   file.addEventListener('change',()=>{
-    scanSequence++;aiScanning=false;aiDraft=null;aiDraftSignature='';aiScanAccepted=false;resetCountReview();refreshAiControls();invalidate();confirmed.checked=false;items.replaceChildren();detectedRowCount=0;reconcile();section.hidden=true;
+    scanSequence++;setScanRetry();aiScanning=false;aiDraft=null;aiDraftSignature='';aiScanAccepted=false;resetCountReview();refreshAiControls();invalidate();confirmed.checked=false;items.replaceChildren();detectedRowCount=0;reconcile();section.hidden=true;
     referenceSupplement='';qualityNotice='';incompletePages=false;spatialDraft=null;spatialSignature='';columnDraft=null;columnSignature='';printedTableText='';printedTableSignature='';countManuallyEdited=false;
     if(manualTimePanel)manualTimePanel.hidden=true;
     if(manualTimeInput)manualTimeInput.value='';if(manualTimeAttest)manualTimeAttest.checked=false;

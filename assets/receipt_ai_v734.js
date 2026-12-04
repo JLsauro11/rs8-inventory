@@ -9,7 +9,9 @@
    try{value=await response.json();}catch(error){throw Error('AI endpoint unavailable. Check your session, hosting and upload limits.');}
    if(!response.ok||!value?.ok){
      const e=Error(value?.message||'AI Vision unavailable.');
-     e.kind=value?.kind||'unavailable';e.retryAfter=Number(value?.retry_after)||0;throw e;
+     e.kind=value?.kind||'unavailable';e.retryAfter=Number(value?.retry_after)||0;
+     // Missing flag (old server, HTML error, generic failure) is fail closed.
+     e.allowFailover=value?.allow_failover===true;throw e;
    }
    return value;
  }
@@ -38,7 +40,7 @@
    return {template,parsed,count:{count:result.row_count,type:result.type,basis:'AI physical product rows across '+result.page_count+' page(s)',confidence:'review'}};
  }
  async function extract(file,{csrf,source='upload',products=[],openPdf,progress=()=>{},force=false,alive=()=>true,
-     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,wait=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,wait=ms=>new Promise(r=>setTimeout(r,ms)),startAfter=''}={}){
    if(!file||!csrf)throw Error('Missing original file or session token.');
    const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
    let reader=null,number=1;
@@ -51,10 +53,15 @@
        progress('Checking all PDF pages…');reader=await openPdf(file);check();number=reader.numPages;
        if(!Number.isSafeInteger(number)||number<1||number>4)throw Error('Upload the complete PDF (up to four pages).');
      }
-     for(const model of MODELS){
+     // Only an explicit retry can start after a previously rejected model.
+     // Each NEW document always begins at the configured priority order.
+     const previous=MODELS.indexOf(startAfter);
+     const priority=previous<0?MODELS:[...MODELS.slice(previous+1),...MODELS.slice(0,previous+1)];
+     for(const model of priority){
        check();
        const state=st.models?.find(m=>m.id===model);
        if(!state?.ready)continue;
+       let receivedResponse=false;
        try{
          progress('Extracting document using '+label(model)+'…');
          const make=()=>{
@@ -64,7 +71,8 @@
          let response;
          if(model.startsWith('qwen/')&&pdf){
            // Re-render only for Groq, in groups of two. Do not send an incomplete
-           // batch to the review UI. Retry one short cooldown for this batch.
+           // batch to the review UI. Only an explicit short quota cooldown
+           // during continuation may retry one batch; never retry the first.
            for(let start=1;start<=number;start+=2){
              check();const fd=make();fd.append('page_start',String(start));
              for(let i=start;i<=Math.min(start+1,number);i++){
@@ -73,17 +81,15 @@
              }
              progress('Groq Vision: reading page(s) '+start+'–'+Math.min(start+1,number)+'…');
              try{response=await send(fd);}catch(e){
-               if(e.retryAfter>0&&e.retryAfter<=65){progress('Groq minute limit; retrying the same page batch after '+e.retryAfter+' seconds…');await wait((e.retryAfter+1)*1000);check();response=await send(fd);}
+               if(start>1&&e.kind==='unavailable'&&e.allowFailover===true&&e.retryAfter>0&&e.retryAfter<=65){progress('Groq minute limit; retrying the continuation after '+e.retryAfter+' seconds…');await wait((e.retryAfter+1)*1000);check();response=await send(fd);}
                else throw e;
              }
-             check();
+             receivedResponse=true;check();
              if(response.result)break;
              if(!response.partial||response.next_page!==start+2)throw Error('Groq did not confirm complete PDF page coverage.');
            }
          }else{
-           // A failed single-request extraction immediately falls through to
-           // the next available model. Avoid spending extra calls on retries.
-           response=await send(make());
+           response=await send(make());receivedResponse=true;
          }
          check();
          const result=response?.result;
@@ -125,7 +131,19 @@
            throw Error('AI could not read any product names.');
          return candidate;
        }catch(e){
-         check();errors.push(label(model)+': '+e.message);
+         check();
+         const detail=label(model)+': '+(e?.message||'AI request failed.');
+         // Do not automatically submit an already answered document to
+         // another provider. Server-side validation errors also arrive here
+         // as HTTP 422; a network/endpoint error has an uncertain outcome.
+         if(!receivedResponse&&e?.kind==='unavailable'&&e.allowFailover===true){
+           errors.push(detail);continue;
+         }
+         const stopped=Error(detail+' Scan stopped to protect your AI quota.');
+         stopped.kind=e?.kind||'incomplete';
+         stopped.scanModel=model;
+         stopped.retryNext=true;
+         throw stopped;
        }
      }
      // No provider prepared a usable draft. Never bypass the existing

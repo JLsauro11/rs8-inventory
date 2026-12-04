@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.40
+# RS8 Inventory Control v7.41
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -177,3 +177,7 @@ The shared Receiving/Releasing extraction router stops at the first usable AI re
 ## v7.40 — Independent digital PDF count reconciliation
 
 After a successful AI extraction, original embedded PDF text coordinates are used to compare page-by-page product rows, with exact normalized names and quantities (and printed unit/factor for Packing Slips). A disagreement in the AI's self-reported row count is reconciled only when all independently parsed source rows match, including verified header-only Packing Slip continuations. Digital Sales Invoice Quantity rows are supported; totals-only pages require strict summary text and no image/form operators. Uncertain pages, names, units, counts, images and unavailable local evidence retain manual review. No OCR fallback, no extra AI call, no hardcoded document data. The browser verifies the PDF; the server binds the confirmed count to the authenticated original-file scan proof, and the operator's final confirmation explicitly covers the product-line count. Editing a reconciled count restores manual recount; adding/removing rows cannot silently alter the PDF-verified count. All existing product, quantity, warehouse, page, stock and duplicate checks remain. No migration/reset.
+
+## v7.41 — Quota-safe automatic failover
+
+Stop automatically after an AI response fails page/row/template/reference validation (including server-side HTTP 422), or an ambiguous transport, session, or setup failure. Show the exact sanitized reason and an explicit Try next available AI button on the shared Receiving/Releasing receipt widget. A user-initiated retry can start after the last failed model; new documents always start in the configured priority order. Automatic failover is restricted to an explicit server flag for a model-specific pre-request guard or known provider HTTP 429/503/404 rejection. Unavailable models are skipped by existing status checks. Missing flag fails closed. Do not restart a partially answered Groq PDF on a different provider; its bounded continuation quota retry is retained. Existing usable-draft review, PDF verification, scan proofs, cache, quota counters and stock safeguards remain unchanged. No database migration/reset. Offline mocked tests only; live provider/Hostinger verification pending.

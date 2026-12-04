@@ -99,7 +99,19 @@ try{
    $value=rs8_ai_call($model,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true]);
    check($value['ok']===true,'mock response');
    check(rs8_ai_status()['models'][0]['usage']['tokens_day']===42,'reported usage');
-   rejects(fn()=>rs8_ai_call($model,[],'test',1,true,static fn()=>['http'=>429,'retry'=>30,'tokens'=>null,'text'=>'','complete'=>false]));
+   // A valid transport response can still fail extraction. It must not
+   // authorize a second provider attempt.
+   $invoke=static function(int $http,bool $complete,string $text,int $retry=0)use($model):RS8AIError{
+     try{rs8_ai_call($model,[],'test',1,true,static fn()=>['http'=>$http,'retry'=>$retry,'tokens'=>null,'text'=>$text,'complete'=>$complete]);}
+     catch(RS8AIError $e){return $e;}
+     throw new RuntimeException('Expected failed request');
+   };
+   $invalid=$invoke(200,false,'');
+   check($invalid->kind==='incomplete'&&!$invalid->allowFailover,'incomplete response stops');
+   $invalid=$invoke(200,true,'not JSON');
+   check(!$invalid->allowFailover,'invalid JSON stops');
+   $limited=$invoke(429,false,'',30);
+   check($limited->kind==='unavailable'&&$limited->allowFailover&&$limited->retryAfter===30,'quota failover authorized');
    check(rs8_ai_status()['models'][0]['ready']===false,'429 cooldown');
  }
  echo "AI Vision PHP regressions passed.\n";
