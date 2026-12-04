@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  const message=settings.querySelector('[data-ai-message]');
  const tbody=usage.querySelector('[data-ai-models]');
  const limitInputs=settings.querySelector('[data-ai-limit-inputs]');
+ const technical=usage.querySelector('[data-ai-technical-models]');
  const api=window.RS8ReceiptAI;
  const csrf=form.elements.csrf.value;
  let busy=false;
@@ -14,7 +15,46 @@ document.addEventListener('DOMContentLoaded',()=>{
  function td(tr,text){const c=document.createElement('td');c.textContent=text;tr.append(c);return c;}
  function displayUsage(value,m,metric,unknown=0){
    const cap=m[metric],source=m.limit_sources?.[metric]||'Reference only';
-   return Number(value).toLocaleString()+(unknown?' + '+unknown+' unreported':'')+(cap?' / '+Number(cap).toLocaleString()+' ('+source+')':' / not supplied');
+   const marker=unknown?'†':'';
+   return Number(value).toLocaleString()+marker+' / '+(cap?Number(cap).toLocaleString()+(source==='Reference only'?'*':''):'—');
+ }
+ function simpleStatus(m){
+   if(m.ready)return {label:'Available',tone:'ready'};
+   const reason=m.reason||'',last=m.last_result||'';
+   if(reason==='Not configured / approved')return {label:'Not configured',tone:'off'};
+   if(reason==='PHP cURL / OpenSSL required')return {label:'Setup required',tone:'off'};
+   if(reason.includes('quota')||last==='Rate limited')return {label:'Rate limited',tone:'wait'};
+   if(reason==='Provider cooldown')return {label:'Cooldown',tone:'wait'};
+   if(last==='Not tested')return {label:'Not tested',tone:'off'};
+   return {label:'Test required',tone:'off'};
+ }
+ function statusCell(row,m){
+   const state=simpleStatus(m),cell=td(row,''),pill=document.createElement('span');
+   pill.className='rs8-ai-state rs8-ai-state-'+state.tone; pill.textContent=state.label;
+   pill.title=[m.last_result,m.reason].filter(Boolean).join(' · ');
+   cell.append(pill);
+   if(!m.ready&&m.retry_after>0){
+     const wait=document.createElement('small');wait.className='rs8-ai-retry';
+     wait.textContent=m.retry_after<60?'Retry in '+m.retry_after+'s':m.retry_after<3600?'Retry in '+Math.ceil(m.retry_after/60)+'m':'Retry in '+Math.ceil(m.retry_after/3600)+'h';
+     cell.append(wait);
+   }
+ }
+ function renderTechnical(s){
+   if(!technical)return;
+   technical.replaceChildren();
+   for(const m of s.models){
+     const item=document.createElement('div');item.className='rs8-ai-technical-model';
+     const name=document.createElement('strong');name.textContent=m.label;item.append(name);
+     const line=document.createElement('p');line.className='note';
+     line.textContent=[m.last_result,m.reason,m.retry_after?'Retry in '+m.retry_after+'s':''].filter(Boolean).join(' · ')+quotaSummary(m);
+     item.append(line);
+     const limits=document.createElement('p');limits.className='note';
+     limits.textContent=['rpd','rpm','tpd','tpm'].map(metric=>metric.toUpperCase()+': '+(m[metric]?Number(m[metric]).toLocaleString()+' ('+(m.limit_sources?.[metric]||'Reference only')+')':'not supplied')).join(' · ');
+     item.append(limits);
+     const unknown=m.usage.unreported_day||0;
+     if(unknown){const p=document.createElement('p');p.className='note';p.textContent=unknown+' daily attempt(s) without reported token usage; '+(m.usage.unreported_minute||0)+' in the last minute.';item.append(p);}
+     technical.append(item);
+   }
  }
  function quotaSummary(m){
    const now=Math.floor(Date.now()/1000),details=[];
@@ -50,6 +90,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      }
    }
    tbody.replaceChildren();
+   renderTechnical(s);
    for(const [index,m] of s.models.entries()){
      const row=document.createElement('tr'),u=m.usage;
      td(row,(index+1)+'. '+m.label);
@@ -57,7 +98,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      td(row,displayUsage(u.requests_minute,m,'rpm'));
      td(row,displayUsage(u.tokens_day,m,'tpd',u.unreported_day));
      td(row,displayUsage(u.tokens_minute,m,'tpm',u.unreported_minute));
-     td(row,(m.ready?'Available':'Skipped')+' · '+m.last_result+(!m.ready?' · '+m.reason:'')+(m.retry_after?' · retry in '+m.retry_after+'s':'')+quotaSummary(m));
+     statusCell(row,m);
      const cell=td(row,''),button=document.createElement('button');
      button.type='button';button.className='btn secondary';button.textContent='Test';
      // Unhealthy models must still be testable after the quota/cooldown guard.

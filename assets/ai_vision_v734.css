@@ -15,3 +15,22 @@
 .rs8-ai-model-picker{display:grid;gap:5px;margin:10px 0;min-width:0}
 .rs8-ai-model-picker select{width:100%;min-width:0}
 .rs8-ai-model-picker small{color:#64748b;font-size:11px;line-height:1.4}
+
+/* Compact AI usage display; all diagnostics remain in the disclosure. */
+.rs8-ai-usage-table table{min-width:800px;font-variant-numeric:tabular-nums}
+.rs8-ai-usage-table th{white-space:nowrap}
+.rs8-ai-usage-table td{vertical-align:middle}
+.rs8-ai-usage-table td:nth-child(n+2):nth-child(-n+5){white-space:nowrap}
+.rs8-ai-state{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.rs8-ai-state:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.rs8-ai-state-ready{background:#e7f6ed;color:#17643c}
+.rs8-ai-state-wait{background:#fff4dd;color:#8a4d08}
+.rs8-ai-state-off{background:#fcebed;color:#a52a3a}
+.rs8-ai-retry{display:block;color:#64748b;font-size:11px;margin-top:4px;white-space:nowrap}
+.rs8-ai-legend{font-size:11px;margin:8px 0 14px}
+.rs8-ai-usage-footer{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px;justify-content:space-between}
+.rs8-ai-technical{flex:1;min-width:210px}
+.rs8-ai-technical summary{cursor:pointer;font-size:12px;font-weight:600}
+.rs8-ai-technical-model{border-bottom:1px solid #d8dee7;padding:10px 0}
+.rs8-ai-technical-model p{margin:4px 0}
+.rs8-ai-technical-model strong{font-size:13px}

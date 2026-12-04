@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.47
+# RS8 Inventory Control v7.48
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -205,3 +205,7 @@ Remove hardcoded estimated token reservation enforcement and reference-limit blo
 ## v7.47 — Groq complete single-page PDF extraction
 
 Groq previously requested two rendered physical pages in a single 2,800-token completion. To reduce truncated structured outputs, it now requests one physical page at a time, with a 4,096-token completion ceiling per page (not a quota limit or an estimated charge). The original PDF, scan ID, source, model, page order and page digests isolate the server-session batches; intermediate pages do not create review drafts, cache entries or inventory transactions. Full source/page/reference/row verification still applies. A safe provider finish-reason diagnostic distinguishes output truncation from other incomplete responses, with the affected PDF page number. Gemini scanning and provider-authoritative quota enforcement remain unchanged. A two-page PDF now normally uses two Groq requests, subject to provider quota; a short provider cooldown on a continuation retains prior successful pages. No automatic replay of incomplete or ambiguous responses. No database migration, reset or billing change. Actual provider output for the reported failure and live hosting/API behavior remain unverified.
+
+## v7.48 — Simplified AI Model Usage
+
+Compact numeric usage/limit columns, short color-coded text statuses, and a brief retry hint replace repeated technical prose. Reference limits retain an asterisk, unreported token usage a dagger, and unknown limits a dash; a legend explains them. The collapsed Technical details & rate limits section retains per-model limit sources, provider response details, reset information, unknown usage counts, links and cache/billing explanations. The existing Refresh, Test, Clear extraction cache, settings and provider quota behavior are unchanged. UI-only release; no database migration or inventory reset. Live browser layout verification pending.
