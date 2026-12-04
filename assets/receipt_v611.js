@@ -257,6 +257,9 @@ document.addEventListener('DOMContentLoaded', () => {
  for(const widget of document.querySelectorAll('[data-rs8-receipt-widget]')) {
   const form=widget.closest('form'), direction=widget.dataset.rs8ReceiptDirection;
   if(!form)continue;
+  // v7.52 compatibility: an older PHP template can survive a partial
+  // deployment or a cached page. Remove only its obsolete receipt AI list.
+  widget.querySelectorAll('[data-rs8-ai-model-states], .rs8-ai-model-states').forEach(node=>node.remove());
   const file=widget.querySelector('[data-rs8-receipt-file]');
   const chooseFile=widget.querySelector('[data-rs8-choose-file]'),openCamera=widget.querySelector('[data-rs8-open-camera]');
   const visionStatus=widget.querySelector('[data-rs8-vision-status]');

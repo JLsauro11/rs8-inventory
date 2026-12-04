@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.51
+# RS8 Inventory Control v7.52
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -221,3 +221,7 @@ Receiving and Releasing no longer show or use a manual model selector. New uploa
 ## v7.51 — Compact automatic scanner status
 
 Remove the per-model AI availability list from the shared Receiving and Releasing receipt widget. Keep a single compact automatic scanner status and Check AI status button, with a countdown on that line when no model is ready and a cooldown exists. Model status, cooldown and retry tracking remain internal; the complete per-model list and countdowns remain on the Admin AI Vision page. Automatic selection, fallback, quota limits, document verification and inventory posting are unchanged. No migration or reset. Live hosting layout verification pending.
+
+## v7.52 — Receipt AI list compatibility guard
+
+The obsolete per-model AI list was removed from the shared receipt template in v7.51. To protect Receiving and Releasing during mixed-version deployments, v7.52 also removes any legacy list node during widget initialization and independently hides the old list selector in the receipt-scoped stylesheet. Admin AI Vision remains unchanged. Both assets carry a fresh cache-busting version. This does not deploy code to Hostinger; a wholly old deployment must still be updated. No quota, fallback, database, or inventory changes.

@@ -117,6 +117,17 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.equal(/selectedAiModel|aiModelSelect|selectedModel/.test(widget),false);
  assert.equal(/data-rs8-ai-model-states/.test(markup),false);
  assert.equal(/aiModelStates|renderAiModels/.test(widget),false);
+ // Mixed deployment compatibility: old receipt markup is removed by
+ // new JS and independently hidden by new CSS, not on Admin AI Vision.
+ const legacyCleanup=widget.split('\n').find(line=>line.includes("widget.querySelectorAll('[data-rs8-ai-model-states]"));
+ assert.equal(typeof legacyCleanup,'string');
+ let removed=0;
+ Function('widget',legacyCleanup)({querySelectorAll:selector=>{
+   assert.equal(selector,'[data-rs8-ai-model-states], .rs8-ai-model-states');
+   return [{remove:()=>removed++},{remove:()=>removed++}];
+ }});
+ assert.equal(removed,2);
+ assert.match(read('assets/ai_vision_v734.css'),/\.rs8-receipt-widget \[data-rs8-ai-model-states\],\s*\.rs8-receipt-widget \.rs8-ai-model-states\{display:none!important\}/);
  assert.match(markup,/data-rs8-vision-status/);assert.match(markup,/data-rs8-ai-recheck/);
  assert.match(widget,/onCooldown:/);assert.match(widget,/onModel:/);assert.match(widget,/tickAiStatus/);
  // A reviewable count discrepancy must not spend another model request.

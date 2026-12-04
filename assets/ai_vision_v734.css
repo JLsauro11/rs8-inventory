@@ -33,3 +33,8 @@
 .rs8-ai-technical-model strong{font-size:13px}
 
 .rs8-ai-retry{font-variant-numeric:tabular-nums}
+
+/* v7.52 compatibility: never show the obsolete per-model list in a receipt form,
+   even if an older PHP template or scanner script remains cached. */
+.rs8-receipt-widget [data-rs8-ai-model-states],
+.rs8-receipt-widget .rs8-ai-model-states{display:none!important}
