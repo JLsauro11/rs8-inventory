@@ -42,18 +42,19 @@ document.addEventListener('DOMContentLoaded', () => {
        // Keep PDF text bounding boxes so Quantity/Units/Shipped can be counted
        // as document table cells instead of relying on OCR row names.
        const height=page.getViewport({scale:1}).height;
-       const positioned=[];
+       const positioned=[],cells=[];
        for(const cell of content.items||[]){
          const raw=String(cell.str||'');if(!raw.trim())continue;
          const x=Number(cell.transform?.[4]??0),y=height-Number(cell.transform?.[5]??0);
          const w=Math.max(1,Number(cell.width??raw.length*7));
          const fontH=Math.max(7,Math.abs(Number(cell.transform?.[3]??cell.height??12)));
+         cells.push({text:raw,x0:x,x1:x+w,y,h:fontH});
          for(const match of raw.matchAll(/\S+/g)){
            const start=match.index/Math.max(1,raw.length),end=(match.index+match[0].length)/Math.max(1,raw.length);
            positioned.push({text:match[0],confidence:100,bbox:{x0:x+w*start,x1:x+w*end,y0:y-fontH/2,y1:y+fontH/2}});
          }
        }
-       pageWords.push(positioned);pages.push({text:pageText,words:positioned,digital:true});continue;
+       pageWords.push(positioned);pages.push({text:pageText,words:positioned,cells,digital:true});continue;
      }
      usedOcr=true;
      await ensureOcr();
@@ -1136,7 +1137,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const inferred=detectDocumentType(text);
         const counts=pdf.pageWords.map(words=>counter?.detect(words,inferred)).filter(Boolean);
         const pdfInvoice=inferred==='invoice' && window.RS8ReceiptInvoice?.parsePdfPages(pdf.pages,options,counter);
-        if(pdfInvoice){
+        const pdfPacking=inferred==='packing_slip' && window.RS8ReceiptSpatial?.parsePdfPages(pdf.pages,options,counter);
+        if(pdfPacking){
+          spatialDraft=pdfPacking.parsed;columnDraft=pdfPacking.count;
+          qualityNotice=`Packing Slip: ${pdfPacking.count.count} product line(s) across ${pdfPacking.countedPages.length} PDF page(s) (${pdfPacking.pageCounts.join(' + ')}).`;
+          if(pdfPacking.reviewPages.length)qualityNotice+=` Review page(s) ${pdfPacking.reviewPages.join(', ')} for unmatched products or incomplete cells.`;
+          const review=pdfPacking.reviewPages.length>0||pdf.readabilityWarnings.length>0;
+          showQuality({level:review?'review':'pass',headline:review?'Packing Slip pages need verification':'Packing Slip product pages identified',messages:[...pdf.readabilityWarnings,qualityNotice,'Verify every printed item, Shipped quantity and Units against the original before confirming.']});
+        }else if(pdfInvoice){
           invoiceDraft=pdfInvoice.parsed;columnDraft=pdfInvoice.count;
           qualityNotice=`Detected ${invoiceDraft.rows.length} product line(s) on PDF page(s) ${pdfInvoice.countedPages.join(', ')}.`;
           if(pdfInvoice.summaryPages.length)qualityNotice+=` Totals-only page(s) ${pdfInvoice.summaryPages.join(', ')} excluded from item count.`;

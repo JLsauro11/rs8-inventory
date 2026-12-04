@@ -102,6 +102,152 @@
      missingQuantities:results.filter(r=>r.qty===null).length,mayBeIncomplete:results.some(r=>r.qty===null),
      source:'spatial-column',note:'Source columns were read by position. Verify every name, shipped quantity and package size manually.'};
  }
- root.RS8ReceiptSpatial={parseWords,wordsFromResult};
+
+ /** v7.29: digital Packing Slip Item | Shipped | Units variant.
+  * Numeric anchors are independent of descriptions. Never use an Ordered cell,
+  * a product-name digit or a repeated description as a shipped quantity.
+  * Raw PDF.js cells keep separate baselines even when the page visually overlaps.
+  */
+ function packingPdfHeader(page){
+   const words=(page.words||[]).map(w=>({t:norm(w.text),x0:Number(w.bbox?.x0),x1:Number(w.bbox?.x1),y:(Number(w.bbox?.y0)+Number(w.bbox?.y1))/2,h:Number(w.bbox?.y1)-Number(w.bbox?.y0)}))
+     .filter(w=>w.t&&[w.x0,w.x1,w.y,w.h].every(Number.isFinite)&&w.h>0&&w.x1>w.x0);
+   for(const shipped of words.filter(w=>w.t==='shipped')){
+     const near=words.filter(w=>Math.abs(w.y-shipped.y)<=Math.max(3,shipped.h*.6));
+     const units=near.find(w=>w.t==='units'),item=near.find(w=>w.t==='item'||w.t==='items');
+     if(!units||!item||item.x0>=Math.min(shipped.x0,units.x0))continue;
+     const ordered=near.find(w=>w.t==='ordered');
+     if(shipped.x0<units.x0&&!ordered)return {kind:'shipped_first',item,shipped,units};
+     if(ordered&&ordered.x0<units.x0&&units.x0<shipped.x0)return {kind:'ordered_first',item,shipped,units};
+   }
+   return null;
+ }
+ const pdfExact=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
+ function pdfShippedFirst(page,header,products){
+   const parser=root.RS8ReceiptParser;
+   if(!parser||!page.digital||!page.cells?.length)return null;
+   const {item,shipped,units}=header;
+   const body=page.cells.map(c=>({t:String(c.text||'').trim(),x0:Number(c.x0),x1:Number(c.x1),y:Number(c.y),h:Number(c.h)}))
+     .filter(c=>c.t&&[c.x0,c.x1,c.y,c.h].every(Number.isFinite)&&c.h>0&&c.x1>c.x0&&c.y>shipped.y+Math.max(4,shipped.h*.55));
+   const boundary=(shipped.x1+units.x0)/2;
+   const shipLeft=shipped.x0-Math.max(26,shipped.h*4);
+   const unitRight=units.x1+Math.max(36,units.h*6);
+   const zone=c=>c.x0>=boundary-1&&c.x0<unitRight?'unit':c.x0>=shipLeft&&c.x1<=boundary+1?'ship':c.x1<shipLeft?'name':'other';
+   const shipCells=body.filter(c=>zone(c)==='ship'&&/^(?:\d{1,9}|\d{1,3}(?:,\d{3}){1,2})$/.test(c.t));
+   const unitCells=body.filter(c=>zone(c)==='unit'&&/^(?:bx|box(?:es)?|pcs?|pieces?|ea|each)(?:\s*\(\s*\d{1,5}\s*\))?$/i.test(c.t));
+   const anchors=[];
+   const tol=Math.max(1.5,shipped.h*.45);
+   for(const cell of [...shipCells,...unitCells].sort((a,b)=>a.y-b.y||a.x0-b.x0)){
+     let anchor=anchors.find(a=>Math.abs(a.y-cell.y)<=tol);
+     if(!anchor){anchor={y:cell.y,ships:[],units:[]};anchors.push(anchor);}
+     (zone(cell)==='ship'?anchor.ships:anchor.units).push(cell);
+   }
+   if(!anchors.length||anchors.length>250)return null;
+   const results=[];
+   const ignored=/^(?:packing\s+slip|ship\s+(?:from|to)|prepared\s+by|received\s+by|signature|subtotal|total|phone|date|page\s+\d|philippines\b|(?:rs8|redspeed)\s+moto\s+corp\b|(?:brgy|barangay)\b)/i;
+   function nameCandidates(row,next){
+     // Use the following subtitle band only up to the midpoint before the next
+     // row's title. Do not absorb another product or the page footer.
+     const upper=Math.min(next?next.y-Math.max(3,shipped.h*.55):Infinity,row.y+Math.max(19,shipped.h*2.5));
+     const region=body.filter(c=>zone(c)==='name'&&c.y>=row.y-Math.max(2,shipped.h*.35)&&c.y<upper);
+     const groups=[];
+     for(const c of region.sort((a,b)=>a.y-b.y||a.x0-b.x0)){
+       let g=groups.find(x=>Math.abs(x.y-c.y)<=.12);
+       if(!g){g={y:c.y,cells:[]};groups.push(g);}g.cells.push(c);
+     }
+     const names=[];
+     for(const g of groups){
+       const cells=g.cells.sort((a,b)=>a.x0-b.x0);
+       // Independently emitted strings that overlap on the same baseline must
+       // not be concatenated into a fabricated product description.
+       const overlap=cells.some((c,i)=>i>0&&c.x0<cells[i-1].x1-1);
+       const texts=overlap?cells.map(c=>c.t):[cells.map(c=>c.t).join(' ')];
+       for(const value of texts){
+         const name=value.replace(/\s+/g,' ').trim();
+         if(name.length>=5&&/[A-Za-z]{2}/.test(name)&&!ignored.test(name)&&!/^\d+\s+of\s+\d+$/i.test(name))names.push(name);
+       }
+     }
+     return names;
+   }
+   for(let i=0;i<anchors.length;i++){
+     const row=anchors[i],names=nameCandidates(row,anchors[i+1]);
+     const repeats=names.filter((n,index)=>names.findIndex(x=>pdfExact(x)===pdfExact(n))!==index);
+     const exact=names.map(name=>({name,matches:products.filter(p=>p?.id&&p?.name&&pdfExact(p.name)===pdfExact(name))})).filter(x=>x.matches.length===1);
+     const repeatedNames=[...new Set(repeats.map(pdfExact))];
+     const exactIds=[...new Set(exact.map(x=>String(x.matches[0].id)))];
+     let sourceName='',match=null;
+     if(repeatedNames.length===1){
+       sourceName=repeats[0];
+       const matches=products.filter(p=>p?.id&&p?.name&&pdfExact(p.name)===pdfExact(sourceName));
+       if(matches.length===1&&exactIds.every(id=>id===String(matches[0].id)))match=matches[0];
+     }else if(!repeatedNames.length&&exactIds.length===1){
+       sourceName=exact[0].name;match=exact[0].matches[0];
+     }else if(names.length===1)sourceName=names[0];
+     else sourceName=names.at(-1)||'Unreadable product name — printed row '+(i+1);
+     // Even when an exact match was found, a conflicting repeated identity
+     // requires the operator to select the product manually.
+     if(exactIds.length>1||repeatedNames.length>1)match=null;
+     const q= row.ships.length===1?numeric(row.ships[0].t):null;
+     const unitText=row.units.length===1?row.units[0].t:'';
+     const isBox=/^(?:bx|box)/i.test(unitText);
+     const isPcs=/^(?:pcs?|pieces?|ea|each)$/i.test(unitText);
+     const factorText=body.filter(c=>zone(c)==='unit'&&Math.abs(c.y-row.y)<=tol).sort((a,b)=>a.x0-b.x0).map(c=>c.t).join(' ');
+     const factorMatch=factorText.match(/^(?:bx|box(?:es)?)\s*\(\s*([1-9]\d{0,4})\s*\)$/i);
+     const factor=isPcs?1:isBox&&factorMatch?numeric(factorMatch[1]):null;
+     const unit=isPcs?'pcs':isBox?'box':'';
+     results.push({productId:match?String(match.id):'',sourceName,qty:q,unit,factor,extractedFactor:factor,
+       productNeedsReview:!match,quantityNeedsReview:q===null,sourceReliability:'pdf-shipped-first-review',
+       suggestions:match?[]:parser.suggestProducts(sourceName,products,5),
+       sourceText:('ORIGINAL ITEM:\n'+names.join('\n')+'\nSHIPPED: '+(q===null?'[unreadable — verify original]':q)+'\nUNITS: '+(factorText||'[unreadable]')).slice(0,600)});
+   }
+   return {rows:results,count:anchors.length,uncertain:results.some(r=>!r.productId||r.qty===null||!r.unit||!r.factor)};
+ }
+ function parsePdfPages(pages,products,counter){
+   if(!Array.isArray(pages)||!pages.length)return null;
+   const headers=pages.map(packingPdfHeader);
+   const newLayout=headers.some(h=>h?.kind==='shipped_first')||pages.some(p=>/\bitem\s+shipped\s+units\b/i.test(p.text||''));
+   if(!newLayout&&pages.length===1)return null; // unchanged legacy single-page path
+   // Check printed page numbers whenever present; do not accept a lone
+   // continuation or repeated page as a complete document.
+   const seen=new Set();
+   for(let i=0;i<pages.length;i++){
+     const marks=[...String(pages[i].text||'').matchAll(/^\s*(?:page\s+)?(\d{1,2})\s+of\s+(\d{1,2})\s*$/gim)];
+     for(const m of marks){
+       if(Number(m[1])!==i+1||Number(m[2])!==pages.length||seen.has(Number(m[1])))throw new Error('Packing Slip page numbers do not match the attached PDF. Upload the complete original in order.');
+       seen.add(Number(m[1]));
+     }
+   }
+   const rows=[],countedPages=[],reviewPages=[],pageCounts=[];
+   const references=new Set();
+   for(let i=0;i<pages.length;i++){
+     const page=pages[i],header=headers[i],pageNumber=i+1;
+     const reference=root.RS8ReceiptReference?.extractReference(page.text,'packing_slip');
+     if(reference?.ambiguous)throw new Error('Conflicting Packing Slip references on PDF page '+pageNumber+'.');
+     if(reference?.value)references.add(reference.value);
+     if(references.size>1)throw new Error('Different Packing Slip references found in the PDF. Upload one original document at a time.');
+     let parsed=null,count=0,uncertain=false;
+     if(header?.kind==='shipped_first'){
+       const result=pdfShippedFirst(page,header,products);
+       if(!result?.rows.length)throw new Error('Packing Slip page '+pageNumber+' has no readable Shipped/Units rows. Use the original digital PDF.');
+       parsed=result.rows;count=result.count;uncertain=result.uncertain;
+     }else{
+       // Existing Ordered | Units | Shipped parser remains intact. Invoke it
+       // per page so the printed "1 of N" footer cannot terminate all pages.
+       if(newLayout&&header?.kind!=='ordered_first')throw new Error('Packing Slip table could not be identified on PDF page '+pageNumber+'. Verify all pages of the original.');
+       const old=root.RS8ReceiptParser?.getRows(page.text,products,'packing_slip');
+       if(!old?.rows?.length)throw new Error('No readable Packing Slip rows on PDF page '+pageNumber+'. Verify the complete original.');
+       const independent=counter?.detect(page.words||[],'packing_slip');
+       parsed=old.rows;count=independent?.count||parsed.length;uncertain=!!old.mayBeIncomplete||!independent||independent.confidence!=='high'||count!==parsed.length||!!old.unmatched;
+     }
+     rows.push(...parsed);pageCounts.push(count);countedPages.push(pageNumber);
+     if(uncertain||!page.digital)reviewPages.push(pageNumber);
+   }
+   const count=pageCounts.reduce((sum,n)=>sum+n,0);
+   if(!count||count>250||rows.length>250)throw new Error('Packing Slip exceeds the supported 250 item-line limit.');
+   return {parsed:{rows,unmatched:rows.filter(r=>!r.productId).length,missingQuantities:rows.filter(r=>r.qty===null).length,
+       hadTable:true,detectedCount:rows.length,mayBeIncomplete:reviewPages.length>0,source:'packing-pdf-pages'},
+     count:{count,type:'packing_slip',basis:'Shipped / Units rows across all PDF pages',confidence:reviewPages.length?'review':'high'},countedPages,reviewPages,pageCounts};
+ }
+
+ root.RS8ReceiptSpatial={parseWords,wordsFromResult,parsePdfPages};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptSpatial;
 })(typeof window!=='undefined'?window:globalThis);

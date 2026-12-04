@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.28
+# RS8 Inventory Control v7.29
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -120,3 +120,7 @@ Reserve space for the Open action and keep the label and arrow on one line, incl
 ## v7.28 — Inventory Adjustment table spacing
 
 Use a 6px gap between Short/Over badges and matching variance lines. Replace the ineffective desktop `:not(.mobile-cards)` selector (the shared script adds this class at all widths) with the existing 920px mobile breakpoint. Fixed desktop column widths reserve compact Status and Actions cells while the description receives remaining width. Preserve mobile card layout and the single-line Open action. UI only; no database migration or inventory reset.
+
+## v7.29 — Multi-page Packing Slip PDF extraction
+
+Receiving and Releasing share the same scanner. The new digital `Item | Shipped | Units` layout is read from the original PDF text cells and column positions; duplicated titles/subtitles are not counted as extra items. Separate baselines recover repeated descriptions even under overlapping page headers. Only quantities in Shipped are used, and ambiguous or unmatched items stay in review. Existing `Item | Ordered | Units | Shipped` single-page behavior is preserved; multi-page slips are parsed per page. Conflicting references, inconsistent printed page numbers, unreadable new-layout pages and oversized line counts are rejected. All existing item, quantity, packaging, original-document, duplicate and stock checks remain unchanged. This change targets original digital PDFs; visually overlapped flattened photos/scans still require readable source or manual verification. No database upgrade or reset. Tests use synthetic positional fixtures, not uploaded company documents.
