@@ -24,6 +24,18 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.deepEqual(calls,[ids[0]]);assert.equal(recovered.countReview,true);assert.equal(recovered.proofId,'first');
  const review=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:conflicting,proof_id:'recount'})});
  assert.equal(review.countReview,true);assert.equal(review.parsed.rows.length,2);assert.equal(review.countMismatches[0].declared,3);assert.equal(review.proofId,'recount');
+ // PDF source evidence can reconcile the AI's self-reported count, but
+ // neither an image nor a mere equal total can clear the recount.
+ calls=[];let weakCalls=0;
+ const digitalConflict=result(2);digitalConflict.count_mismatches=[{page:1,declared:1,extracted:2}];digitalConflict.needs_review=1;
+ const pdfOk=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,readIndependent:async()=>({pageCounts:[2,0],total:2,matches:true}),readEvidence:async()=>{weakCalls++;return [1,null]}}),send:async fd=>{calls.push(fd.get('model'));return {result:digitalConflict,proof_id:'pdf-proof'}}});
+ assert.deepEqual(calls,[ids[0]]);assert.equal(weakCalls,0);assert.equal(pdfOk.countReview,false);assert.equal(pdfOk.pdfCountReconciled,true);assert.equal(pdfOk.count.count,2);assert.equal(pdfOk.proofId,'pdf-proof');
+ const pdfWrong=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,readIndependent:async()=>({pageCounts:[2,0],total:2,matches:false})}),send:async()=>({result:digitalConflict})});
+ assert.equal(pdfWrong.countReview,true);assert.equal(pdfWrong.pdfCountReconciled,false);
+ const pdfUnknown=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,readIndependent:async()=>null,readEvidence:async()=>[2,null]}),send:async()=>({result:digitalConflict})});
+ assert.equal(pdfUnknown.countReview,true);
+ const missingRow=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,readIndependent:async()=>({pageCounts:[3,0],total:3,matches:false})}),send:async()=>({result:digitalConflict})});
+ assert.equal(missingRow.countReview,true);assert.equal(missingRow.count.count,3);
  const unresolved=result();unresolved.rows[0].qty=null;unresolved.rows[0].name='Unknown Part';unresolved.needs_review=1;
  calls=[];
  const y=await ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));return {result:unresolved}}});

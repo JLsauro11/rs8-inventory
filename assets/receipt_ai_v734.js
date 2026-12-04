@@ -95,7 +95,9 @@
            check();
          }
          if((pdfVerification||reader?.readEvidence)&&Array.isArray(result.page_counts)&&result.page_counts.length===number){
-           const evidence=pdfVerification?.pageCounts||await reader.readEvidence(result.type);check();
+           let evidence=pdfVerification?.pageCounts;
+           if(!evidence){try{evidence=await reader.readEvidence(result.type);}catch(_){evidence=[];}}
+           evidence=Array.isArray(evidence)?evidence:[];check();
            let adjusted=result.row_count;
            for(let i=0;i<number;i++)if(Number.isSafeInteger(evidence[i])&&(pdfVerification?evidence[i]>=0:evidence[i]>0)&&evidence[i]!==result.page_counts[i]){
              adjusted+=evidence[i]-result.page_counts[i];independentMismatch=true;

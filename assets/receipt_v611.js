@@ -913,6 +913,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if(ocr.value.trim()){if(metadata)metadata.hidden=false;fillDocumentReference(ocr.value+"\n"+referenceSupplement);fillDocumentDate(ocr.value+"\n"+referenceSupplement);}
     fillShipToCustomer();
     const printedCamera=detectedTemplate?.variant==='printed_delivery'&&sourceMethod==='camera';
+    // Restore AI extracted items resets a previously edited verified count.
+    if(aiDraft.pdfCountReconciled)countManuallyEdited=false;
     const parsed=aiDraft.parsed;
     const rows=parsed.rows;
     detectedRowCount=rows.length;
@@ -942,6 +944,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(countAttest){countAttest.disabled=true;countAttest.checked=false;}
       if(docLineCount&&!countManuallyEdited)docLineCount.value=sourceCount?String(sourceCount):'';
       if(countSource&&!countManuallyEdited){
+        if(aiDraft.pdfCountReconciled)countSource.hidden=false;
         countSource.textContent=reliableColumn?columnDraft.basis+'. Confirm the count and all pages against the original.':'AI estimated product row count. Confirm against the original.';
       }
     }

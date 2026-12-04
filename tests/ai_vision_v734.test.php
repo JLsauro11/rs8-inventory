@@ -74,7 +74,20 @@ try{
  $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'upload',$mismatch);
  rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
  $_POST['receipt_ai_count_verified']='yes';rs8_ai_assert_proof($file,'packing_slip');
- unset($_POST['receipt_ai_count_verified']);$_POST['receipt_ai_proof_id']=$cleanId;
+ unset($_POST['receipt_ai_count_verified']);
+ // PDF-only path: same authenticated original, extraction count and final
+ // page/count confirmation. A photo proof or different count cannot use it.
+ $_POST['receipt_ai_pdf_count_verified']='1';
+ $_POST['receipt_document_line_count']='1';
+ $_POST['receipt_pages_verified']='yes';
+ rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
+ $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'upload',$mismatch,true);
+ rs8_ai_assert_proof($file,'packing_slip');
+ $_POST['receipt_document_line_count']='2';rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
+ $_POST['receipt_document_line_count']='1';unset($_POST['receipt_pages_verified']);rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
+ $_POST['receipt_pages_verified']='yes';$_POST['receipt_ai_pdf_count_verified']='2';rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
+ unset($_POST['receipt_ai_pdf_count_verified'],$_POST['receipt_document_line_count'],$_POST['receipt_pages_verified']);
+ $_POST['receipt_ai_proof_id']=$cleanId;
  rs8_ai_assert_proof($file,'packing_slip');
  rs8_ai_cache_put($sha,'upload',$mismatch);check(rs8_ai_cache_get($sha,'upload',2)===null,'uncertain result not cached');
  $_POST['receipt_ocr_snapshot'].=' altered';rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));

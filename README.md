@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.39
+# RS8 Inventory Control v7.40
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -173,3 +173,7 @@ Normalize explicit PC/PCS/piece/pieces and BOX/boxes/BX aliases regardless of ca
 ## v7.39 — Quota-efficient first usable AI extraction
 
 The shared Receiving/Releasing extraction router stops at the first usable AI response after structural, page-coverage, template and reference validation and at least one readable product name. Missing quantities, units, unmatched products and item-count discrepancies remain in the existing operator review and reconciliation flow instead of automatically invoking another model. No automatic multi-model verification. Unavailable/exhausted models are skipped using the existing shared quota status; actual provider errors and unusable results fall through to the next ready model. Every new upload checks quota status again and returns to the preferred model after it becomes ready. Single-request extraction failures do not retry the same model; the existing bounded Groq PDF batch continuation/cooldown retry is retained. Cache, explicit scan again, server scan proof and existing inventory validations remain unchanged. No migration/reset. Local counters are conservative and actual provider limits may differ; provider 429 cooldown behavior is unchanged.
+
+## v7.40 — Independent digital PDF count reconciliation
+
+After a successful AI extraction, original embedded PDF text coordinates are used to compare page-by-page product rows, with exact normalized names and quantities (and printed unit/factor for Packing Slips). A disagreement in the AI's self-reported row count is reconciled only when all independently parsed source rows match, including verified header-only Packing Slip continuations. Digital Sales Invoice Quantity rows are supported; totals-only pages require strict summary text and no image/form operators. Uncertain pages, names, units, counts, images and unavailable local evidence retain manual review. No OCR fallback, no extra AI call, no hardcoded document data. The browser verifies the PDF; the server binds the confirmed count to the authenticated original-file scan proof, and the operator's final confirmation explicitly covers the product-line count. Editing a reconciled count restores manual recount; adding/removing rows cannot silently alter the PDF-verified count. All existing product, quantity, warehouse, page, stock and duplicate checks remain. No migration/reset.
