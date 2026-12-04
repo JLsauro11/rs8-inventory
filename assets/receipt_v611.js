@@ -907,6 +907,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(sourceCount && sourceCount!==rows.length)issues.push(`${sourceCount} table-anchored rows versus ${rows.length} OCR review rows`);
       if(parsed.unmatched)issues.push(`${parsed.unmatched} product name(s) need a verified master match`);
       if(parsed.missingQuantities)issues.push(`${parsed.missingQuantities} quantity value(s) need manual verification`);
+      if(parsed.missingUnits)issues.push(`${parsed.missingUnits} unit value(s) need manual BOX / PCS verification`);
       if(!ref.value.trim()||(docType.value==='invoice'&&!invoiceReferenceValid(ref.value)))issues.push('Official Invoice prefix or numeric suffix not confirmed');
       if(issues.length){
         showQuality({level:'review',headline:'Photo usable; OCR values still need review',
@@ -1316,6 +1317,7 @@ document.addEventListener('DOMContentLoaded', () => {
       templateApproved=true;detectedTemplate=output.template;aiScanAccepted=true;
       qualityNotice='Extracted using '+aiEngine.label(output.model)+(output.cached?' (cached identical file)':'')+'. '+r.page_count+' page(s); '+r.row_count+' product line(s). Verify all items, quantities, units and pages.';
       if(output.countReview)qualityNotice+=' Item count discrepancy: recount the original, reconcile every row and confirm the total before Apply.';
+      if(output.parsed.missingUnits)qualityNotice+=' '+output.parsed.missingUnits+' item unit(s) need manual BOX / PCS verification.';
       showComparison(aiEngine.label(output.model)+(output.cached?' · cached result':' · AI Vision'),qualityNotice);
       fillDocumentReference(ocr.value);fillDocumentDate(ocr.value);parseText();
       if(!uploadDate?.value)status('Document recognized. Date could not be verified automatically. Enter the exact original date in the unlocked field and confirm it.');

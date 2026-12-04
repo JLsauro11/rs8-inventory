@@ -27,6 +27,15 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  const unresolved=result();unresolved.rows[0].qty=null;unresolved.rows[0].name='Unknown Part';unresolved.needs_review=1;
  const y=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:unresolved})});
  assert.equal(y.parsed.rows[0].qty,null);assert.equal(y.parsed.rows[0].productId,'');assert.equal(y.parsed.rows[0].quantityNeedsReview,true);
+ const unitUnknown=result();unitUnknown.rows[0].unit='';unitUnknown.rows[0].factor=null;unitUnknown.rows[0].unit_needs_review=true;unitUnknown.needs_review=1;
+ const unitReview=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:unitUnknown})});
+ assert.equal(unitReview.parsed.rows[0].productId,'1');assert.equal(unitReview.parsed.rows[0].qty,110);
+ assert.equal(unitReview.parsed.rows[0].unit,'');assert.equal(unitReview.parsed.rows[0].unitNeedsReview,true);assert.equal(unitReview.parsed.missingUnits,1);
+ const invoiceUnknown={...unitUnknown,type:'invoice',variant:'invoice',reference:'INV-RS8-123456',text:'Sales Invoice\nINV-RS8-123456\n11/12/2026\nQuantity Item\n110 Example Part A\n200 Example Part B'};
+ const inv=ai.format(invoiceUnknown,products,'upload',{inspect:()=>({allowed:true,type:'invoice',variant:'invoice'})});
+ assert.equal(inv.parsed.rows[0].unitNeedsReview,true);
+ const invoiceNoUnit={...invoiceUnknown,rows:invoiceUnknown.rows.map((r,i)=>i===0?{...r,unit_needs_review:false}:r)};
+ assert.equal(ai.format(invoiceNoUnit,products,'upload',{inspect:()=>({allowed:true,type:'invoice',variant:'invoice'})}).parsed.rows[0].unitNeedsReview,false);
  const repeat=result();repeat.rows[1]={...repeat.rows[0]};assert.equal(ai.format(repeat,products,'upload',w.RS8ReceiptTemplates).parsed.rows.length,2);
  let renders=0,destroyed=0;
  const z=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,renderPage:async()=>{renders++;throw Error('Native PDF must not render')},destroy:async()=>{destroyed++}}),send:async fd=>{assert.equal(fd.get('document'),pdf);assert.equal(fd.get('page_count'),'2');assert.equal(fd.has('page_1'),false);return {result:result(2),cached:true}}});

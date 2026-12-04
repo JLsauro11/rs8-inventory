@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.37
+# RS8 Inventory Control v7.38
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -165,3 +165,7 @@ Recognizes complete SO sales-order header numbers near the matching official IF 
 ## v7.37 — AI item-count discrepancy review
 
 A bounded item-count disagreement no longer discards readable rows when every source page and document identity pass validation. Other available models are tried first. If all consistent attempts fail, the best reviewable draft requires an explicit original-document recount, confirmation, and matching verified rows before posting or saving a pending product request. Missing/unknown pages, empty item pages, malformed quantities, and invalid references remain rejected. No invented rows, no caching of mismatched results, and no silent non-AI fallback. Each new result has its own authenticated scan proof; prior strictly matched proof remains compatible. Error summaries include all attempted models. Existing quota and stock rules retained. No migration or reset.
+
+## v7.38 — AI unit and integer formatting compatibility
+
+Normalize explicit PC/PCS/piece/pieces and BOX/boxes/BX aliases regardless of case and harmless trailing period. Unknown or ambiguous units remain blank, requiring a manual BOX/PCS selection instead of discarding the entire otherwise reviewable document. Preserve existing no-printed-unit invoice category suggestion; an explicit unknown invoice unit may not use that suggestion. Exact positive integer strings and correctly comma-grouped thousands are accepted for row quantities/factors without rounding, changing values or loosening page/count checks. Malformed quantities still fail validation. No extra request for normalization, no hardcoded document data, and existing inventory and reconciliation safeguards remain. No migration or reset.

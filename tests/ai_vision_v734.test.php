@@ -25,7 +25,45 @@ try{
  $bad=$p1;$bad['rows']=[];rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$bad,$p2]],1,2,2,'upload'));
  $bad=$p1;$bad['row_count']=251;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$bad,$p2]],1,2,2,'upload'));
  $bad=$p2;$bad['row_count']=1;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1,$bad]],1,2,2,'upload'));
- $bad=$p1;$bad['rows'][0]['qty']='110';rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$bad,$p2]],1,2,2,'upload'));
+ // Explicit equivalent unit aliases must survive the actual server parser.
+ foreach(['pc','PC','pcs','PCS.',' piece ','PIECES','pc.'] as $alias){
+   $v=$p1;$v['rows'][0]['unit']=$alias;$v['rows'][0]['factor']='1';
+   $r=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$v,$p2]],1,2,2,'upload'),2,'upload');
+   check($r['rows'][0]['unit']==='pcs'&&$r['rows'][0]['factor']===1&&$r['needs_review']===0,'pcs alias '.$alias);
+ }
+ foreach(['BOX','Boxes','bx.'] as $alias){
+   $v=$p1;$v['rows'][0]['unit']=$alias;$v['rows'][0]['factor']='12';
+   $r=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$v,$p2]],1,2,2,'upload'),2,'upload');
+   check($r['rows'][0]['unit']==='box'&&$r['rows'][0]['factor']===12&&$r['needs_review']===0,'box alias '.$alias);
+ }
+ foreach(['SET','PAIR','PACK','carton','pc/box','12 pcs',null,['pc']] as $alias){
+   $v=$p1;$v['rows'][0]['unit']=$alias;$v['rows'][0]['factor']=12;
+   $r=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$v,$p2]],1,2,2,'upload'),2,'upload');
+   check($r['rows'][0]['unit']===''&&$r['rows'][0]['factor']===null&&$r['rows'][0]['unit_needs_review']&&$r['needs_review']>0,'unknown unit must stay unassigned');
+ }
+ check(rs8_ai_unit('','invoice')===['unit'=>'','unit_needs_review'=>false],'invoice no printed unit retains category suggestion');
+ check(rs8_ai_unit('SET','invoice')===['unit'=>'','unit_needs_review'=>true],'explicit unknown invoice unit requires manual selection');
+ $bad=$p1;$bad['rows'][0]['qty']='110';$v=rs8_ai_validate_pages(['pages'=>[$bad,$p2]],1,2,2,'upload');
+ check($v[0]['rows'][0]['qty']===110,'exact integer string');
+ foreach(['1,19','110.5','1e2','-110','110 PCS',0,-1,1.5,1000000000] as $invalid){
+   $bad=$p1;$bad['rows'][0]['qty']=$invalid;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$bad,$p2]],1,2,2,'upload'));
+ }
+ // Screenshot-derived simulated AI response: ten physical rows, pc as printed.
+ // These are test fixtures only, never used by production extraction.
+ $sample=$p1;$sample['printed_total']=1;$sample['text']="Packing Slip\nIF005227\nTO-RS8-000478\n11/12/2026\nItem Shipped Units";
+ $names=['1000rpm Beat Fi','1200rpm Beat Fi','1200rpm Pcx/Adv','1000rpm Mio','1500rpm Mio','1000rpm N-Max / Aerox / M3','1200rpm N-Max / Aerox / M3','1500rpm N-Max / Aerox / M3','1800rpm N-Max / Aerox / M3','1200rpm Xmax'];
+ $quantities=[110,110,'1,190',550,550,'1,656','1,430','1,430',220,33];
+ $sample['rows']=[];
+ foreach($names as $i=>$name){
+   $name='Rs8 Center Spring '.$name;$sample['text'].="\n".$name.' '.$quantities[$i]." pc\n".$name;
+   $sample['rows'][]=['name'=>$name,'qty'=>$quantities[$i],'unit'=>'pc','factor'=>'1'];
+ }
+ $sample['row_count']=count($sample['rows']);$sample['text'].="\n1 of 1";
+ $decoded=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$sample]],1,1,1,'upload'),1,'upload');
+ check($decoded['row_count']===10&&array_sum(array_column($decoded['rows'],'qty'))===7279&&$decoded['needs_review']===0&&$decoded['rows'][0]['qty']===110,'IF005227 simulated PC units, all ten rows and exact quantity');
+ foreach($decoded['rows'] as $row)check($row['unit']==='pcs'&&$row['factor']===1,'no box multiplication');
+ rs8_ai_cache_put(hash('sha256','review-unit'),'upload',$r);
+ check(rs8_ai_cache_get(hash('sha256','review-unit'),'upload',2)===null,'unknown-unit result must not be cached');
  $bad=$p2;$bad['printed_page']=1;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1,$bad]],1,2,2,'upload'));
  $bad=$p2;$bad['kind']='unknown';rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1,$bad]],1,2,2,'upload'));
  $mixed=$pages;$mixed[1]['reference']='IF005228';rejects(fn()=>rs8_ai_merge($mixed,2,'upload'));

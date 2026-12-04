@@ -30,11 +30,11 @@
      const unit=['box','pcs'].includes(row.unit)?row.unit:'';
      const factor=unit==='pcs'?1:unit==='box'&&Number.isSafeInteger(row.factor)&&row.factor>0&&row.factor<=99999?row.factor:null;
      return {sourceName:name||'',productId:product?String(product.id):'',qty,unit,factor,extractedFactor:factor,
-       quantityNeedsReview:qty===null,unitNeedsReview:result.type==='packing_slip'&&!unit,
+       quantityNeedsReview:qty===null,unitNeedsReview:!!row.unit_needs_review||(result.type==='packing_slip'&&!unit),
        productNeedsReview:!product,suggestions:product||!name?[]:root.RS8ReceiptParser?.suggestProducts(name,products,5)||[],
        sourceReliability:'ai-vision-review',sourceText:'Page '+row.page+' · '+(name||'[Unreadable item '+(i+1)+']')+' · '+(qty===null?'[Verify quantity]':qty)+' '+unit};
    });
-   const parsed={rows,detectedCount:rows.length,unmatched:rows.filter(r=>!r.productId).length,missingQuantities:rows.filter(r=>r.qty===null).length,mayBeIncomplete:!!result.needs_review,source:'ai-vision'};
+   const parsed={rows,detectedCount:rows.length,unmatched:rows.filter(r=>!r.productId).length,missingQuantities:rows.filter(r=>r.qty===null).length,missingUnits:rows.filter(r=>r.unitNeedsReview).length,mayBeIncomplete:!!result.needs_review,source:'ai-vision'};
    return {template,parsed,count:{count:result.row_count,type:result.type,basis:'AI physical product rows across '+result.page_count+' page(s)',confidence:'review'}};
  }
  async function extract(file,{csrf,source='upload',products=[],openPdf,progress=()=>{},force=false,alive=()=>true,
