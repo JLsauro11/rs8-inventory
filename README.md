@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.58
+# RS8 Inventory Control v7.59
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -249,3 +249,7 @@ Gemini or another configured model can return the leading printed # in the struc
 ## v7.58 — Single-image scanning with printed-page review
 
 A validated JPEG, PNG or WebP is one physical attached image, whether uploaded or captured by Take Photo. The original printed page marker (e.g. 1 of 2) is retained separately, rather than being compared to the attached page count as if it were a PDF. Both Gemini and Groq receive image-specific instructions. The scanner returns readable rows and the original printed numbering as a review warning instead of rejecting a valid image solely for that numbering. If the original has multiple pages, the operator must compare with the complete original, enter/attest the complete product-line count, and confirm all pages before posting or saving an intake draft. If other pages contain items, upload the complete PDF. This is not permission to post separate pages of the same reference or ignore missing rows; duplicate controls and inventory verification are unchanged. The server-bound image scan proof independently requires count and page attestations and cannot use the PDF-only count bypass. Image review results are not cached as complete. PDF attachment count, printed page checks, identity and all item validation remain strict. No quota, model priority, database or stock changes.
+
+## v7.59 — Remove false recount warnings on single images
+
+A JPG, PNG, WebP or Take Photo extraction with printed continuation numbering now follows the standard item review flow. If the model's declared product-row count agrees with its extracted rows, the shared Receiving/Releasing widget fills the Total lines on document field normally, hides the extra count-attestation panel and removes the duplicate printed-page warning. Printed numbering remains in authenticated scan metadata. A concise scan status reminds the operator to compare against the complete original and upload the complete PDF if other pages contain products. The normal final all-items/pages verification remains required on the server for these image proofs. Actual row-count discrepancies still require the separate manual recount and confirmation; image proofs cannot use the PDF-only count exception. Uncertain multi-page image results remain excluded from the shared cache. Strict PDF page validation, duplicate controls, inventory posting, model rotation and quotas are unchanged. No migration or inventory reset. Live hosting and API verification pending.

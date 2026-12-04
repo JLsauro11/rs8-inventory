@@ -173,7 +173,8 @@
          }
          const countMismatches=Array.isArray(result.count_mismatches)?result.count_mismatches:[];
          const pdfCountReconciled=countMismatches.length>0&&pdfVerification?.matches===true&&!independentMismatch&&pdfVerification.total===result.row_count;
-         const countReview=!!imagePageReview||independentMismatch||(countMismatches.length>0&&!pdfCountReconciled);
+         // The image's printed page number does not imply a row-count disagreement.
+         const countReview=independentMismatch||(countMismatches.length>0&&!pdfCountReconciled);
          if(pdfCountReconciled)prepared.count={...prepared.count,count:pdfVerification.total,basis:'Verified against original digital PDF product rows',confidence:'high'};
          const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,pdfCountReconciled,imagePageReview,verifiedHeaderPages:reclassifiedHeaders,proofId:response.proof_id||''};
          // One usable extraction per upload. Page coverage, template and

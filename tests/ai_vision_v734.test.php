@@ -66,7 +66,7 @@ try{
  $firstOnly=$invoiceMarker;$firstOnly['printed_total']=2;$firstOnly['text']=str_replace('1 of 1','1 of 2',$firstOnly['text']);
  foreach(['upload','camera'] as $source){
    $imageResult=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$firstOnly]],1,1,1,$source,true),1,$source);
-   check($imageResult['page_count']===1&&$imageResult['row_count']===1&&$imageResult['reference']==='INV-RDSPD-000123'&&$imageResult['image_page_review']===['page'=>1,'total'=>2]&&$imageResult['needs_review']>0,'single image scans and requires original comparison');
+   check($imageResult['page_count']===1&&$imageResult['row_count']===1&&$imageResult['reference']==='INV-RDSPD-000123'&&$imageResult['image_page_review']===['page'=>1,'total'=>2]&&$imageResult['needs_review']===0,'single image scans without a false count-review flag');
    rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$firstOnly]],1,1,1,$source)); // same data as a truncated PDF
  }
  $missingMeta=$firstOnly;$missingMeta['printed_page']=$missingMeta['printed_total']=null;
@@ -167,9 +167,17 @@ try{
  $_POST['receipt_ocr_snapshot']=$imageResult['text'];
  $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'camera',$imageResult);
  rejects(fn()=>rs8_ai_assert_proof($file,'invoice'));
- $_POST['receipt_pages_verified']='yes';
- $_POST['receipt_ai_pdf_count_verified']='1';$_POST['receipt_document_line_count']='1';
- rejects(fn()=>rs8_ai_assert_proof($file,'invoice')); // cannot bypass image recount with PDF proof
+ // A clean image count uses only the existing final all-items/pages confirmation.
+ $_POST['receipt_document_line_count']='1';
+ $_POST['receipt_pages_verified']='yes';rs8_ai_assert_proof($file,'invoice');
+ // A real discrepancy on an image must still require a manual recount,
+ // and cannot use the PDF count bypass.
+ $imageConflict=$firstOnly;$imageConflict['row_count']=2;
+ $imageMismatch=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$imageConflict]],1,1,1,'camera',true),1,'camera');
+ check($imageMismatch['needs_review']>0&&count($imageMismatch['count_mismatches'])===1,'actual image count discrepancy retained');
+ $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'camera',$imageMismatch);
+ $_POST['receipt_ai_pdf_count_verified']='1';
+ rejects(fn()=>rs8_ai_assert_proof($file,'invoice'));
  $_POST['receipt_ai_count_verified']='yes';unset($_POST['receipt_pages_verified']);
  rejects(fn()=>rs8_ai_assert_proof($file,'invoice'));
  $_POST['receipt_pages_verified']='yes';rs8_ai_assert_proof($file,'invoice');

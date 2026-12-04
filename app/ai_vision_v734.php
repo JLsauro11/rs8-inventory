@@ -553,8 +553,8 @@ function rs8_ai_merge(array $pages,int $total,string $source): array {
     $result=['type'=>$type,'variant'=>$variant,'reference'=>$ref,'text'=>$text,'rows'=>$rows,'page_count'=>$total,'row_count'=>count($rows),'needs_review'=>$needsReview+count($countMismatches),'page_counts'=>array_column($pages,'row_count'),'count_mismatches'=>$countMismatches,'reclassified_header_pages'=>$reclassifiedHeaders];
     if(!empty($pages[0]['image_page_review'])){
         if($total!==1)throw new RS8AIError('Invalid image page metadata.','incomplete');
+        // Printed numbering is informational; it is not an item-count discrepancy.
         $result['image_page_review']=$pages[0]['image_page_review'];
-        $result['needs_review']++;
     }
     return $result;
 }
@@ -597,7 +597,7 @@ function rs8_ai_grant_proof(string $sha,string $source,array $result,bool $isPdf
     $textHash=hash('sha256',$result['text']);
     // Different model results can have identical transcriptions.
     $proofId=bin2hex(random_bytes(16));
-    $proofs[$sha.':'.$textHash.':'.$proofId]=['expires'=>$now+28800,'type'=>$result['type'],'reference'=>$result['reference'],'source'=>$source,'text_hash'=>$textHash,'count_review'=>!empty($result['count_mismatches'])||!empty($result['image_page_review']),'image_page_review'=>!empty($result['image_page_review']),'pdf_row_count'=>$isPdf?(int)($result['row_count']??0):0,'header_review'=>!empty($result['reclassified_header_pages'])];
+    $proofs[$sha.':'.$textHash.':'.$proofId]=['expires'=>$now+28800,'type'=>$result['type'],'reference'=>$result['reference'],'source'=>$source,'text_hash'=>$textHash,'count_review'=>!empty($result['count_mismatches']),'image_page_review'=>!empty($result['image_page_review']),'pdf_row_count'=>$isPdf?(int)($result['row_count']??0):0,'header_review'=>!empty($result['reclassified_header_pages'])];
     $_SESSION['rs8_ai_proofs']=array_slice($proofs,-30,null,true);
     return $proofId;
 }
@@ -614,7 +614,10 @@ function rs8_ai_assert_proof(string $path,string $type): void {
         throw new RuntimeException('AI Vision verification is missing or expired for this original file. Re-scan it before saving.');
     if(!empty($p['header_review'])&&((int)($p['pdf_row_count']??0)<1||($_POST['receipt_pages_verified']??'')!=='yes'))
         throw new RuntimeException('Confirm all original PDF pages, including the header-only continuation, before saving.');
-    if(!empty($p['image_page_review'])&&((int)($p['pdf_row_count']??0)!==0||($_POST['receipt_ai_count_verified']??'')!=='yes'||($_POST['receipt_pages_verified']??'')!=='yes'))
+    // For an image with printed continuation numbering, the normal final
+    // items/pages attestation is required. A real row discrepancy still
+    // independently requires the existing count-review confirmation below.
+    if(!empty($p['image_page_review'])&&((int)($p['pdf_row_count']??0)!==0||($_POST['receipt_pages_verified']??'')!=='yes'))
         throw new RuntimeException('The image is one printed page of a multi-page document. Verify the complete original and confirm all product lines and pages before saving.');
     if(!empty($p['count_review'])&&($_POST['receipt_ai_count_verified']??'')!=='yes'){
         // Browser PDF corroboration is not server-side PDF parsing. Bind the

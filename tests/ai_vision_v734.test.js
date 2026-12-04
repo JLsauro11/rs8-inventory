@@ -236,20 +236,33 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
    const accepted=await ai.extract(image,{...opts,source,send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('source'),source);return {result:decoratedInvoice}}});
    assert.deepEqual(calls,[ids[0]]);assert.equal(accepted.result.reference,'INV-RDSPD-000123');assert.equal(accepted.parsed.rows.length,2);
  }
- const imageFromMulti={...decoratedInvoice,text:decoratedInvoice.text.replace('1 of 1','1 of 2'),image_page_review:{page:1,total:2},needs_review:1};
+ const imageFromMulti={...decoratedInvoice,text:decoratedInvoice.text.replace('1 of 1','1 of 2'),image_page_review:{page:1,total:2},needs_review:0};
  for(const source of ['upload','camera']){
    calls=[];
    const scanned=await ai.extract(image,{...opts,source,send:async fd=>{
      calls.push(fd.get('model'));assert.equal(fd.get('page_count'),'1');return {result:imageFromMulti,proof_id:'image-review'};
    }});
    assert.deepEqual(calls,[ids[0]]);assert.equal(scanned.result.page_count,1);
-   assert.deepEqual(scanned.imagePageReview,{page:1,total:2});assert.equal(scanned.countReview,true);assert.equal(scanned.pdfCountReconciled,false);
+   assert.deepEqual(scanned.imagePageReview,{page:1,total:2});assert.equal(scanned.countReview,false);assert.equal(scanned.pdfCountReconciled,false);assert.equal(scanned.count.count,2);
    assert.equal(scanned.parsed.rows.length,2);assert.equal(scanned.proofId,'image-review');
  }
  await assert.rejects(()=>ai.extract(pdf,{...opts,openPdf:async()=>({numPages:1}),send:async()=>({result:imageFromMulti})}),/Invalid image printed-page metadata/);
  await assert.rejects(()=>ai.extract(image,{...opts,send:async()=>({result:{...imageFromMulti,image_page_review:{page:3,total:2}}})}),/Invalid image printed-page metadata/);
  assert.match(widget,/incompletePages=isPhoto&&!imagePageReview/);
- assert.match(widget,/if\(imagePageReview\)details\.push/);
+ assert.match(widget,/pageWarning\.hidden=!incompletePages;/);
+ const imageMismatch=await ai.extract(image,{...opts,send:async()=>({result:{...imageFromMulti,needs_review:1,count_mismatches:[{page:1,declared:3,extracted:2}]}})});
+ assert.equal(imageMismatch.countReview,true);assert.equal(imageMismatch.countMismatches[0].declared,3);
+ // Exercise the actual shared widget count-panel branch for the clean
+ // eleven-row image in the reported scenario and a real discrepancy.
+ const panelStart=widget.indexOf('    if(countReviewRequired()){\n      countManuallyEdited=false;');
+ const panelEnd=widget.indexOf('    // Separate photo readability',panelStart);
+ assert.equal(panelStart>=0&&panelEnd>panelStart,true);
+ const runPanel=new Function('countReviewRequired','aiDraft','docLineCount','countReviewPanel','countAttest','countReviewDetail','countSource','sourceCount','reliableColumn','columnDraft','countManuallyEdited',widget.slice(panelStart,panelEnd));
+ const input={value:''},panel={hidden:false},attest={checked:true,disabled:false},detail={},countSource={};
+ runPanel(()=>false,{pdfCountReconciled:false},input,panel,attest,detail,countSource,11,false,null,false);
+ assert.equal(input.value,'11');assert.equal(panel.hidden,true);assert.equal(attest.disabled,true);
+ runPanel(()=>true,{countMismatches:[{page:1,declared:12,extracted:11}]},input,panel,attest,detail,countSource,11,false,null,false);
+ assert.equal(input.value,'');assert.equal(panel.hidden,false);assert.equal(attest.disabled,false);assert.match(detail.textContent,/AI counted 12, extracted 11/);
  const repeat=result();repeat.rows[1]={...repeat.rows[0]};assert.equal(ai.format(repeat,products,'upload',w.RS8ReceiptTemplates).parsed.rows.length,2);
  let renders=0,destroyed=0;
  const z=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,renderPage:async()=>{renders++;throw Error('Native PDF must not render')},destroy:async()=>{destroyed++}}),send:async fd=>{assert.equal(fd.get('document'),pdf);assert.equal(fd.get('page_count'),'2');assert.equal(fd.has('page_1'),false);return {result:result(2),cached:true}}});
