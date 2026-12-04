@@ -225,7 +225,17 @@ document.addEventListener('DOMContentLoaded', () => {
      }
      return window.RS8ReceiptPdfVerify?.compare(digitalPages,result,products)||null;
    }
-   return {numPages:pdf.numPages,readEvidence,readIndependent,async readPackingDateHeaders(){
+   // readIndependent has already checked repeated text positions and
+   // rendered pixels; the header-only result does not depend on successful
+   // product master matching or on an AI's self-reported count.
+   function verifiedPackingHeaderPages(reference){
+     return digitalPages.flatMap((p,i)=>{
+       if(p.headerOnlyVerified!==true)return [];
+       const ref=window.RS8ReceiptReference?.extractReference(p.text,'packing_slip');
+       return ref?.value===reference&&!ref.ambiguous?[i+1]:[];
+     });
+   }
+   return {numPages:pdf.numPages,readEvidence,readIndependent,verifiedPackingHeaderPages,async readPackingDateHeaders(){
      if(!evidence.length)await readEvidence('packing_slip');
      return evidence.map(words=>window.RS8ReceiptDate?.packingPdfHeaderLines(words)||'').filter(Boolean);
    },async renderPage(n){
@@ -1370,6 +1380,7 @@ document.addEventListener('DOMContentLoaded', () => {
       columnDraft=output.count;columnSignature=ocr.value;
       templateApproved=true;detectedTemplate=output.template;aiScanAccepted=true;
       qualityNotice='Extracted using '+aiEngine.label(output.model)+(output.cached?' (cached identical file)':'')+'. '+r.page_count+' page(s); '+r.row_count+' product line(s). Verify all items, quantities, units and pages.';
+      if(output.verifiedHeaderPages?.length)qualityNotice+=' Header-only continuation verified against original PDF: page(s) '+output.verifiedHeaderPages.join(', ')+'.';
       if(output.pdfCountReconciled)qualityNotice+=' Product-line count reconciled against the original PDF. No separate recount required.';
       if(output.countReview)qualityNotice+=' Item count discrepancy: recount the original, reconcile every row and confirm the total before Apply.';
       if(output.parsed.missingUnits)qualityNotice+=' '+output.parsed.missingUnits+' item unit(s) need manual BOX / PCS verification.';

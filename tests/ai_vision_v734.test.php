@@ -18,6 +18,29 @@ try{
  $p2=['page'=>2,'kind'=>'header_only','document_type'=>'packing_slip','reference'=>'IF005227','printed_page'=>2,'printed_total'=>2,'text'=>"Packing Slip\nIF005227\n2 of 2",'row_count'=>0,'rows'=>[]];
  $pages=rs8_ai_validate_pages(['pages'=>[$p1,$p2]],1,2,2,'upload');$result=rs8_ai_merge($pages,2,'upload');
  check($result['row_count']===1&&$result['page_count']===2&&$result['rows'][0]['qty']===110,'all page coverage and first product');
+ // A real header-only page mislabeled by the model as summary_only.
+ $header=$p2;$header['kind']='summary_only';
+ $header['text']="Packing Slip\nIF005227\nRS8 Moto Corp\nTO-RS8-000478\n11/12/2026\n2 of 2";
+ $p1full=$p1;$p1full['text']="Packing Slip\nIF005227\nRS8 Moto Corp\nTO-RS8-000478\n11/12/2026\nItem Shipped Units\nExample Part A 110 pc\n1 of 2";
+ $corrected=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$p1full,$header]],1,2,2,'upload'),2,'upload');
+ check($corrected['reclassified_header_pages']===[2]&&$corrected['page_counts']===[1,0]&&$corrected['row_count']===1,'mislabeled summary remains zero-row continuation');
+ $unknown=$header;$unknown['document_type']='unknown';$unknown['printed_page']=$unknown['printed_total']=null;
+ $correctedUnknown=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$p1full,$unknown]],1,2,2,'upload'),2,'upload');
+ check($correctedUnknown['reclassified_header_pages']===[2],'visible footer recovers omitted metadata');
+ foreach(["\nItem Shipped Units","\nGrand Total 999","\nQuantity 110","\nInvoice"] as $extra){
+   $invalid=$header;$invalid['text'].=$extra;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1full,$invalid]],1,2,2,'upload'));
+ }
+ $invalid=$header;$invalid['rows']=$p1['rows'];$invalid['row_count']=1;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1full,$invalid]],1,2,2,'upload'));
+ $invalid=$header;$invalid['printed_page']=1;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1full,$invalid]],1,2,2,'upload'));
+ $invalid=$header;$invalid['reference']='IF005228';$invalid['text']=str_replace('IF005227','IF005228',$invalid['text']);
+ rejects(fn()=>rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$p1full,$invalid]],1,2,2,'upload'),2,'upload'));
+ $invalid=$header;$invalid['kind']='unknown';rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1full,$invalid]],1,2,2,'upload'));
+ $invalid=$header;$invalid['printed_page']=$invalid['printed_total']=null;$invalid['text']=str_replace('2 of 2','',$invalid['text']);
+ rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1full,$invalid]],1,2,2,'upload'));
+ $invalid=$header;$invalid['document_type']='invoice';$invalid['reference']='INV-RS8-123456';$invalid['text']="Sales Invoice\nINV-RS8-123456\nGrand Total 100\n2 of 2";
+ $validInvoiceSummary=rs8_ai_validate_pages(['pages'=>[$invalid]],2,1,2,'upload');
+ check($validInvoiceSummary[0]['kind']==='summary_only'&&!$validInvoiceSummary[0]['reclassified_header'],'invoice summaries unchanged');
+
  rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$p1]],1,2,2,'upload'));
  $bad=$p1;$bad['row_count']=2;
  $mismatch=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$bad,$p2]],1,2,2,'upload'),2,'upload');
@@ -71,6 +94,11 @@ try{
  $_SESSION=[];$_POST=['receipt_ocr_snapshot'=>$result['text']];
  $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'upload',$result);rs8_ai_assert_proof($file,'packing_slip');
  $cleanId=$_POST['receipt_ai_proof_id'];
+ $_POST['receipt_ocr_snapshot']=$corrected['text'];
+ $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'upload',$corrected,true);
+ rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
+ $_POST['receipt_pages_verified']='yes';rs8_ai_assert_proof($file,'packing_slip');
+ unset($_POST['receipt_pages_verified']);$_POST['receipt_ocr_snapshot']=$result['text'];$_POST['receipt_ai_proof_id']=$cleanId;
  $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'upload',$mismatch);
  rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
  $_POST['receipt_ai_count_verified']='yes';rs8_ai_assert_proof($file,'packing_slip');

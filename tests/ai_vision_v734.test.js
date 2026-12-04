@@ -64,6 +64,17 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.equal(pdfUnknown.countReview,true);
  const missingRow=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,readIndependent:async()=>({pageCounts:[3,0],total:3,matches:false})}),send:async()=>({result:digitalConflict})});
  assert.equal(missingRow.countReview,true);assert.equal(missingRow.count.count,3);
+ // The server may conditionally normalize a Packing Slip summary label.
+ // Require the actual PDF raster check, not the model label or row count.
+ const corrected={...result(2),reclassified_header_pages:[2]};
+ calls=[];
+ const headerVerified=await ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,readIndependent:async()=>null,verifiedPackingHeaderPages:ref=>ref===corrected.reference?[2]:[]}),send:async fd=>{calls.push(fd.get('model'));return {result:corrected,proof_id:'header-proof'}}});
+ assert.deepEqual(calls,[ids[0]]);assert.deepEqual(headerVerified.verifiedHeaderPages,[2]);assert.equal(headerVerified.parsed.rows.length,2);
+ calls=[];
+ await assert.rejects(()=>ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,readIndependent:async()=>({pageCounts:[2,0],total:2,matches:true}),verifiedPackingHeaderPages:()=>[]}),send:async fd=>{calls.push(fd.get('model'));return {result:corrected}}}),/header-only continuation could not be verified/);
+ assert.deepEqual(calls,[ids[0]]);
+ await assert.rejects(()=>ai.extract(pdf,{...opts,openPdf:async()=>({numPages:2,verifiedPackingHeaderPages:()=>[2]}),send:async()=>({result:{...corrected,page_counts:[1,1]}})}),/header-only continuation could not be verified/);
+ await assert.rejects(()=>ai.extract(image,{...opts,send:async()=>({result:{...result(),reclassified_header_pages:[1]}})}),/header-only continuation could not be verified/);
  const unresolved=result();unresolved.rows[0].qty=null;unresolved.rows[0].name='Unknown Part';unresolved.needs_review=1;
  calls=[];
  const y=await ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));return {result:unresolved}}});

@@ -100,6 +100,17 @@
            try{pdfVerification=await reader.readIndependent(result,products);}catch(_){}
            check();
          }
+         const reclassifiedHeaders=Array.isArray(result.reclassified_header_pages)?result.reclassified_header_pages:[];
+         if(reclassifiedHeaders.length){
+           // Never accept an AI's changed page label alone. The local PDF
+           // verifier must confirm every reclassified page's actual header
+           // geometry, repeated logo and empty body. A failure stops here,
+           // rather than spending requests on other models.
+           const verified=reader?.verifiedPackingHeaderPages?.(result.reference)||[];
+           if(!pdf||result.type!=='packing_slip'||!Array.isArray(verified)||
+              reclassifiedHeaders.some(n=>!Number.isSafeInteger(n)||n<2||n>number||result.page_counts?.[n-1]!==0||!verified.includes(n)))
+             throw Error('Original PDF header-only continuation could not be verified. Check all pages.');
+         }
          if((pdfVerification||reader?.readEvidence)&&Array.isArray(result.page_counts)&&result.page_counts.length===number){
            let evidence=pdfVerification?.pageCounts;
            if(!evidence){try{evidence=await reader.readEvidence(result.type);}catch(_){evidence=[];}}
@@ -121,7 +132,7 @@
          const pdfCountReconciled=countMismatches.length>0&&pdfVerification?.matches===true&&!independentMismatch&&pdfVerification.total===result.row_count;
          const countReview=independentMismatch||(countMismatches.length>0&&!pdfCountReconciled);
          if(pdfCountReconciled)prepared.count={...prepared.count,count:pdfVerification.total,basis:'Verified against original digital PDF product rows',confidence:'high'};
-         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,pdfCountReconciled,proofId:response.proof_id||''};
+         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,pdfCountReconciled,verifiedHeaderPages:reclassifiedHeaders,proofId:response.proof_id||''};
          // One usable extraction per upload. Page coverage, template and
          // identity must pass validation; at least one product name must
          // be readable. Missing quantities, unmatched products, unknown

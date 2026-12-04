@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.41
+# RS8 Inventory Control v7.42
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -181,3 +181,7 @@ After a successful AI extraction, original embedded PDF text coordinates are use
 ## v7.41 — Quota-safe automatic failover
 
 Stop automatically after an AI response fails page/row/template/reference validation (including server-side HTTP 422), or an ambiguous transport, session, or setup failure. Show the exact sanitized reason and an explicit Try next available AI button on the shared Receiving/Releasing receipt widget. A user-initiated retry can start after the last failed model; new documents always start in the configured priority order. Automatic failover is restricted to an explicit server flag for a model-specific pre-request guard or known provider HTTP 429/503/404 rejection. Unavailable models are skipped by existing status checks. Missing flag fails closed. Do not restart a partially answered Groq PDF on a different provider; its bounded continuation quota retry is retained. Existing usable-draft review, PDF verification, scan proofs, cache, quota counters and stock safeguards remain unchanged. No database migration/reset. Offline mocked tests only; live provider/Hostinger verification pending.
+
+## v7.42 — Packing Slip header-only classification recovery
+
+Clarifies the shared AI prompt: repeated header-only continuations are not summary-only pages. A provider's mislabeled Packing Slip summary can be normalized only for an upload with zero actual/declared rows, matching-family official reference and visible title, valid page metadata/marker, and no table or totals evidence. The browser must independently confirm the exact continuation on the original digital PDF using the existing positioned-text and raster checks; otherwise the scan stops without automatic multi-model fallback. The server proof remains bound to the original file and requires final page confirmation. Ordinary invoice summaries and existing page/stock validation remain unchanged. No extra provider request, hardcoded document data, migration or reset. Browser raster corroboration is not server-side rendering. Live API/browser testing pending.
