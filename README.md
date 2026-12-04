@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.38
+# RS8 Inventory Control v7.39
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -169,3 +169,7 @@ A bounded item-count disagreement no longer discards readable rows when every so
 ## v7.38 — AI unit and integer formatting compatibility
 
 Normalize explicit PC/PCS/piece/pieces and BOX/boxes/BX aliases regardless of case and harmless trailing period. Unknown or ambiguous units remain blank, requiring a manual BOX/PCS selection instead of discarding the entire otherwise reviewable document. Preserve existing no-printed-unit invoice category suggestion; an explicit unknown invoice unit may not use that suggestion. Exact positive integer strings and correctly comma-grouped thousands are accepted for row quantities/factors without rounding, changing values or loosening page/count checks. Malformed quantities still fail validation. No extra request for normalization, no hardcoded document data, and existing inventory and reconciliation safeguards remain. No migration or reset.
+
+## v7.39 — Quota-efficient first usable AI extraction
+
+The shared Receiving/Releasing extraction router stops at the first usable AI response after structural, page-coverage, template and reference validation and at least one readable product name. Missing quantities, units, unmatched products and item-count discrepancies remain in the existing operator review and reconciliation flow instead of automatically invoking another model. No automatic multi-model verification. Unavailable/exhausted models are skipped using the existing shared quota status; actual provider errors and unusable results fall through to the next ready model. Every new upload checks quota status again and returns to the preferred model after it becomes ready. Single-request extraction failures do not retry the same model; the existing bounded Groq PDF batch continuation/cooldown retry is retained. Cache, explicit scan again, server scan proof and existing inventory validations remain unchanged. No migration/reset. Local counters are conservative and actual provider limits may differ; provider 429 cooldown behavior is unchanged.

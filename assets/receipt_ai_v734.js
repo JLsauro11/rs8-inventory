@@ -41,7 +41,7 @@
      send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,wait=ms=>new Promise(r=>setTimeout(r,ms))}={}){
    if(!file||!csrf)throw Error('Missing original file or session token.');
    const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
-   let reader=null,number=1,best=null;
+   let reader=null,number=1;
    const errors=[];
    const check=()=>{if(!alive())throw Error('Scan cancelled.');};
    try{
@@ -59,7 +59,7 @@
          progress('Extracting document using '+label(model)+'…');
          const make=()=>{
            const fd=data(csrf,'extract');fd.append('model',model);fd.append('source',source);fd.append('page_count',String(number));fd.append('document',file,file.name);
-           if(force||best||errors.length)fd.append('force','yes');return fd;
+           if(force||errors.length)fd.append('force','yes');return fd;
          };
          let response;
          if(model.startsWith('qwen/')&&pdf){
@@ -81,12 +81,9 @@
              if(!response.partial||response.next_page!==start+2)throw Error('Groq did not confirm complete PDF page coverage.');
            }
          }else{
-           const fd=make();
-           try{response=await send(fd);}catch(e){
-             // Short transient limits may clear, but never loop indefinitely.
-             if(e.retryAfter>0&&e.retryAfter<=3){await wait((e.retryAfter+1)*1000);check();response=await send(fd);}
-             else throw e;
-           }
+           // A failed single-request extraction immediately falls through to
+           // the next available model. Avoid spending extra calls on retries.
+           response=await send(make());
          }
          check();
          const result=response?.result;
@@ -111,18 +108,20 @@
          const countMismatches=Array.isArray(result.count_mismatches)?result.count_mismatches:[];
          const countReview=independentMismatch||countMismatches.length>0;
          const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,proofId:response.proof_id||''};
-         // A structurally complete draft with illegible cells may be compared
-         // with the next provider. Never mix quantities or row indices.
-         const penalty=r=>Number(r.result.needs_review||0)+(r.countReview?1000:0);
-         if(!best||penalty(candidate)<penalty(best))best=candidate;
-         if(!result.needs_review&&!countReview)return candidate;
+         // One usable extraction per upload. Page coverage, template and
+         // identity must pass validation; at least one product name must
+         // be readable. Missing quantities, unmatched products, unknown
+         // units and count discrepancies stay in the existing review flow.
+         // Do not call another provider merely to improve a reviewable draft.
+         if(!prepared.parsed.rows.some(row=>row.sourceName.trim()))
+           throw Error('AI could not read any product names.');
+         return candidate;
        }catch(e){
          check();errors.push(label(model)+': '+e.message);
        }
      }
-     // All pages and document identity must have passed server validation.
-     // Keep the best reviewable draft; count discrepancies require a recount.
-     if(best)return best;
+     // No provider prepared a usable draft. Never bypass the existing
+     // source/page validation or fall back silently to non-AI extraction.
      throw Error('AI Vision could not prepare a reviewable document. '+(errors.length?errors.join(' | '):'No configured model was ready.'));
    }finally{try{await reader?.destroy?.();}catch(e){}}
  }

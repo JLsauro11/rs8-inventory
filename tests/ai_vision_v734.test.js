@@ -15,20 +15,24 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  let calls=[];
  const x=await ai.extract(image,{...opts,send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[0]){const e=Error('429');e.retryAfter=60;throw e}if(id===ids[1])return {result:result(2,id)};return {result:result(1,id)}}});
  assert.deepEqual(calls,ids.slice(0,3));assert.equal(x.model,ids[2]);assert.equal(x.parsed.rows[0].qty,110);assert.equal(x.parsed.rows[1].productId,'2');
- // Try a consistent model before showing a count-discrepancy draft.
+ // A reviewable count discrepancy must not spend another model request.
  calls=[];
  const conflicting=result();conflicting.count_mismatches=[{page:1,declared:3,extracted:2}];conflicting.needs_review=1;
  const recovered=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0],ids[1]),send:async fd=>{
    calls.push(fd.get('model'));return {result:fd.get('model')===ids[0]?conflicting:result(1,ids[1]),proof_id:fd.get('model')===ids[0]?'first':'second'};
  }});
- assert.deepEqual(calls,ids.slice(0,2));assert.equal(recovered.countReview,false);assert.equal(recovered.proofId,'second');
+ assert.deepEqual(calls,[ids[0]]);assert.equal(recovered.countReview,true);assert.equal(recovered.proofId,'first');
  const review=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:conflicting,proof_id:'recount'})});
  assert.equal(review.countReview,true);assert.equal(review.parsed.rows.length,2);assert.equal(review.countMismatches[0].declared,3);assert.equal(review.proofId,'recount');
  const unresolved=result();unresolved.rows[0].qty=null;unresolved.rows[0].name='Unknown Part';unresolved.needs_review=1;
- const y=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:unresolved})});
+ calls=[];
+ const y=await ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));return {result:unresolved}}});
+ assert.deepEqual(calls,[ids[0]]);
  assert.equal(y.parsed.rows[0].qty,null);assert.equal(y.parsed.rows[0].productId,'');assert.equal(y.parsed.rows[0].quantityNeedsReview,true);
  const unitUnknown=result();unitUnknown.rows[0].unit='';unitUnknown.rows[0].factor=null;unitUnknown.rows[0].unit_needs_review=true;unitUnknown.needs_review=1;
- const unitReview=await ai.extract(image,{...opts,getStatus:async()=>ready(ids[0]),send:async()=>({result:unitUnknown})});
+ calls=[];
+ const unitReview=await ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));return {result:unitUnknown}}});
+ assert.deepEqual(calls,[ids[0]]);
  assert.equal(unitReview.parsed.rows[0].productId,'1');assert.equal(unitReview.parsed.rows[0].qty,110);
  assert.equal(unitReview.parsed.rows[0].unit,'');assert.equal(unitReview.parsed.rows[0].unitNeedsReview,true);assert.equal(unitReview.parsed.missingUnits,1);
  const invoiceUnknown={...unitUnknown,type:'invoice',variant:'invoice',reference:'INV-RS8-123456',text:'Sales Invoice\nINV-RS8-123456\n11/12/2026\nQuantity Item\n110 Example Part A\n200 Example Part B'};
@@ -45,8 +49,44 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.deepEqual(calls,['1','3','3']);assert.equal(g.result.page_count,4);
  calls=[];
  const m=await ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[0],ids[1]),openPdf:async()=>({numPages:2,readEvidence:async()=>[2,1]}),send:async fd=>{const id=fd.get('model');calls.push(id);const r=result(2,id);if(id===ids[1]){r.rows.push({name:'Example Part A',qty:1,unit:'pcs',factor:1,page:2});r.row_count=3;r.page_counts=[2,1]}return {result:r}}});
- assert.deepEqual(calls,ids.slice(0,2));assert.equal(m.count.count,3);assert.equal(m.independentMismatch,false);
- await assert.rejects(()=>ai.extract(image,{...opts,getStatus:async()=>ready(),send:async()=>{throw Error('Must not call')}}),/unavailable/);
+ assert.deepEqual(calls,[ids[0]]);assert.equal(m.count.count,3);assert.equal(m.independentMismatch,true);assert.equal(m.countReview,true);assert.equal(m.parsed.rows.length,2);
+ // Each new upload checks shared quota availability and uses the first
+ // ready model, returning to the preferred model after its quota resets.
+ let available=ready(ids[1],ids[2],ids[3]);
+ calls=[];
+ const quotaOpts={...opts,getStatus:async()=>available,send:async fd=>{const id=fd.get('model');calls.push(id);return {result:result(1,id)}}};
+ assert.equal((await ai.extract(image,quotaOpts)).model,ids[1]);
+ assert.equal((await ai.extract(image,quotaOpts)).model,ids[1]);
+ available=ready(ids[2],ids[3]);
+ assert.equal((await ai.extract(image,quotaOpts)).model,ids[2]);
+ available=ready(ids[3]);
+ assert.equal((await ai.extract(image,quotaOpts)).model,ids[3]);
+ available=ready(...ids);
+ assert.equal((await ai.extract(image,quotaOpts)).model,ids[0]);
+ assert.deepEqual(calls,[ids[1],ids[1],ids[2],ids[3],ids[0]]);
+ // A provider's 429 can race the status check; move on without a same-model
+ // retry, even when a retry-after value is short.
+ calls=[];
+ const limited=await ai.extract(image,{...opts,send:async fd=>{
+   const id=fd.get('model');calls.push(id);
+   if(id===ids[0]){const e=Error('429');e.retryAfter=1;throw e}
+   return {result:result(1,id)};
+ }});
+ assert.deepEqual(calls,ids.slice(0,2));assert.equal(limited.model,ids[1]);
+ // Fully unreadable product names are not a usable extraction.
+ calls=[];
+ const noNames=result();noNames.rows=noNames.rows.map(row=>({...row,name:'',qty:null}));noNames.needs_review=2;
+ const recoveredNames=await ai.extract(image,{...opts,send:async fd=>{
+   const id=fd.get('model');calls.push(id);return {result:id===ids[0]?noNames:result(1,id)};
+ }});
+ assert.deepEqual(calls,ids.slice(0,2));assert.equal(recoveredNames.model,ids[1]);
+ // No cached or reviewable result is permitted when every model is down.
+ let unavailableCalls=0;
+ await assert.rejects(()=>ai.extract(image,{...opts,getStatus:async()=>ready(),send:async()=>{unavailableCalls++;throw Error('Must not call')}}),/unavailable/);
+ assert.equal(unavailableCalls,0);
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));throw Error('Provider unavailable')}}),/could not prepare a reviewable document/);
+ assert.deepEqual(calls,ids);
  await assert.rejects(()=>ai.extract(pdf,{...opts,openPdf:async()=>({numPages:5}),send:async()=>{throw Error('Must not call')}}),/four pages/);
  await assert.rejects(()=>ai.extract(pdf,{...opts,getStatus:async()=>ready(ids[3]),openPdf:async()=>({numPages:4,renderPage:async n=>({n})}),send:async()=>({partial:true,next_page:3})}),/could not prepare a reviewable document/);
  return 'AI Vision mocked browser regressions passed';
