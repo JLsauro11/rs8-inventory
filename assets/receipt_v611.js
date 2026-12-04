@@ -715,8 +715,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // OCR-proven BOX/PCS takes priority. Product Category is only a suggested
     // document unit; a user can always override it after checking the invoice.
     const category=select.selectedOptions[0]?.dataset.category||'';
-    unitControl.value=values.unit||(category==='oils'?'box':category==='parts'?'pcs':'');
-    unitControl.dataset.rs8UnitOrigin=values.unit?'document':(unitControl.value?'category':'unverified');
+    unitControl.value=values.unitNeedsReview?'':(values.unit||(category==='oils'?'box':category==='parts'?'pcs':''));
+    unitControl.dataset.rs8UnitOrigin=values.unitNeedsReview?'review':(values.unit?'document':(unitControl.value?'category':'unverified'));
     if(values.extractedFactor)row.dataset.extractedFactor=String(values.extractedFactor);
     const saved=integer(select.selectedOptions[0]?.dataset.pcsBox);
     if(values.factor||saved)row.querySelector('[data-rs8-review-factor]').value=String(values.factor||saved);
@@ -727,7 +727,7 @@ document.addEventListener('DOMContentLoaded', () => {
         select.selectedOptions[0]?.dataset.category==='parts'?'pcs':'';
       // Product change updates the suggestion only when the operator has not
       // explicitly verified/overridden the original document's unit.
-      if(unitControl.dataset.rs8UnitOrigin!=='manual' && unitControl.dataset.rs8UnitOrigin!=='document'){
+      if(unitControl.dataset.rs8UnitOrigin!=='manual' && unitControl.dataset.rs8UnitOrigin!=='document' && unitControl.dataset.rs8UnitOrigin!=='review'){
         unitControl.value=suggested;
         unitControl.dataset.rs8UnitOrigin=suggested?'category':'unverified';
       }
@@ -1031,6 +1031,67 @@ document.addEventListener('DOMContentLoaded', () => {
   // A second, high-resolution pass captures word coordinates, not just OCR
   // reading order. This is essential for Item | Ordered | Units | Shipped.
   // We still NEVER infer Shipped from Ordered, even when numbers happen to match.
+  // Re-read the actual source pixels of each detected Shipped-first column.
+  // Remove other columns/header from OCR's segmentation context. Coordinates
+  // are transformed back to the same table canvas, not aligned by row index.
+  async function scanPackingColumns(source,w,h,top,clipH,tableWidth,tableHeight,data){
+    const spatial=window.RS8ReceiptSpatial;
+    if(!spatial?.shippedFirstGeometry)return null;
+    const context={...data,rs8PackingContext:true};
+    const g=spatial.shippedFirstGeometry(context);
+    if(!g)return null;
+    const sx=tableWidth/w,sy=tableHeight/clipH;
+    const x=v=>Math.max(0,Math.min(w,Math.round(v/sx)));
+    const y0=Math.max(top,Math.min(h,Math.floor(top+g.bodyTop/sy)));
+    const sh=h-y0;
+    if(sh<8)return null;
+    const makeWord=(t,b,confidence)=>({text:t,bbox:b,confidence});
+    const convert=w=>makeWord(w.t,{x0:w.x0,x1:w.x1,y0:w.y0,y1:w.y1},w.confidence);
+    const header=g.words.filter(word=>word.y<g.bodyTop).map(convert);
+    async function readStrip(left,right,region){
+      const x0=x(left),x1=x(right),sw=x1-x0;
+      if(sw<5)return null;
+      const scale=Math.min(5,2400/sw,3600/sh,Math.sqrt(4000000/(sw*sh)));
+      const c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(sw*scale));c.height=Math.max(1,Math.round(sh*scale));
+      try{
+        const cx=c.getContext('2d');if(!cx)return null;
+        cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);
+        cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
+        cx.drawImage(source,x0,y0,sw,sh,0,0,c.width,c.height);
+        // Keep normal antialiasing and use a separate OCR reading; do not
+        // restrict characters in a way that could turn damaged text into digits.
+        try{applyPortableReceiptContrast(cx,c.width,c.height,1.35);}catch(error){}
+        const out=(await recognize(c,null,6))?.data;
+        const raw=spatial.wordsFromResult(out);
+        const rx=c.width/sw,ry=c.height/sh;
+        const mapped=raw.map(word=>{
+          const b=word.bbox||word.box||{},left=Number(b.x0??b.left),topWord=Number(b.y0??b.top),
+            right=Number(b.x1??(left+Number(b.width))),bottom=Number(b.y1??(topWord+Number(b.height)));
+          if(![left,topWord,right,bottom].every(Number.isFinite)||right<=left||bottom<=topWord)return null;
+          return makeWord(String(word.text||word.word||'').trim(),{
+            x0:(x0+left/rx)*sx,x1:(x0+right/rx)*sx,
+            y0:(y0-top+topWord/ry)*sy,y1:(y0-top+bottom/ry)*sy},Number(word.confidence??word.conf??100));
+        }).filter(Boolean).filter(word=>word.text&&region((word.bbox.x0+word.bbox.x1)/2));
+        return mapped.length?mapped:null;
+      }catch(error){return null;}finally{c.width=0;c.height=0;}
+    }
+    const itemRegion=v=>v<g.shipLeft,shipRegion=v=>v>=g.shipLeft&&v<g.split,unitRegion=v=>v>=g.split&&v<=g.unitRight;
+    // Left edge is based on the printed Item header, with a generous margin.
+    const regions=[
+      [Math.max(0,g.item.x0-g.h*4),g.shipLeft,itemRegion],
+      [g.shipLeft,g.split,shipRegion],
+      [g.split,g.unitRight,unitRegion]
+    ];
+    const merged=header.slice();let independent=0;
+    for(const [left,right,region] of regions){
+      const focused=await readStrip(left,right,region);
+      if(focused){merged.push(...focused);independent++;}
+      else merged.push(...g.words.filter(word=>word.y>=g.bodyTop&&region(word.x)).map(convert));
+    }
+    if(!independent)return null;
+    return {text:data.text,words:merged,rs8PackingContext:true,rs8IndependentColumns:independent};
+  }
   async function scanPhotoTable(selected,documentKind='invoice'){
     let opened=null,source=null;
     try{opened=await openReceiptPhoto(selected);source=opened.source;
@@ -1060,8 +1121,22 @@ document.addEventListener('DOMContentLoaded', () => {
       // Reuse the verified worker; creating a second Tesseract worker for
       // table crops can exhaust memory on low-end mobile browsers.
       const result=await recognize(canvas,null,6);
+      let data=result?.data||null;
+      if(isPacking&&data){
+        data={...data,rs8PackingContext:true};
+        // A damaged Item/Shipped header on one segmentation pass must not
+        // suppress the independent column scan. Retry the same whole crop.
+        if(!window.RS8ReceiptSpatial?.shippedFirstGeometry(data)){
+          try{const sparse=(await recognize(canvas,null,11))?.data;
+            if(sparse){const candidate={...sparse,rs8PackingContext:true};
+              if(window.RS8ReceiptSpatial?.shippedFirstGeometry(candidate))data=candidate;}
+          }catch(error){}
+        }
+        const columns=await scanPackingColumns(source,w,h,top,clipH,canvas.width,canvas.height,data);
+        if(columns)data.rs8FocusedColumns=columns;
+      }
       canvas.width=0;canvas.height=0;
-      return result?.data||null;
+      return data;
     }catch(error){return null;}finally{opened?.release();}
   }
   // Printed Delivery Forms: scan ONLY the physical Quantity–Item band. A
@@ -1289,7 +1364,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const basic=parser.getRows(text,options,'packing_slip');
           const mainSpatial=spatial.parseWords(chosen,options);
           let best=mainSpatial;
-          const packingScans=[...invoiceScans];
+          const packingScans=invoiceScans.map(s=>({...s,data:s.data?{...s.data,rs8PackingContext:true}:null}));
           let alternate=spatial.chooseShippedFirstScan?.(packingScans,options)||null;
           const needCrop=!!alternate || basic.source==='text-shipped-first' || !best || best.rows.length<basic.rows.length ||
             best.missingQuantities>0 || best.unmatched>0 ||
@@ -1297,7 +1372,9 @@ document.addEventListener('DOMContentLoaded', () => {
           if(needCrop){
             status('Checking the Packing Slip table columns for additional rows or quantities…');
             const cropped=await scanPhotoTable(selected,'packing_slip');
+            if(sequence!==scanSequence||file.files?.[0]!==selected)return;
             packingScans.push({name:'focused-table',data:cropped});
+            if(cropped?.rs8FocusedColumns)packingScans.push({name:'independent-columns',data:cropped.rs8FocusedColumns});
             alternate=spatial.chooseShippedFirstScan?.(packingScans,options)||null;
             const hiRes=spatial.parseWords(cropped,options);
             const hiResColumn=counter?.detect(cropped,'packing_slip')||null;
@@ -1310,7 +1387,7 @@ document.addEventListener('DOMContentLoaded', () => {
             // A longer explicit text pass is independent evidence of a missing
             // row. Keep its count visible; require reconciliation before posting.
             if(basic.source==='text-shipped-first'&&basic.rows.length>columnDraft.count)columnDraft={...columnDraft,count:basic.rows.length,confidence:'review'};
-            qualityNotice+=' Shipped-first table checked across original, enhanced and focused OCR readings. Verify every item and Shipped quantity.';
+            qualityNotice+=' Shipped-first table checked across original, enhanced, focused table and independent column OCR readings. Verify every item and Shipped quantity.';
             showComparison('Packing Slip: '+spatialDraft.rows.length+' item row(s)', 'Selected '+alternate.name+' table reading; '+spatialDraft.missingQuantities+' quantity value(s) need verification. First and last rows included in the table scan.');
           }else if(best && best.rows.length>=basic.rows.length && scanQuality(best)>scanQuality(basic)){
             spatialDraft=best;

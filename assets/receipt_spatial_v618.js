@@ -19,7 +19,7 @@
   * positions; count the first row as well as all following rows. A missing
   * numeric cell never authorizes guessing from another row or a SKU name.
   */
- function shippedFirstOcr(input,products=[]){
+ function shippedFirstGeometry(input){
    const orig=Array.isArray(input)?input:wordsFromResult(input);
    const words=orig.map(w=>{
      const b=w.bbox||w.box||w;
@@ -33,7 +33,8 @@
    for(const ship of words.filter(w=>norm(w.t)==='shipped')){
      const near=words.filter(w=>Math.abs(w.y-ship.y)<=Math.max(3,h*.8));
      const unit=near.find(w=>/^(?:units?|unis|unts)$/.test(norm(w.t))&&w.x>ship.x);
-     const item=near.find(w=>/^(?:items?|description)$/.test(norm(w.t))&&w.x<ship.x);
+     const item=near.find(w=>/^(?:items?|description)$/.test(norm(w.t))&&w.x<ship.x)||
+       (input?.rs8PackingContext===true?near.filter(w=>w.x<ship.x-Math.max(h*4,ship.x1-ship.x0)&&/[a-z]/i.test(w.t)).sort((a,b)=>a.x-b.x)[0]:null);
      if(unit&&item&&!near.some(w=>norm(w.t)==='ordered')){
        header={ship,unit,item};break;
      }
@@ -42,15 +43,24 @@
    const {ship,unit,item}=header;
    const split=(ship.x1+unit.x0)/2,shipLeft=ship.x0-Math.max(h*3, (ship.x1-ship.x0)*.65);
    const unitRight=unit.x1+Math.max(h*9,unit.x1-unit.x0);
+   const bodyTop=Math.max(ship.y1,unit.y1,Math.min(item.y1,ship.y1+h*.5))+Math.max(1,h*.12);
+   return {words,h,ship,unit,item,split,shipLeft,unitRight,bodyTop};
+ }
+ function shippedFirstOcr(input,products=[]){
+   const geometry=shippedFirstGeometry(input);
+   if(!geometry)return null;
+   const {words,h,ship,unit,item,split,shipLeft,unitRight}=geometry;
    const zone=w=>w.x>=split&&w.x<=unitRight?'unit':w.x>=shipLeft&&w.x<split?'ship':w.x<shipLeft?'item':'other';
-   const below=words.filter(w=>w.y>Math.max(ship.y,unit.y,item.y)+Math.max(2,h*.55));
+   const below=words.filter(w=>w.y>Math.max(ship.y,unit.y,Math.min(item.y,ship.y+h*.4))+Math.max(2,h*.4));
    const foot=below.filter(w=>zone(w)==='item'&&/^(?:subtotal|total|signature|prepared|received)$/i.test(w.t));
    const end=foot.length?Math.min(...foot.map(w=>w.y)):Infinity;
    const table=below.filter(w=>w.y<end);
    const numPattern=/^(?:[1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})$/;
    const unitPattern=/^(?:bx|box(?:es)?|pc|pcs|pieces?|ea|each)(?:\s*\(\s*[1-9]\d{0,4}\s*\))?$/i;
    const nums=table.filter(w=>zone(w)==='ship'&&(numPattern.test(w.t)||/^[sSoO0lIi|?]{1,4}$/.test(w.t)));
-   const units=table.filter(w=>zone(w)==='unit'&&unitPattern.test(w.t));
+   // OCR commonly confuses a small printed pc with pe/pec. Treat it as
+   // physical row evidence, NOT as a confirmed unit or a new quantity.
+   const units=table.filter(w=>zone(w)==='unit'&&(unitPattern.test(w.t)||/^(?:pe|pec|pce|p[ec]s?)$/i.test(w.t)));
    const anchors=[],tol=Math.max(2,h*.65);
    for(const w of [...nums,...units].sort((a,b)=>a.y-b.y||a.x-b.x)){
      let row=anchors.find(a=>Math.abs(a.y-w.y)<=tol);
@@ -67,9 +77,8 @@
    const descriptions=lines.filter(l=>plausible(l.name));
    // Only retain a number/unit without its mate when there is independent
    // description evidence on its physical row. Ignore stray footer digits.
-   const nearestName=a=>descriptions.some(l=>Math.abs(l.y-a.y)<=Math.max(4,h*1.1));
+   const nearestName=a=>descriptions.some(l=>Math.abs(l.y-a.y)<=Math.max(4,h*1.35));
    const rows=anchors.filter(a=>(a.nums.length&&a.units.length)||nearestName(a));
-   if(!rows.length)return null;
    // Two consecutive identical printed description lines are strong evidence
    // of a missing row, even if both right-hand cells vanished in OCR.
    // Add the row with blank quantity/unit; never invent the missing values.
@@ -81,7 +90,7 @@
      i++;
    }
    rows.sort((a,b)=>a.y-b.y);
-   if(rows.length>250)return null;
+   if(!rows.length||rows.length>250)return null;
    const parser=root.RS8ReceiptParser;
    const result=rows.map((a,i)=>{
      const previous=rows[i-1],next=rows[i+1];
@@ -106,7 +115,7 @@
      const factorMatch=packText.match(/^(?:bx|box(?:es)?)\s*\(\s*([1-9]\d{0,4})\s*\)$/i);
      const factor=isPcs?1:isBox&&factorMatch?numeric(factorMatch[1]):null;
      return {productId:match?String(match.id):'',sourceName:name,qty:q,unit:unitName,factor,extractedFactor:factor,
-       quantityNeedsReview:q===null,productNeedsReview:!match,sourceReliability:'ocr-shipped-first-review',
+       quantityNeedsReview:q===null,unitNeedsReview:!unitName,productNeedsReview:!match,sourceReliability:'ocr-shipped-first-review',
        suggestions:match?[]:(parser?.suggestProducts(name,products,5)||[]),
        sourceText:('ORIGINAL ITEM:\n'+names.join('\n')+'\nSHIPPED: '+(q===null?'[verify original]':q)+'\nUNITS: '+(packText||'[verify original]')).slice(0,600)};
    });
@@ -126,13 +135,24 @@
    // an independently readable cell with the identical complete row sequence.
    for(const candidate of candidates.slice(1)){
      const other=candidate.parsed.rows;
-     if(other.length!==rows.length||rows.some((r,i)=>norm(r.sourceName)!==norm(other[i].sourceName)))continue;
-     for(let i=0;i<rows.length;i++){
-       const r=rows[i],o=other[i];
+     const key=r=>norm(r.sourceName);
+     const same=other.length===rows.length&&rows.every((r,i)=>key(r)===key(other[i]));
+     // A shorter reading can be a strict, uniquely identified subsequence
+     // of the fuller one (for example, its first item was missed). Never
+     // align by index if a row is missing or an SKU is repeated.
+     const keys=rows.map(key),otherKeys=other.map(key);
+     let indices=same?rows.map((_,i)=>i):otherKeys.map(k=>keys.indexOf(k));
+     if(!same&&(other.length>=rows.length||new Set(keys).size!==keys.length||
+        new Set(otherKeys).size!==otherKeys.length||indices.some((n,i)=>n<0||(i&&n<=indices[i-1]))||
+        other.some(r=>!r.productId)||rows.some(r=>!r.productId)))continue;
+     for(let k=0;k<indices.length;k++){
+       const r=rows[indices[k]],o=other[k];
        if(r.qty!==null&&o.qty!==null&&r.qty!==o.qty){r.qty=null;r.quantityNeedsReview=true;r.quantityConflict=true;}
        else if(!r.quantityConflict&&r.qty===null&&o.qty!==null){r.qty=o.qty;r.quantityNeedsReview=false;}
        if(r.unit&&o.unit&&r.unit!==o.unit){r.unit='';r.factor=null;r.extractedFactor=null;r.unitConflict=true;}
+       else if(!r.unitConflict&&!r.unit&&o.unit){r.unit=o.unit;r.factor=o.factor;r.extractedFactor=o.extractedFactor;}
        if(r.unit==='box'&&o.unit==='box'&&r.factor&&o.factor&&r.factor!==o.factor){r.factor=null;r.extractedFactor=null;r.unitConflict=true;}
+       r.unitNeedsReview=!r.unit;
      }
    }
    const missingQuantities=rows.filter(r=>r.qty===null).length,missingUnits=rows.filter(r=>!r.unit||!r.factor).length;
@@ -445,6 +465,6 @@
      count:{count,type:'packing_slip',basis:'Shipped / Units rows across all PDF pages',confidence:reviewPages.length?'review':'high'},countedPages,reviewPages,pageCounts,headerOnlyPages};
  }
 
- root.RS8ReceiptSpatial={parseWords,wordsFromResult,parsePdfPages,packingHeaderOnlyCandidates,packingHeaderOnlyRaster,shippedFirstOcr,chooseShippedFirstScan};
+ root.RS8ReceiptSpatial={parseWords,wordsFromResult,parsePdfPages,packingHeaderOnlyCandidates,packingHeaderOnlyRaster,shippedFirstOcr,shippedFirstGeometry,chooseShippedFirstScan};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptSpatial;
 })(typeof window!=='undefined'?window:globalThis);

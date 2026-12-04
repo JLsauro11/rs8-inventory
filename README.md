@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.32
+# RS8 Inventory Control v7.33
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -136,3 +136,7 @@ A trailing Packing Slip PDF page without an item table may be excluded from the 
 ## v7.32 — Shipped-first Packing Slip image OCR
 
 The shared Receiving/Releasing scanner recognizes `Item | Shipped | Units` in original, enhanced and focused JPG/PNG/WebP image OCR. Shipped and unit cells are anchored by their detected header positions, repeated descriptions recover a missing row position for manual review, and a missing/conflicting quantity stays blank rather than borrowing another item's value. The full lower image is included in the Packing Slip table crop. A separate explicit-header text fallback supports the same arrangement; the existing Ordered/Units/Shipped, PDF, invoice and printed delivery paths remain in place. Original attachments and all verification, packaging, stock and duplicate checks are retained. No migration/reset. Synthetic OCR positions/text tested; actual browser OCR on the reported image must be verified after deployment.
+
+## v7.33 — Independent Packing Slip column OCR and first-row recovery
+
+Original, enhanced and focused table readings are supplemented by independent Item, Shipped and Units strip OCR from the original image pixels. Crop bounds are derived from detected table headers and remapped to physical row coordinates; a sparse segmentation retry may recover a damaged header. Ambiguous unit glyphs (such as `pe`) are retained as row evidence but not accepted as verified PCS. A shorter scan can cross-check a longer scan only through a unique ordered product sequence, never index shifting. Conflicting quantities remain blank for review. The existing document template and reference validation, legacy layouts, PDF extraction, invoice conversion, stock and duplicate controls remain unchanged. No database migration/reset. Regression includes actual locally recognized OCR line/cell evidence from the reported image plus independent synthetic variation tests. Live browser OCR still requires verification.
