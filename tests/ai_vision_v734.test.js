@@ -129,6 +129,33 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.equal(removed,2);
  assert.match(read('assets/ai_vision_v734.css'),/\.rs8-receipt-widget \[data-rs8-ai-model-states\],\s*\.rs8-receipt-widget \.rs8-ai-model-states\{display:none!important\}/);
  assert.match(markup,/data-rs8-vision-status/);assert.match(markup,/data-rs8-ai-recheck/);
+ assert.match(markup,/if\(is_role\('admin'\)\)[:?\s>]*<label class="field rs8-ai-trial-picker"/);
+ assert.match(widget,/trialModel,alive/);
+ const trials=ai.TRIAL_MODELS;
+ assert.deepEqual(trials,["gemini-3.6-flash","gemini-3-flash-preview","gemini-2.5-flash-lite","gemini-4-hydrogen"]);
+ const withTrial=(normal,trial,trialReady=true)=>({...normal,models:[...normal.models,...trials.map(id=>({id,trial_only:true,ready:trialReady&&id===trial,reason:trialReady?'Configured':'Connection test required'}))]});
+ for(const id of trials){
+   calls=[];
+   const trialResult=await ai.extract(image,{...opts,trialModel:id,getStatus:async()=>withTrial(ready(),id),send:async fd=>{
+     calls.push(fd.get('model'));assert.equal(fd.get('trial_model'),'yes');assert.equal(fd.get('force'),'yes');return {result:result(1,id)};
+   }});
+   assert.deepEqual(calls,[id]);assert.equal(trialResult.model,id);
+ }
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,trialModel:trials[0],getStatus:async()=>withTrial(ready(...ids),trials[0]),send:async fd=>{calls.push(fd.get('model'));throw unavailable('429',20)}}),/no other AI was called/);
+ assert.deepEqual(calls,[trials[0]]);
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,trialModel:trials[0],getStatus:async()=>withTrial(ready(...ids),trials[0],false),send:async()=>{calls.push('unexpected');return {result:result()}}}),/Connection test required/);
+ assert.deepEqual(calls,[]);
+ await assert.rejects(()=>ai.extract(image,{...opts,trialModel:ids[0],send:async()=>{throw Error('unexpected')}}),/Unknown new Gemini test model/);
+ await assert.rejects(()=>ai.extract(image,{...opts,trialModel:trials[0],getStatus:async()=>withTrial(ready(...ids),trials[0]),send:async()=>({cached:true,result:result(1,ids[0])})}),/did not come from the active model/);
+ calls=[];
+ const normalScan=await ai.extract(image,{...opts,getStatus:async()=>withTrial(ready(ids[0]),trials[0]),send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.has('trial_model'),false);return {result:result(1,ids[0])}}});
+ assert.deepEqual(calls,[ids[0]]);assert.equal(normalScan.model,ids[0]);
+ await assert.rejects(()=>ai.extract(image,{...opts,getStatus:async()=>withTrial(ready(),trials[0]),send:async()=>{throw Error('unexpected')}}),/All AI Vision models are unavailable/);
+ calls=[];
+ const trialPdf=await ai.extract(pdf,{...opts,trialModel:trials[0],getStatus:async()=>withTrial(ready(),trials[0]),openPdf:async()=>({numPages:2,renderPage:async()=>{throw Error('Gemini must receive native PDF')}}),send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('document'),pdf);assert.equal(fd.get('page_count'),'2');return {result:result(2,trials[0])}}});
+ assert.deepEqual(calls,[trials[0]]);assert.equal(trialPdf.result.page_count,2);
  assert.match(widget,/onCooldown:/);assert.match(widget,/onModel:/);assert.match(widget,/tickAiStatus/);
  // A reviewable count discrepancy must not spend another model request.
  calls=[];

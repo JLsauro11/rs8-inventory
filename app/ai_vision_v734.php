@@ -22,6 +22,10 @@ function rs8_ai_models(): array {
         'gemini-3.1-flash-lite'=>['label'=>'Gemini 3.1 Flash Lite','provider'=>'gemini','rpm'=>15,'tpm'=>250000,'rpd'=>500,'tpd'=>0],
         'gemini-3.8-flash'=>['label'=>'Gemini 3.8 Flash','provider'=>'gemini','rpm'=>5,'tpm'=>250000,'rpd'=>20,'tpd'=>0],
         'qwen/qwen3.8-27b'=>['label'=>'Groq Qwen 3.8 27B','provider'=>'groq','rpm'=>30,'tpm'=>8000,'rpd'=>1000,'tpd'=>200000],
+        'gemini-3.6-flash'=>['label'=>'Gemini 3.6 Flash','provider'=>'gemini','rpm'=>5,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
+        'gemini-3-flash-preview'=>['label'=>'Gemini 3 Flash','provider'=>'gemini','rpm'=>5,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
+        'gemini-2.5-flash-lite'=>['label'=>'Gemini 2.5 Flash Lite','provider'=>'gemini','rpm'=>10,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
+        'gemini-4-hydrogen'=>['label'=>'Gemini 4 Hydrogen','provider'=>'gemini','rpm'=>5,'tpm'=>250000,'rpd'=>20,'tpd'=>0,'trial_only'=>true],
     ];
 }
 function rs8_ai_secret(): string {
@@ -171,9 +175,10 @@ function rs8_ai_status(): array {
         $rows=[];$ready=false;$now=time();
         foreach(rs8_ai_models() as $id=>$m){
             $gate=rs8_ai_gate($s,$id,$now);
-            $ready=$ready||$gate['ready'];
+            $ready=$ready||($gate['ready']&&empty($m['trial_only']));
             $test=rs8_ai_gate($s,$id,$now,0,true);
             $rows[]=array_merge(['id'=>$id],$m,rs8_ai_display_limits($s,$id),$gate,[
+                'trial_only'=>!empty($m['trial_only']),
                 'last_result'=>$s['health'][$id]??'Not tested',
                 'health_verified'=>rs8_ai_health_verified($s,$id),
                 'provider_quota'=>$s['provider_quota'][$id]??[],
@@ -582,9 +587,17 @@ function rs8_ai_test(string $id): void {
     $v=rs8_ai_call($id,[],'Return exactly this JSON object: {"ok":true}',1,true);
     if(($v['ok']??null)!==true)throw new RS8AIError('Connection responded but structured output test failed.','incomplete');
 }
-function rs8_ai_extract(array $post,array $uploads): array {
+/** New Gemini candidates can only be used by an explicit Admin document test. */
+function rs8_ai_validate_trial_request(string $id,mixed $requested,bool $admin): bool {
+    $trial=!empty(rs8_ai_models()[$id]['trial_only']);
+    if($trial&&(!$admin||$requested!=='yes'))throw new RS8AIError('New Gemini models require an explicit Admin test scan.','permission');
+    if(!$trial&&$requested==='yes')throw new RS8AIError('Choose a new Gemini test model.');
+    return $trial;
+}
+function rs8_ai_extract(array $post,array $uploads,bool $admin=false): array {
     $id=$post['model']??'';
     if(!is_string($id)||!isset(rs8_ai_models()[$id]))throw new RS8AIError('Unknown AI model.');
+    $trial=rs8_ai_validate_trial_request($id,$post['trial_model']??null,$admin);
     $source=$post['source']??'';
     if(!in_array($source,['upload','camera'],true))throw new RS8AIError('Invalid source method.');
     $total=filter_var($post['page_count']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>RS8_AI_MAX_PAGES]]);
@@ -604,9 +617,9 @@ function rs8_ai_extract(array $post,array $uploads): array {
     $sha=$original['sha'];$provider=rs8_ai_models()[$id]['provider'];
     // Never substitute a different extraction halfway through a Groq scan.
     $groqPdf=$provider==='groq'&&$original['mime']==='application/pdf';
-    if(($post['force']??'')!=='yes'&&(!$groqPdf||($post['page_start']??null)==='1')){
+    if(!$trial&&($post['force']??'')!=='yes'&&(!$groqPdf||($post['page_start']??null)==='1')){
         $cached=rs8_ai_cache_get($sha,$source,$total);
-        if($cached&&!empty($modelStates[$cached['model']??'']['ready'])){$proofId=rs8_ai_grant_proof($sha,$source,$cached,$original['mime']==='application/pdf');return ['result'=>$cached,'cached'=>true,'proof_id'=>$proofId];}
+        if($cached&&empty($modelStates[$cached['model']??'']['trial_only'])&&!empty($modelStates[$cached['model']??'']['ready'])){$proofId=rs8_ai_grant_proof($sha,$source,$cached,$original['mime']==='application/pdf');return ['result'=>$cached,'cached'=>true,'proof_id'=>$proofId];}
     }
     if($provider==='gemini'){
         $pages=rs8_ai_validate_pages(rs8_ai_call($id,[$original],rs8_ai_prompt(1,$total,$total,$source),$total),1,$total,$total,$source);
@@ -656,7 +669,7 @@ function rs8_ai_extract(array $post,array $uploads): array {
     // do not return stale proof as a new approved extraction.
     $state=rs8_ai_status();if(empty($state['approved']))throw new RS8AIError('AI processing approval was withdrawn.','setup');
     // Browser-rendered pixels cannot independently be bound to the source PDF by this host.
-    if($provider!=='groq'||$original['mime']!=='application/pdf')rs8_ai_cache_put($sha,$source,$result);
+    if(!$trial&&($provider!=='groq'||$original['mime']!=='application/pdf'))rs8_ai_cache_put($sha,$source,$result);
     $proofId=rs8_ai_grant_proof($sha,$source,$result,$original['mime']==='application/pdf');
     return ['result'=>$result,'cached'=>false,'proof_id'=>$proofId];
 }

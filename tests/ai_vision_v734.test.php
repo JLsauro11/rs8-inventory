@@ -8,7 +8,16 @@ require dirname(__DIR__).'/app/ai_vision_v734.php';
 function check(bool $ok,string $label):void{if(!$ok)throw new RuntimeException('Failed: '.$label);}
 function rejects(callable $fn):void{try{$fn();}catch(RuntimeException $e){return;}throw new RuntimeException('Expected rejection');}
 try{
- check(count(rs8_ai_models())===4,'model allowlist');
+ check(count(rs8_ai_models())===8,'model allowlist includes four trial candidates');
+ $trialIds=['gemini-3.6-flash','gemini-3-flash-preview','gemini-2.5-flash-lite','gemini-4-hydrogen'];
+ foreach($trialIds as $id){
+   check(rs8_ai_models()[$id]['trial_only']===true,'candidate manual-only');
+   check(rs8_ai_validate_trial_request($id,'yes',true),'admin explicit trial permitted');
+   rejects(fn()=>rs8_ai_validate_trial_request($id,'yes',false));
+   rejects(fn()=>rs8_ai_validate_trial_request($id,null,true));
+ }
+ check(!rs8_ai_validate_trial_request('gemini-3.5-flash-lite',null,false),'normal scan unchanged');
+ rejects(fn()=>rs8_ai_validate_trial_request('gemini-3.5-flash-lite','yes',true));
  $secret='mock-key-for-regression-123456';
  $sealed=rs8_ai_seal($secret);check($sealed!==$secret&&rs8_ai_unseal($sealed)===$secret,'credential encryption');
  rs8_ai_save_settings(['approved'=>'yes','gemini_enabled'=>'yes','gemini_key'=>$secret]);
@@ -145,6 +154,9 @@ try{
    $model='gemini-3.5-flash-lite';
    $badModel='gemini-3.8-flash';
    $statusRow=static fn(string $id):array=>array_column(rs8_ai_status()['models'],null,'id')[$id];
+   rs8_ai_call($trialIds[0],[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true]);
+   check($statusRow($trialIds[0])['ready']&&$statusRow($trialIds[0])['trial_only'],'trial connection ready');
+   check(!rs8_ai_status()['available'],'trial alone cannot enable auto scanning');
    $success=static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true];
    check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready'],'untested model skipped but test enabled');
    rejects(fn()=>rs8_ai_reserve($badModel,1000));

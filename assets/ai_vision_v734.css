@@ -38,3 +38,7 @@
    even if an older PHP template or scanner script remains cached. */
 .rs8-receipt-widget [data-rs8-ai-model-states],
 .rs8-receipt-widget .rs8-ai-model-states{display:none!important}
+
+.rs8-ai-trial-picker{display:grid;gap:5px;margin:10px 0;min-width:0}
+.rs8-ai-trial-picker select{width:100%;min-width:0}
+.rs8-ai-trial-picker small{color:#64748b;font-size:11px;line-height:1.4}

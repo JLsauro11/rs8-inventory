@@ -1,8 +1,9 @@
 'use strict';
 (function(root){
  const MODELS=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash','qwen/qwen3.8-27b'];
+ const TRIAL_MODELS=["gemini-3.6-flash","gemini-3-flash-preview","gemini-2.5-flash-lite","gemini-4-hydrogen"];
  const norm=s=>String(s||'').normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
- const label=id=>({'gemini-3.5-flash-lite':'Gemini 3.5 Flash Lite','gemini-3.1-flash-lite':'Gemini 3.1 Flash Lite','gemini-3.8-flash':'Gemini 3.8 Flash','qwen/qwen3.8-27b':'Groq Qwen 3.8 27B'})[id]||id;
+ const label=id=>({'gemini-3.5-flash-lite':'Gemini 3.5 Flash Lite','gemini-3.1-flash-lite':'Gemini 3.1 Flash Lite','gemini-3.8-flash':'Gemini 3.8 Flash','qwen/qwen3.8-27b':'Groq Qwen 3.8 27B','gemini-3.6-flash':'Gemini 3.6 Flash','gemini-3-flash-preview':'Gemini 3 Flash','gemini-2.5-flash-lite':'Gemini 2.5 Flash Lite','gemini-4-hydrogen':'Gemini 4 Hydrogen'})[id]||id;
  async function request(data,fetcher=root.fetch.bind(root)){
    const response=await fetcher('ai_vision_api.php',{method:'POST',body:data,credentials:'same-origin',cache:'no-store'});
    let value;
@@ -56,15 +57,19 @@
    return {template,parsed,count:{count:result.row_count,type:result.type,basis:'AI physical product rows across '+result.page_count+' page(s)',confidence:'review'}};
  }
  async function extract(file,{csrf,source='upload',products=[],openPdf,progress=()=>{},force=false,alive=()=>true,
-     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,startAfter='',onStatus=()=>{},onCooldown=()=>{},onModel=()=>{}}={}){
+     send=request,getStatus=status,inspector=root.RS8ReceiptTemplates,startAfter='',trialModel='',onStatus=()=>{},onCooldown=()=>{},onModel=()=>{}}={}){
    if(!file||!csrf)throw Error('Missing original file or session token.');
+   if(trialModel&&!TRIAL_MODELS.includes(trialModel))throw Error('Unknown new Gemini test model.');
    const pdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
    let reader=null,number=1;
    const errors=[];
    const check=()=>{if(!alive())throw Error('Scan cancelled.');};
    try{
      const st=await getStatus(csrf);check();onStatus(st);
-     if(!st.available)throw Error('All AI Vision models are unavailable. Wait for cooldown or ask Admin to test connections.');
+     if(trialModel){
+       const candidate=st.models?.find(m=>m.id===trialModel&&m.trial_only===true);
+       if(!candidate?.ready)throw Error(label(trialModel)+' is unavailable: '+(candidate?.reason||'Connection test required')+'.');
+     }else if(!st.available)throw Error('All AI Vision models are unavailable. Wait for cooldown or ask Admin to test connections.');
      if(pdf){
        progress('Checking all PDF pages…');reader=await openPdf(file);check();number=reader.numPages;
        if(!Number.isSafeInteger(number)||number<1||number>4)throw Error('Upload the complete PDF (up to four pages).');
@@ -73,7 +78,7 @@
      // initiated Scan again after an uncertain or incomplete result can
      // automatically rotate past the previous model; no manual choice.
      const previous=MODELS.indexOf(startAfter);
-     const priority=previous<0?MODELS:[...MODELS.slice(previous+1),...MODELS.slice(0,previous+1)];
+     const priority=trialModel?[trialModel]:(previous<0?MODELS:[...MODELS.slice(previous+1),...MODELS.slice(0,previous+1)]);
      for(const model of priority){
        check();
        const state=st.models?.find(m=>m.id===model);
@@ -89,7 +94,8 @@
            const fd=data(csrf,'extract');fd.append('model',model);fd.append('source',source);fd.append('page_count',String(number));fd.append('document',file,file.name);
            // The shared cache is document-based. Explicit rescans and
            // fallbacks after a provider rejection must read the original.
-           if(force||errors.length)fd.append('force','yes');return fd;
+           if(trialModel)fd.append('trial_model','yes');
+           if(trialModel||force||errors.length)fd.append('force','yes');return fd;
          };
          let response;
          const groq=model.startsWith('qwen/');
@@ -122,7 +128,7 @@
          check();
          const result=response?.result;
          if(result?.page_count!==number)throw Error('AI page count does not match the original.');
-         if((force||errors.length)&&(response.cached||result.model!==model))throw Error('AI response did not come from the active model.');
+         if((trialModel||force||errors.length)&&(response.cached||result.model!==model))throw Error('AI response did not come from the active model.');
          const prepared=format(result,products,source,inspector);
          let independentMismatch=false,pdfVerification=null;
          if(reader?.readIndependent){
@@ -178,17 +184,19 @@
          // combine partial responses from different providers. Never replay
          // ambiguous network outcomes or invalid/incomplete JSON.
          if(cooldownFailure(e)){
-           errors.push(detail);onCooldown(model,e.retryAfter);check();
+           onCooldown(model,e.retryAfter);check();
+           if(trialModel)throw Error(detail+' Test stopped; no other AI was called.');
+           errors.push(detail);
            progress(label(model)+' is on cooldown ('+cooldownText(e.retryAfter)+'). Switching to the next available AI…');
            continue;
          }
-         if(!receivedResponse&&e?.kind==='unavailable'&&e.allowFailover===true){
+         if(!trialModel&&!receivedResponse&&e?.kind==='unavailable'&&e.allowFailover===true){
            errors.push(detail);continue;
          }
          const stopped=Error(detail+' Scan stopped to protect your AI quota.');
          stopped.kind=e?.kind||'incomplete';
          stopped.scanModel=model;
-         stopped.retryNext=true;
+         stopped.retryNext=!trialModel;
          throw stopped;
        }
      }
@@ -197,6 +205,6 @@
      throw Error('AI Vision could not prepare a reviewable document. '+(errors.length?errors.join(' | '):'No configured model was ready.'));
    }finally{try{await reader?.destroy?.();}catch(e){}}
  }
- root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract,cooldownSeconds,cooldownText,cooldownFailure,modelStatus};
+ root.RS8ReceiptAI={MODELS,TRIAL_MODELS,label,request,data,status,format,extract,cooldownSeconds,cooldownText,cooldownFailure,modelStatus};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptAI;
 })(typeof window!=='undefined'?window:globalThis);

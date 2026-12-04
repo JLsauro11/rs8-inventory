@@ -85,7 +85,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    renderTechnical(s);
    for(const [index,m] of s.models.entries()){
      const row=document.createElement('tr'),u=m.usage;
-     td(row,(index+1)+'. '+m.label);
+     td(row,m.trial_only?m.label+' (Test only)':(index+1)+'. '+m.label);
      td(row,displayUsage(u.requests_day,m,'rpd'));
      td(row,displayUsage(u.requests_minute,m,'rpm'));
      td(row,displayUsage(u.tokens_day,m,'tpd',u.unreported_day));
