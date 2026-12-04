@@ -18,6 +18,14 @@ try{
  }
  check(!rs8_ai_validate_trial_request('gemini-3.5-flash-lite',null,false),'normal scan unchanged');
  rejects(fn()=>rs8_ai_validate_trial_request('gemini-3.5-flash-lite','yes',true));
+ // Validate the exact REST generation configuration, including unchanged
+ // production scan parameters and the different thinking APIs.
+ check(rs8_ai_gemini_config('gemini-3.6-flash',4096,true)['thinkingConfig']===['thinkingLevel'=>'MINIMAL'],'3.6 minimal test thinking');
+ check(rs8_ai_gemini_config('gemini-3-flash-preview',4096,true)['thinkingConfig']===['thinkingLevel'=>'MINIMAL'],'3 flash minimal test thinking');
+ check(rs8_ai_gemini_config('gemini-2.5-flash-lite',4096,true)['thinkingConfig']===['thinkingBudget'=>0],'2.5 disable test thinking');
+ check(rs8_ai_gemini_config('gemini-4-hydrogen',4096,true)['thinkingConfig']===['thinkingLevel'=>'LOW'],'Hydrogen low test thinking');
+ check(rs8_ai_gemini_config('gemini-3.6-flash',16000)===['responseMimeType'=>'application/json','maxOutputTokens'=>16000],'production trial extraction unchanged');
+ check(!isset(rs8_ai_gemini_config('gemini-3.5-flash-lite',128,true)['thinkingConfig']),'existing primary test unchanged');
  $secret='mock-key-for-regression-123456';
  $sealed=rs8_ai_seal($secret);check($sealed!==$secret&&rs8_ai_unseal($sealed)===$secret,'credential encryption');
  rs8_ai_save_settings(['approved'=>'yes','gemini_enabled'=>'yes','gemini_key'=>$secret]);
@@ -158,6 +166,20 @@ try{
    check($statusRow($trialIds[0])['ready']&&$statusRow($trialIds[0])['trial_only'],'trial connection ready');
    check(!rs8_ai_status()['available'],'trial alone cannot enable auto scanning');
    $success=static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true];
+   $testCap=0;$testFlag=false;
+   rejects(static function()use($trialIds,&$testCap,&$testFlag):void{rs8_ai_call($trialIds[1],[],'test',1,true,static function($id,$key,$media,$prompt,$cap,$test)use(&$testCap,&$testFlag):array{
+       $testCap=$cap;$testFlag=$test;
+       return ['http'=>200,'retry'=>0,'tokens'=>12,'text'=>'','complete'=>false,'finish_reason'=>'MAX_TOKENS'];
+   });});
+   check($testCap===4096&&$testFlag,'higher output cap only for candidate connection test');
+   check($statusRow($trialIds[1])['last_result']==='Test output limit'&&!$statusRow($trialIds[1])['ready']&&$statusRow($trialIds[1])['test_ready'],'test truncation is not a rate limit');
+   rs8_ai_call($trialIds[1],[],'test',1,true,$success);
+   check($statusRow($trialIds[1])['ready'],'candidate test can recover without cooldown');
+   rejects(fn()=>rs8_ai_call($trialIds[2],[],'test',1,true,static fn()=>['http'=>404,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]));
+   check($statusRow($trialIds[2])['last_result']==='API error 404'&&$statusRow($trialIds[2])['retry_after']>0,'model access error distinct from quota');
+   rejects(fn()=>rs8_ai_call($trialIds[3],[],'test',1,true,static fn()=>['http'=>503,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]));
+   check($statusRow($trialIds[3])['last_result']==='API error 503'&&$statusRow($trialIds[3])['retry_after']>0,'provider overload distinct from quota');
+   check(!rs8_ai_status()['available'],'trial tests cannot promote candidates into automatic scanning');
    check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready'],'untested model skipped but test enabled');
    rejects(fn()=>rs8_ai_reserve($badModel,1000));
    rs8_ai_call($badModel,[],'test',1,true,$success);

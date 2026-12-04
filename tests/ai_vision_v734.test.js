@@ -83,6 +83,19 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  assert.equal(ai.cooldownSeconds(cooling.models[3]),15);
  assert.equal(ai.modelStatus(cooling.models[3]).label,'Cooldown');assert.equal(ai.cooldownText(65),'01:05');assert.equal(ai.cooldownText(3601),'1h 00:01');
  assert.equal(ai.modelStatus({...cooling.models[3],retry_after:0}).label,'Test required');
+ // The timer alone does not establish rate limiting. Preserve specific
+ // error labels for both existing models and temporary trial models.
+ const failed=(last_result,retry_after=30)=>({ready:false,reason:'Provider cooldown',last_result,retry_after});
+ assert.equal(ai.modelStatus(failed('API error 404',288)).label,'Model unavailable');
+ assert.equal(ai.modelStatus(failed('API error 503',27)).label,'Provider busy');
+ assert.equal(ai.modelStatus(failed('Check key / access',288)).label,'Access denied');
+ assert.equal(ai.modelStatus(failed('Rate limited',42)).label,'Cooldown');
+ assert.equal(ai.modelStatus(failed('Network error',20)).label,'Network error');
+ assert.equal(ai.modelStatus(failed('Structured connection test failed',0)).label,'Test failed');
+ assert.equal(ai.modelStatus(failed('Test output limit',0)).label,'Test output limit');
+ assert.equal(ai.modelStatus(failed('API error 404',0)).label,'Model unavailable');
+ assert.equal(ai.modelStatus({...failed('API error 503'),reason:'Not configured / approved'}).label,'Not configured');
+ assert.equal(ai.modelStatus({...failed('Rate limited'),ready:true}).label,'Available');
  calls=[];let snapshots=0,chosenModels=[],events=[],messages=[];
  const prior=await ai.extract(pdf,{...opts,startAfter:ids[2],force:true,getStatus:async()=>cooling,openPdf:groqReader,onStatus:()=>snapshots++,onModel:id=>chosenModels.push(id),progress:m=>messages.push(m),send:async fd=>{const id=fd.get('model');calls.push(id);assert.equal(fd.get('force'),'yes');assert.equal(fd.has('page_1'),false);return {result:result(2,id)}}});
  assert.deepEqual(calls,[ids[0]]);assert.equal(prior.model,ids[0]);assert.equal(snapshots,1);assert.deepEqual(chosenModels,[ids[0]]);assert.match(messages.join(' '),/on cooldown/);

@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.53
+# RS8 Inventory Control v7.54
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -229,3 +229,7 @@ The obsolete per-model AI list was removed from the shared receipt template in v
 ## v7.53 — Temporary Admin testing for new Gemini models
 
 Receiving and Releasing share a compact Admin-only AI testing dropdown: Auto (normal scanning), Gemini 3.6 Flash, Gemini 3 Flash (preview API ID), Gemini 2.5 Flash Lite and Gemini 4 Hydrogen. Candidate model limits are reference values from the supplied AI Studio dashboard (5/5/10/5 RPM respectively, 250,000 TPM, 20 RPD each); provider responses still control quota. The existing Gemini API key, provider approval, successful Admin connection test and cooldown gate are required. Candidate access and actual PDF/image structured output must still be verified on the active project. An explicit candidate scan sends only the selected model, bypasses cache, does not populate shared cache, and never automatically falls back; a rescan can use another candidate. The backend enforces Admin-only explicit trial requests. Candidate models are excluded from Auto even after successful connection tests. The normal existing priority, Groq setting, document review/posting rules, compact status and Admin quota display are preserved. No schema or inventory reset. Deploy before live testing.
+
+## v7.54 — Distinguish Gemini connection-test failures from rate limits
+
+Temporary Gemini candidate connection tests now have a 4,096-token output ceiling rather than 128, with model-specific minimal/low thinking for supported Gemini 3/4 candidates and zero thinking budget for 2.5 Flash-Lite. These settings affect only explicit candidate connection tests; normal document extraction, automatic rotation, provider quotas and existing-model connection-test settings remain unchanged. A truncated connection test is recorded as Test output limit rather than a generic failed test. The compact shared status labels distinguish model unavailable (404), access denied (401/403), provider busy (503), network error, test failed, output limit and cooldown. Existing retry guards/countdowns and successful Admin test requirements are preserved; no automatic retry or provider access guarantee. A 2.5 model may be restricted for new users even when AI Studio displays a reference allowance. Actual provider responses on the active API key still need testing. No migration, data reset or billing changes.

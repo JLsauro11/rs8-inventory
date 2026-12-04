@@ -28,10 +28,21 @@
  }
  function modelStatus(m){
    if(m?.ready)return {label:'Available',tone:'ready'};
-   if(cooldownSeconds(m))return {label:'Cooldown',tone:'wait'};
    if(m?.reason==='Not configured / approved')return {label:'Not configured',tone:'off'};
    if(m?.reason==='PHP cURL / OpenSSL required')return {label:'Setup required',tone:'off'};
-   if(m?.last_result==='Not tested')return {label:'Not tested',tone:'off'};
+   // The retry timer is a protective delay; not every delay is a rate limit.
+   // Keep the actual server health reason visible even after a timer expires.
+   const waiting=cooldownSeconds(m)>0, last=m?.last_result||'';
+   if(last==='API error 404')return {label:'Model unavailable',tone:'off'};
+   if(last==='Check key / access')return {label:'Access denied',tone:'off'};
+   if(last==='API error 503')return {label:'Provider busy',tone:waiting?'wait':'off'};
+   if(last==='Network error')return {label:'Network error',tone:'off'};
+   if(last==='Test output limit')return {label:'Test output limit',tone:'off'};
+   if(last==='Structured connection test failed')return {label:'Test failed',tone:'off'};
+   if(waiting&&/^API error \d+$/.test(last))return {label:last,tone:'wait'};
+   if(waiting)return {label:'Cooldown',tone:'wait'};
+   if(last==='Rate limited')return {label:'Retest required',tone:'off'};
+   if(last==='Not tested')return {label:'Not tested',tone:'off'};
    return {label:'Test required',tone:'off'};
  }
  function format(result,products,source,templateInspector){

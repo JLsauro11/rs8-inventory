@@ -251,8 +251,8 @@ function rs8_ai_reserve(string $id,int $estimate,bool $connectionTest=false): ar
         return [$ticket,$key,(int)$s['generation']];
     });
 }
-function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation,bool $testPassed=true,array $quota=[]): void {
-    rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation,$testPassed,$quota):void {
+function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation,bool $testPassed=true,array $quota=[],bool $testOutputLimited=false): void {
+    rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation,$testPassed,$quota,$testOutputLimited):void {
         foreach($s['events'][$id]??[] as $i=>$e)if(($e['id']??'')===$ticket){
             if($tokens!==null&&$tokens>=0){$s['events'][$id][$i]['tokens']=$tokens;$s['events'][$id][$i]['reported']=true;}
             break;
@@ -264,7 +264,7 @@ function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $ret
         }
         $wasVerified=rs8_ai_health_verified($s,$id);
         $s['health_verified'][$id]=($http===200&&$testPassed)||($http===429&&$wasVerified);
-        $s['health'][$id]=$http===200?($testPassed?'API responded':'Structured connection test failed'):($http===429?'Rate limited':($http===401||$http===403?'Check key / access':($http===0?'Network error':'API error '.$http)));
+        $s['health'][$id]=$http===200?($testPassed?'API responded':($testOutputLimited?'Test output limit':'Structured connection test failed')):($http===429?'Rate limited':($http===401||$http===403?'Check key / access':($http===0?'Network error':'API error '.$http)));
         if($http===429)$s['cooldown'][$id]=time()+max(1,min(604800,$retry?:60));
         elseif(in_array($http,[401,403,404],true))$s['cooldown'][$id]=time()+300;
         elseif($http===0||$http>=500)$s['cooldown'][$id]=time()+30;
@@ -280,14 +280,28 @@ Each page's page is its actual physical index, not an inferred printed number. k
 PROMPT;
 }
 /** Only fixed provider hosts are contacted. No user-controlled URLs or tools. */
-function rs8_ai_http(string $id,string $key,array $media,string $prompt,int $maxOutput): array {
+/** Keep production extraction settings unchanged. Only new Gemini
+ * connection tests need a small, model-specific thinking configuration. */
+function rs8_ai_gemini_config(string $id,int $maxOutput,bool $test=false): array {
+    $config=['responseMimeType'=>'application/json','maxOutputTokens'=>$maxOutput];
+    if($test&&!empty(rs8_ai_models()[$id]['trial_only'])){
+        if(in_array($id,['gemini-3.6-flash','gemini-3-flash-preview'],true))
+            $config['thinkingConfig']=['thinkingLevel'=>'MINIMAL'];
+        elseif($id==='gemini-2.5-flash-lite')
+            $config['thinkingConfig']=['thinkingBudget'=>0];
+        elseif($id==='gemini-4-hydrogen')
+            $config['thinkingConfig']=['thinkingLevel'=>'LOW'];
+    }
+    return $config;
+}
+function rs8_ai_http(string $id,string $key,array $media,string $prompt,int $maxOutput,bool $test=false): array {
     $provider=rs8_ai_models()[$id]['provider'];
     if($provider==='gemini'){
         $url='https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($id).':generateContent';
         $headers=['Content-Type: application/json','x-goog-api-key: '.$key];
         $parts=[['text'=>$prompt]];
         foreach($media as $item)$parts[]=['inlineData'=>['mimeType'=>$item['mime'],'data'=>base64_encode($item['bytes'])]];
-        $body=['contents'=>[['role'=>'user','parts'=>$parts]],'generationConfig'=>['responseMimeType'=>'application/json','maxOutputTokens'=>$maxOutput]];
+        $body=['contents'=>[['role'=>'user','parts'=>$parts]],'generationConfig'=>rs8_ai_gemini_config($id,$maxOutput,$test)];
     }else{
         $url='https://api.groq.com/openai/v1/chat/completions';
         $headers=['Content-Type: application/json','Authorization: Bearer '.$key];
@@ -354,17 +368,19 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
     // Groq processes one physical page per PDF request. Give each page
     // more room for the complete source transcription and JSON item rows.
     // This output ceiling is not a rate limit or an estimated usage charge.
-    $maxOutput=$test?128:($m['provider']==='groq'?4096:16000);
+    // Thinking tokens can consume the output budget before JSON is emitted.
+    // A higher test ceiling is not a reservation or a provider quota change.
+    $maxOutput=$test?(!empty($m['trial_only'])&&$m['provider']==='gemini'?4096:128):($m['provider']==='groq'?4096:16000);
     // Output ceiling protects response size; it is NOT a token charge.
     [$ticket,$key,$generation]=rs8_ai_reserve($id,0,$test);
-    try{$r=($transport??'rs8_ai_http')($id,$key,$media,$prompt,$maxOutput);}
+    try{$r=($transport??'rs8_ai_http')($id,$key,$media,$prompt,$maxOutput,$test);}
     catch(Throwable $e){rs8_ai_finish($id,$ticket,null,0,0,$generation);throw new RS8AIError('AI connection failed.','unavailable',30);}
     $http=(int)($r['http']??0);$retry=(int)($r['retry']??0);
     $value=$http===200&&!empty($r['complete'])?json_decode(trim((string)($r['text']??'')),true):null;
     // An HTTP 200 alone cannot restore a failed model on an Admin test.
     // Normal document content validation stays separate from connection health.
     $testPassed=!$test||(is_array($value)&&($value['ok']??null)===true);
-    rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation,$testPassed,is_array($r['quota']??null)?$r['quota']:[]);
+    rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation,$testPassed,is_array($r['quota']??null)?$r['quota']:[],$test&&in_array($r['finish_reason']??null,['MAX_TOKENS','length'],true));
     // Only a definite provider rejection for quota/unavailability authorizes
     // automatic failover. A timeout, ambiguous network error, auth/setup
     // error, or HTTP 200 with invalid extraction must stop this scan.
