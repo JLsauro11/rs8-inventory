@@ -962,11 +962,14 @@ document.addEventListener('DOMContentLoaded', () => {
     if(stagedDocument){status('Saved approved document is already restored. Review its existing rows.');return;}
     if(!templateApproved||!aiScanAccepted||!aiDraft||aiDraftSignature!==ocr.value){status('Scan an accepted original document using AI Vision before reviewing items.',true);return;}
     const isPhoto=!!(file.files?.[0] && !(file.files[0].type==='application/pdf'||/\.pdf$/i.test(file.files[0].name)));
-    const pageCount=[...ocr.value.matchAll(/(?:\bpage\s*)?([1-9]\d?)\s+of\s+([2-9]\d?)\b/gi)];
-    incompletePages=isPhoto && pageCount.some(m=>Number(m[2])>1);
+    const pageCount=[...ocr.value.matchAll(/^\s*(?:page\s+)?([1-9]\d{0,2})\s+of\s+([1-9]\d{0,2})\s*$/gim)];
+    const imagePageReview=isPhoto?aiDraft.imagePageReview:null;
+    // Older API responses without explicit image-review metadata must
+    // not accidentally bypass the existing complete-page guard.
+    incompletePages=isPhoto&&!imagePageReview&&pageCount.some(m=>Number(m[2])>1);
     if(pageWarning){
-      pageWarning.hidden=!incompletePages;
-      pageWarning.textContent=incompletePages?'Missing document page. Upload the complete multi-page PDF to continue.':'';
+      pageWarning.hidden=!incompletePages&&!imagePageReview;
+      pageWarning.textContent=imagePageReview?'Image scanned: printed page '+imagePageReview.page+' of '+imagePageReview.total+'. Verify that all original product lines are included. If other pages contain items, upload the complete PDF.':incompletePages?'Missing document page. Upload the complete multi-page PDF to continue.':'';
     }
     if(ocr.value.trim()){if(metadata)metadata.hidden=false;fillDocumentReference(ocr.value+"\n"+referenceSupplement);fillDocumentDate(ocr.value+"\n"+referenceSupplement);}
     fillShipToCustomer();
@@ -995,6 +998,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(countAttest){countAttest.disabled=false;countAttest.checked=false;}
       const details=(aiDraft.countMismatches||[]).map(m=>'Page '+m.page+': AI counted '+m.declared+', extracted '+m.extracted+'.');
       if(aiDraft.independentMismatch)details.push('Embedded PDF count evidence differs from the AI rows.');
+      if(imagePageReview)details.push('Only one image is attached (printed page '+imagePageReview.page+' of '+imagePageReview.total+'). Compare with the complete original. Confirm only if all product lines are included; otherwise upload the complete PDF.');
       if(countReviewDetail)countReviewDetail.textContent=details.join(' ')+' Enter the actual total, add missing rows or remove confirmed duplicates, then verify every item.';
       if(countSource){countSource.hidden=false;countSource.textContent='Manual recount required; the AI total is not accepted automatically.';}
     }else{
@@ -1430,7 +1434,8 @@ document.addEventListener('DOMContentLoaded', () => {
       qualityNotice='Extracted using '+aiEngine.label(output.model)+(output.cached?' (cached identical file)':'')+'. '+r.page_count+' page(s); '+r.row_count+' product line(s). Verify all items, quantities, units and pages.';
       if(output.verifiedHeaderPages?.length)qualityNotice+=' Header-only continuation verified against original PDF: page(s) '+output.verifiedHeaderPages.join(', ')+'.';
       if(output.pdfCountReconciled)qualityNotice+=' Product-line count reconciled against the original PDF. No separate recount required.';
-      if(output.countReview)qualityNotice+=' Item count discrepancy: recount the original, reconcile every row and confirm the total before Apply.';
+      if(output.imagePageReview)qualityNotice+=' Single image from printed page '+output.imagePageReview.page+' of '+output.imagePageReview.total+'. Verify all original product lines before Apply.';
+      if(output.countReview&&!output.imagePageReview)qualityNotice+=' Item count discrepancy: recount the original, reconcile every row and confirm the total before Apply.';
       if(output.parsed.missingUnits)qualityNotice+=' '+output.parsed.missingUnits+' item unit(s) need manual BOX / PCS verification.';
       showComparison(aiEngine.label(output.model)+(output.cached?' · cached result':' · AI Vision'),qualityNotice);
       fillDocumentReference(ocr.value);fillDocumentDate(ocr.value);parseText();

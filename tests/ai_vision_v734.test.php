@@ -61,12 +61,28 @@ try{
  rejects(fn()=>rs8_ai_document_reference('#INV-RDSPD-000123','invoice','#INV-RDSPD-0001234'));
  rejects(fn()=>rs8_ai_document_reference('#INV-RDSPD-000123','invoice','#INV-RDSPD-000124'));
  rejects(fn()=>rs8_ai_document_reference('#INV-RDSPD-000123','invoice','NOTINV-RDSPD-000123'));
- // Complete-page guards must still reject a single image of page 1 of 2.
+ // A single image is one physical attachment regardless of its
+ // printed original numbering. Keep a review requirement, not a PDF error.
  $firstOnly=$invoiceMarker;$firstOnly['printed_total']=2;$firstOnly['text']=str_replace('1 of 1','1 of 2',$firstOnly['text']);
- foreach(['upload','camera'] as $source)
-   rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$firstOnly]],1,1,1,$source));
+ foreach(['upload','camera'] as $source){
+   $imageResult=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$firstOnly]],1,1,1,$source,true),1,$source);
+   check($imageResult['page_count']===1&&$imageResult['row_count']===1&&$imageResult['reference']==='INV-RDSPD-000123'&&$imageResult['image_page_review']===['page'=>1,'total'=>2]&&$imageResult['needs_review']>0,'single image scans and requires original comparison');
+   rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$firstOnly]],1,1,1,$source)); // same data as a truncated PDF
+ }
  $missingMeta=$firstOnly;$missingMeta['printed_page']=$missingMeta['printed_total']=null;
+ $imageText=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$missingMeta]],1,1,1,'upload',true),1,'upload');
+ check($imageText['image_page_review']===['page'=>1,'total'=>2],'text footer supplies original page metadata');
  rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$missingMeta]],1,1,1,'upload'));
+ $later=$firstOnly;$later['printed_page']=2;$later['text']=str_replace('1 of 2','2 of 2',$later['text']);
+ $laterResult=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$later]],1,1,1,'camera',true),1,'camera');
+ check($laterResult['image_page_review']===['page'=>2,'total'=>2]&&$laterResult['rows'][0]['page']===1,'printed page 2 retains physical attachment index 1');
+ $badMarker=$later;$badMarker['printed_page']=3;rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$badMarker]],1,1,1,'camera',true));
+ $badMarker=$firstOnly;$badMarker['text']=str_replace('1 of 2','2 of 2',$badMarker['text']);rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$badMarker]],1,1,1,'upload',true));
+ rejects(fn()=>rs8_ai_validate_pages(['pages'=>[$firstOnly]],1,1,2,'upload',true));
+ $single=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$invoiceMarker]],1,1,1,'upload',true),1,'upload');
+ check(empty($single['image_page_review']),'ordinary single page image needs no extra review');
+ $packingImage=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$p1]],1,1,1,'upload',true),1,'upload');
+ check($packingImage['image_page_review']===['page'=>1,'total'=>2],'packing slip image gets the same review guard');
  $second=['page'=>2,'kind'=>'summary_only','document_type'=>'invoice','reference'=>'INV-RDSPD-000123','printed_page'=>2,'printed_total'=>2,'text'=>"#INV-RDSPD-000123\nGrand Total 100\n2 of 2",'row_count'=>0,'rows'=>[]];
  $twoPages=rs8_ai_merge(rs8_ai_validate_pages(['pages'=>[$firstOnly,$second]],1,2,2,'upload'),2,'upload');
  check($twoPages['reference']==='INV-RDSPD-000123'&&$twoPages['page_count']===2&&$twoPages['row_count']===1,'complete invoice accepted across both pages');
@@ -148,6 +164,19 @@ try{
  $_SESSION=[];$_POST=['receipt_ocr_snapshot'=>$result['text']];
  $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'upload',$result);rs8_ai_assert_proof($file,'packing_slip');
  $cleanId=$_POST['receipt_ai_proof_id'];
+ $_POST['receipt_ocr_snapshot']=$imageResult['text'];
+ $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'camera',$imageResult);
+ rejects(fn()=>rs8_ai_assert_proof($file,'invoice'));
+ $_POST['receipt_pages_verified']='yes';
+ $_POST['receipt_ai_pdf_count_verified']='1';$_POST['receipt_document_line_count']='1';
+ rejects(fn()=>rs8_ai_assert_proof($file,'invoice')); // cannot bypass image recount with PDF proof
+ $_POST['receipt_ai_count_verified']='yes';unset($_POST['receipt_pages_verified']);
+ rejects(fn()=>rs8_ai_assert_proof($file,'invoice'));
+ $_POST['receipt_pages_verified']='yes';rs8_ai_assert_proof($file,'invoice');
+ unset($_POST['receipt_ai_count_verified'],$_POST['receipt_pages_verified'],$_POST['receipt_ai_pdf_count_verified'],$_POST['receipt_document_line_count']);
+ rs8_ai_cache_put($sha,'camera',$imageResult);
+ check(rs8_ai_cache_get($sha,'camera',1)===null,'image review is not cached as complete');
+ $_POST['receipt_ocr_snapshot']=$result['text'];$_POST['receipt_ai_proof_id']=$cleanId;
  $_POST['receipt_ocr_snapshot']=$corrected['text'];
  $_POST['receipt_ai_proof_id']=rs8_ai_grant_proof($sha,'upload',$corrected,true);
  rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));

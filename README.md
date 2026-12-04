@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.57
+# RS8 Inventory Control v7.58
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -245,3 +245,7 @@ Gemini 3.6 Flash and Gemini 3 Flash are promoted from temporary Admin testing to
 ## v7.57 — Recognize printed invoice number markers
 
 Gemini or another configured model can return the leading printed # in the structured invoice reference. Accept a single leading # (and optional horizontal space) only when followed by a complete supported invoice-family number; preserve the family, all digits and leading zeros, and retain the original verbatim text. The normalized number must still occur as a complete token in the source transcription. The common extraction prompt explicitly separates the display marker from the canonical reference. Receiving and Releasing uploads and camera scans share this server validation. Conflicting references, unsupported families, partial numbers, ambiguous results and incomplete printed page coverage remain blocked; a photo or image of page 1 of 2 is not a complete original. No quota, model priority, duplicate controls, inventory, or schema changes. Full PHP integration and live deployment verification pending.
+
+## v7.58 — Single-image scanning with printed-page review
+
+A validated JPEG, PNG or WebP is one physical attached image, whether uploaded or captured by Take Photo. The original printed page marker (e.g. 1 of 2) is retained separately, rather than being compared to the attached page count as if it were a PDF. Both Gemini and Groq receive image-specific instructions. The scanner returns readable rows and the original printed numbering as a review warning instead of rejecting a valid image solely for that numbering. If the original has multiple pages, the operator must compare with the complete original, enter/attest the complete product-line count, and confirm all pages before posting or saving an intake draft. If other pages contain items, upload the complete PDF. This is not permission to post separate pages of the same reference or ignore missing rows; duplicate controls and inventory verification are unchanged. The server-bound image scan proof independently requires count and page attestations and cannot use the PDF-only count bypass. Image review results are not cached as complete. PDF attachment count, printed page checks, identity and all item validation remain strict. No quota, model priority, database or stock changes.

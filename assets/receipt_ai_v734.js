@@ -135,6 +135,9 @@
          if(result?.page_count!==number)throw Error('AI page count does not match the original.');
          if((force||errors.length)&&(response.cached||result.model!==model))throw Error('AI response did not come from the active model.');
          const prepared=format(result,products,source,inspector);
+         const imagePageReview=result.image_page_review??null;
+         if(imagePageReview&&(pdf||!Number.isSafeInteger(imagePageReview.page)||!Number.isSafeInteger(imagePageReview.total)||imagePageReview.page<1||imagePageReview.total<2||imagePageReview.total>999||imagePageReview.page>imagePageReview.total))
+           throw Error('Invalid image printed-page metadata. Scan the original again.');
          let independentMismatch=false,pdfVerification=null;
          if(reader?.readIndependent){
            try{pdfVerification=await reader.readIndependent(result,products);}catch(_){}
@@ -170,9 +173,9 @@
          }
          const countMismatches=Array.isArray(result.count_mismatches)?result.count_mismatches:[];
          const pdfCountReconciled=countMismatches.length>0&&pdfVerification?.matches===true&&!independentMismatch&&pdfVerification.total===result.row_count;
-         const countReview=independentMismatch||(countMismatches.length>0&&!pdfCountReconciled);
+         const countReview=!!imagePageReview||independentMismatch||(countMismatches.length>0&&!pdfCountReconciled);
          if(pdfCountReconciled)prepared.count={...prepared.count,count:pdfVerification.total,basis:'Verified against original digital PDF product rows',confidence:'high'};
-         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,pdfCountReconciled,verifiedHeaderPages:reclassifiedHeaders,proofId:response.proof_id||''};
+         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch,packingPdfHeaders,countReview,countMismatches,pdfCountReconciled,imagePageReview,verifiedHeaderPages:reclassifiedHeaders,proofId:response.proof_id||''};
          // One usable extraction per upload. Page coverage, template and
          // identity must pass validation; at least one product name must
          // be readable. Missing quantities, unmatched products, unknown
