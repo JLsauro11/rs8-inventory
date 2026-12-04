@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.43
+# RS8 Inventory Control v7.44
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -189,3 +189,7 @@ Clarifies the shared AI prompt: repeated header-only continuations are not summa
 ## v7.43 — Temporary manual AI model selection
 
 The shared Receiving/Releasing document widget now offers Auto (Gemini 3.5 Flash Lite first) and all four configured AI model choices, with current readiness and quota status. Explicit selection uses only that model, bypasses the document-level result cache to perform a real fresh test, and never automatically fails over; switching selection and pressing Scan with selected AI reprocesses the same original. Selecting an option alone sends no extraction request. The selector is disabled during scanning and reset to Auto on receipt clear. Auto preserves v7.42 priority, cache and guarded fallback. Existing provider approval, PDF verification, scan proofs, human review and inventory posting rules remain unchanged. No migration or reset. Live browser/provider/hosting verification remains pending.
+
+## v7.44 — Skip unhealthy AI models until successful retest
+
+Model connection health is now a persistent scan gate independent of quotas and cooldowns. A model with no successful response, network error, provider error, or failed Admin structured connection test is skipped by Auto and disabled in the manual selector. Existing successful health records remain eligible. The Admin Test action can retest an unhealthy model when configuration, quotas and cooldown allow; a complete successful JSON test restores it. A previously responding model may resume after a temporary HTTP 429 quota cooldown, but an unverified model cannot. The upload widget refreshes local health once per minute while visible and idle, without contacting providers, and switches an unavailable manual choice back to Auto without sending another scan. Server-side checks prevent stale clients from dispatching to blocked models, including cache paths. An ambiguous in-flight network outcome still stops that scan to avoid duplicate quota usage; subsequent scans skip the quarantined model. No automatic connection probes, database migration, inventory reset or change to document verification and stock posting.

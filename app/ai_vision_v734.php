@@ -66,7 +66,7 @@ function rs8_ai_state(callable $fn,bool $write=true): mixed {
     if(!$lock || !flock($lock,LOCK_EX))throw new RS8AIError('AI usage store is unavailable.','setup');
     try {
         $state=rs8_ai_read($dir.'/state.json');
-        $state+=['keys'=>[],'enabled'=>[],'approved'=>false,'events'=>[],'cooldown'=>[],'health'=>[],'generation'=>0];
+        $state+=['keys'=>[],'enabled'=>[],'approved'=>false,'events'=>[],'cooldown'=>[],'health'=>[],'health_verified'=>[],'generation'=>0];
         $result=$fn($state);
         if($write)rs8_ai_write($dir.'/state.json',$state);
         return $result;
@@ -88,7 +88,13 @@ function rs8_ai_usage(array $state,string $model,int $now): array {
     }
     return $out;
 }
-function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0): array {
+/** Previously responding models survive a temporary quota rejection, not a connection failure. */
+function rs8_ai_health_verified(array $state,string $model): bool {
+    $last=$state['health'][$model]??'Not tested';
+    // Existing v7.43 state with a successful response needs no migration.
+    return $last==='API responded'||($last==='Rate limited'&&!empty($state['health_verified'][$model]));
+}
+function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0,bool $connectionTest=false): array {
     $m=rs8_ai_models()[$model]??null;
     if(!$m)throw new RS8AIError('Unknown AI model.');
     $u=rs8_ai_usage($state,$model,$now);
@@ -105,6 +111,11 @@ function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0): array 
     if($reserve>$m['tpm'])return ['ready'=>false,'reason'=>'Document exceeds per-minute token guard','retry_after'=>0,'usage'=>$u];
     if($u['requests_minute']>=$m['rpm']||$u['tokens_minute']+max(1,$reserve)>$m['tpm'])
         return ['ready'=>false,'reason'=>'Local minute quota reached','retry_after'=>max(1,$u['oldest_minute']+61-$now),'usage'=>$u];
+    // A cooldown expiry alone is not proof that an unhealthy provider recovered.
+    // Only an Admin connection test may bypass the health gate, not the quota,
+    // provider approval, credentials, PHP extension or cooldown guards.
+    if(!$connectionTest&&!rs8_ai_health_verified($state,$model))
+        return ['ready'=>false,'reason'=>'Connection test required','retry_after'=>0,'usage'=>$u];
     return ['ready'=>true,'reason'=>'Configured','retry_after'=>0,'usage'=>$u];
 }
 function rs8_ai_status(): array {
@@ -113,7 +124,12 @@ function rs8_ai_status(): array {
         foreach(rs8_ai_models() as $id=>$m){
             $gate=rs8_ai_gate($s,$id,$now);
             $ready=$ready||$gate['ready'];
-            $rows[]=array_merge(['id'=>$id],$m,$gate,['last_result'=>$s['health'][$id]??'Not tested']);
+            $test=rs8_ai_gate($s,$id,$now,256,true);
+            $rows[]=array_merge(['id'=>$id],$m,$gate,[
+                'last_result'=>$s['health'][$id]??'Not tested',
+                'health_verified'=>rs8_ai_health_verified($s,$id),
+                'test_ready'=>$test['ready'],'test_reason'=>$test['reason'],'test_retry_after'=>$test['retry_after'],
+            ]);
         }
         return ['available'=>$ready,'approved'=>!empty($s['approved']),'providers'=>[
             'gemini'=>['configured'=>!empty($s['keys']['gemini']),'enabled'=>!empty($s['enabled']['gemini'])],
@@ -135,7 +151,7 @@ function rs8_ai_save_settings(array $post): array {
             }
             $s['enabled'][$p]=$approved&&($post[$p.'_enabled']??'')==='yes'&&!empty($s['keys'][$p]);
             if($changed){
-                foreach(rs8_ai_models() as $id=>$m)if($m['provider']===$p){unset($s['health'][$id],$s['cooldown'][$id]);}
+                foreach(rs8_ai_models() as $id=>$m)if($m['provider']===$p){unset($s['health'][$id],$s['health_verified'][$id],$s['cooldown'][$id]);}
             }
         }
         $s['approved']=$approved;
@@ -145,14 +161,14 @@ function rs8_ai_save_settings(array $post): array {
     return rs8_ai_status();
 }
 /** Reservations count failed/unknown calls conservatively and cannot be raced. */
-function rs8_ai_reserve(string $id,int $estimate): array {
-    return rs8_ai_state(static function(array &$s)use($id,$estimate):array {
-        $now=time();$g=rs8_ai_gate($s,$id,$now,$estimate);
+function rs8_ai_reserve(string $id,int $estimate,bool $connectionTest=false): array {
+    return rs8_ai_state(static function(array &$s)use($id,$estimate,$connectionTest):array {
+        $now=time();$g=rs8_ai_gate($s,$id,$now,$estimate,$connectionTest);
         // A rejected reservation has not sent an API request. Another ready
         // model may be used for model-specific quota/configuration/cooldown.
         // A global setup/consent failure must not trigger additional calls.
         if(!$g['ready']){
-            $switch=!empty($s['approved'])&&in_array($g['reason'],['Not configured / approved','Provider cooldown','Local daily quota reached','Document exceeds per-minute token guard','Local minute quota reached'],true);
+            $switch=!empty($s['approved'])&&in_array($g['reason'],['Not configured / approved','Provider cooldown','Local daily quota reached','Document exceeds per-minute token guard','Local minute quota reached','Connection test required'],true);
             throw new RS8AIError($g['reason'],'unavailable',$g['retry_after'],$switch);
         }
         $p=rs8_ai_models()[$id]['provider'];$key=rs8_ai_unseal($s['keys'][$p]);
@@ -162,14 +178,16 @@ function rs8_ai_reserve(string $id,int $estimate): array {
         return [$ticket,$key,(int)$s['generation']];
     });
 }
-function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation): void {
-    rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation):void {
+function rs8_ai_finish(string $id,string $ticket,?int $tokens,int $http,int $retry,int $generation,bool $testPassed=true): void {
+    rs8_ai_state(static function(array &$s)use($id,$ticket,$tokens,$http,$retry,$generation,$testPassed):void {
         foreach($s['events'][$id]??[] as $i=>$e)if(($e['id']??'')===$ticket){
             if($tokens!==null&&$tokens>=0){$s['events'][$id][$i]['tokens']=$tokens;$s['events'][$id][$i]['reported']=true;}
             break;
         }
         if((int)$s['generation']!==$generation)return;
-        $s['health'][$id]=$http===200?'API responded':($http===429?'Rate limited':($http===401||$http===403?'Check key / access':($http===0?'Network error':'API error '.$http)));
+        $wasVerified=rs8_ai_health_verified($s,$id);
+        $s['health_verified'][$id]=($http===200&&$testPassed)||($http===429&&$wasVerified);
+        $s['health'][$id]=$http===200?($testPassed?'API responded':'Structured connection test failed'):($http===429?'Rate limited':($http===401||$http===403?'Check key / access':($http===0?'Network error':'API error '.$http)));
         if($http===429)$s['cooldown'][$id]=time()+max(1,min(86400,$retry?:60));
         elseif(in_array($http,[401,403,404],true))$s['cooldown'][$id]=time()+300;
         elseif($http===0||$http>=500)$s['cooldown'][$id]=time()+30;
@@ -236,17 +254,20 @@ function rs8_ai_call(string $id,array $media,string $prompt,int $pages,bool $tes
     $m=rs8_ai_models()[$id]??null;if(!$m)throw new RS8AIError('Unknown AI model.');
     $maxOutput=$test?128:($m['provider']==='groq'?2800:16000);
     $estimate=$test?256:($m['provider']==='groq'?(2048*count($media)+1000+$maxOutput):($pages*12000+2000));
-    [$ticket,$key,$generation]=rs8_ai_reserve($id,$estimate);
+    [$ticket,$key,$generation]=rs8_ai_reserve($id,$estimate,$test);
     try{$r=($transport??'rs8_ai_http')($id,$key,$media,$prompt,$maxOutput);}
     catch(Throwable $e){rs8_ai_finish($id,$ticket,null,0,0,$generation);throw new RS8AIError('AI connection failed.','unavailable',30);}
     $http=(int)($r['http']??0);$retry=(int)($r['retry']??0);
-    rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation);
+    $value=$http===200&&!empty($r['complete'])?json_decode(trim((string)($r['text']??'')),true):null;
+    // An HTTP 200 alone cannot restore a failed model on an Admin test.
+    // Normal document content validation stays separate from connection health.
+    $testPassed=!$test||(is_array($value)&&($value['ok']??null)===true);
+    rs8_ai_finish($id,$ticket,is_int($r['tokens']??null)?$r['tokens']:null,$http,$retry,$generation,$testPassed);
     // Only a definite provider rejection for quota/unavailability authorizes
     // automatic failover. A timeout, ambiguous network error, auth/setup
     // error, or HTTP 200 with invalid extraction must stop this scan.
     if($http!==200)throw new RS8AIError($http===429?'Provider quota/rate limit reached.':($http===401||$http===403?'AI key or model access denied.':($http===404?'AI model unavailable.':($http===0?'AI connection outcome unknown.':'AI provider unavailable (HTTP '.$http.').'))),'unavailable',$http===429?max(1,$retry?:60):0,in_array($http,[429,503,404],true));
     if(empty($r['complete']))throw new RS8AIError('AI response was incomplete.','incomplete');
-    $value=json_decode(trim((string)$r['text']),true);
     if(!is_array($value))throw new RS8AIError('AI did not return valid structured data.','incomplete');
     return $value;
 }
@@ -474,14 +495,17 @@ function rs8_ai_extract(array $post,array $uploads): array {
     $original=rs8_ai_read_upload($uploads['document']??[]);
     if($original['mime']!=='application/pdf'&&$total!==1)throw new RS8AIError('Image uploads contain a single page.');
     $status=rs8_ai_status();
-    if(!$status['available']){
-        $retry=0;foreach($status['models'] as $model)if($model['id']===$id)$retry=(int)$model['retry_after'];
-        throw new RS8AIError('All AI models are unavailable or not configured.','unavailable',$retry);
+    $modelStates=array_column($status['models'],null,'id');
+    $chosen=$modelStates[$id];
+    if(!$chosen['ready']){
+        // Reject before cache or provider dispatch. A stale browser cannot
+        // send documents to an unhealthy model; this pre-request skip is safe.
+        throw new RS8AIError($chosen['reason'].'. '.$chosen['last_result'],'unavailable',(int)$chosen['retry_after'],$status['available']);
     }
     $sha=$original['sha'];$provider=rs8_ai_models()[$id]['provider'];
     if(($post['force']??'')!=='yes'){
         $cached=rs8_ai_cache_get($sha,$source,$total);
-        if($cached){$proofId=rs8_ai_grant_proof($sha,$source,$cached,$original['mime']==='application/pdf');return ['result'=>$cached,'cached'=>true,'proof_id'=>$proofId];}
+        if($cached&&!empty($modelStates[$cached['model']??'']['ready'])){$proofId=rs8_ai_grant_proof($sha,$source,$cached,$original['mime']==='application/pdf');return ['result'=>$cached,'cached'=>true,'proof_id'=>$proofId];}
     }
     if($provider==='gemini'){
         $pages=rs8_ai_validate_pages(rs8_ai_call($id,[$original],rs8_ai_prompt(1,$total,$total,$source),$total),1,$total,$total,$source);

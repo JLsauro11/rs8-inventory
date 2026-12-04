@@ -28,10 +28,12 @@ document.addEventListener('DOMContentLoaded',()=>{
      td(row,u.requests_minute+' / '+m.rpm);
      td(row,u.tokens_day.toLocaleString()+(m.tpd?' / '+m.tpd.toLocaleString():''));
      td(row,u.tokens_minute.toLocaleString()+' / '+m.tpm.toLocaleString());
-     td(row,m.reason+' · '+m.last_result+(m.retry_after?' · retry in '+m.retry_after+'s':''));
+     td(row,(m.ready?'Available':'Skipped')+' · '+m.last_result+(!m.ready?' · '+m.reason:'')+(m.retry_after?' · retry in '+m.retry_after+'s':''));
      const cell=td(row,''),button=document.createElement('button');
      button.type='button';button.className='btn secondary';button.textContent='Test';
-     button.disabled=!m.ready;
+     // Unhealthy models must still be testable after the quota/cooldown guard.
+     button.disabled=!m.test_ready;
+     button.title=m.test_ready?'Run connection and JSON test (uses one request)':(m.test_reason||'Connection test unavailable');
      button.addEventListener('click',()=>run(async()=>{
        const fd=api.data(csrf,'test');fd.append('model',m.id);
        const s=await api.request(fd);render(s);notify(m.label+' connection and JSON test passed.');

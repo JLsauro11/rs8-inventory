@@ -124,6 +124,27 @@ try{
  check(rs8_ai_cache_get($sha,'upload',1)===null,'cache cannot ignore page count');
  if(extension_loaded('curl')){
    $model='gemini-3.5-flash-lite';
+   $badModel='gemini-3.8-flash';
+   $statusRow=static fn(string $id):array=>array_column(rs8_ai_status()['models'],null,'id')[$id];
+   $success=static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true];
+   check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready'],'untested model skipped but test enabled');
+   rejects(fn()=>rs8_ai_reserve($badModel,1000));
+   rs8_ai_call($badModel,[],'test',1,true,$success);
+   check($statusRow($badModel)['ready'],'successful test enables model');
+   // Simulate the screenshot: an actual network failure remains blocked even
+   // after cooldown expiry. Other healthy models must not be affected.
+   rejects(fn()=>rs8_ai_call($badModel,[],'extract',1,false,static fn()=>['http'=>0,'retry'=>0,'tokens'=>null,'text'=>'','complete'=>false]));
+   check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['last_result']==='Network error','network failure quarantined');
+   rs8_ai_state(static function(array &$s)use($badModel):void{$s['cooldown'][$badModel]=time()-1;});
+   check(!$statusRow($badModel)['ready']&&$statusRow($badModel)['test_ready'],'cooldown expires without restoring health');
+   $called=false;
+   try{rs8_ai_call($badModel,[],'extract',1,false,static function()use(&$called){$called=true;throw new LogicException('unexpected request');});}
+   catch(RS8AIError $e){check($e->allowFailover,'health guard permits safe auto skip');}
+   check(!$called,'no provider dispatch for quarantined model');
+   rs8_ai_call($badModel,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>5,'text'=>'{"ok":false}','complete'=>true]);
+   check(!$statusRow($badModel)['ready'],'HTTP 200 with failed JSON test does not restore model');
+   rs8_ai_call($badModel,[],'test',1,true,$success);
+   check($statusRow($badModel)['ready'],'successful JSON retest restores model');
    $value=rs8_ai_call($model,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>42,'text'=>'{"ok":true}','complete'=>true]);
    check($value['ok']===true,'mock response');
    check(rs8_ai_status()['models'][0]['usage']['tokens_day']===42,'reported usage');
@@ -141,6 +162,13 @@ try{
    $limited=$invoke(429,false,'',30);
    check($limited->kind==='unavailable'&&$limited->allowFailover&&$limited->retryAfter===30,'quota failover authorized');
    check(rs8_ai_status()['models'][0]['ready']===false,'429 cooldown');
+   rs8_ai_state(static function(array &$s)use($model):void{$s['cooldown'][$model]=time()-1;});
+   check(!$statusRow($model)['ready'],'rate limit cannot restore an unverified model');
+   rs8_ai_call($model,[],'test',1,true,$success);
+   rejects(fn()=>rs8_ai_call($model,[],'extract',1,false,static fn()=>['http'=>429,'retry'=>30,'tokens'=>null,'text'=>'','complete'=>false]));
+   rs8_ai_state(static function(array &$s)use($model):void{$s['cooldown'][$model]=time()-1;});
+   check($statusRow($model)['ready'],'known healthy model can resume after quota cooldown');
+   check($statusRow($badModel)['ready'],'health is isolated per model');
  }
  echo "AI Vision PHP regressions passed.\n";
 }finally{foreach(glob($dir.'/*')?:[] as $file)unlink($file);rmdir($dir);}

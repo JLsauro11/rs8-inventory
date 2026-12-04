@@ -43,6 +43,18 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  calls=[];
  await assert.rejects(()=>ai.extract(image,{...opts,send:async fd=>{calls.push(fd.get('model'));throw Object.assign(Error('Network error'),{kind:'unavailable',retryAfter:30})}}),/Scan stopped/);
  assert.deepEqual(calls,[ids[0]]);
+ // A quarantined model is excluded even after its cooldown has elapsed.
+ calls=[];
+ const healthStatus=ready(ids[0],ids[1],ids[3]);healthStatus.models[2].reason='Connection test required';healthStatus.models[2].last_result='Network error';healthStatus.models[2].retry_after=0;
+ const skipped=await ai.extract(image,{...opts,getStatus:async()=>healthStatus,startAfter:ids[1],send:async fd=>{calls.push(fd.get('model'));return {result:result(1,fd.get('model'))}}});
+ assert.deepEqual(calls,[ids[3]]);assert.equal(skipped.model,ids[3]);
+ calls=[];
+ await assert.rejects(()=>ai.extract(image,{...opts,selectedModel:ids[2],getStatus:async()=>healthStatus,send:async fd=>{calls.push(fd.get('model'));return {result:result()}}}),/Connection test required/);
+ assert.deepEqual(calls,[]);
+ // Once the Admin test passes, the same model is selectable again.
+ calls=[];
+ const restored=await ai.extract(image,{...opts,selectedModel:ids[2],getStatus:async()=>ready(...ids),send:async fd=>{calls.push(fd.get('model'));return {result:result(1,ids[2])}}});
+ assert.deepEqual(calls,[ids[2]]);assert.equal(restored.model,ids[2]);
  // Explicit model selection is a real, fresh single-model request, regardless of auto priority or retry history.
  calls=[];
  const manual=await ai.extract(image,{...opts,selectedModel:ids[2],startAfter:ids[2],send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('force'),'yes');return {result:result(1,ids[2])}}});
