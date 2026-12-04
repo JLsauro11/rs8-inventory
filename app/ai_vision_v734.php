@@ -9,9 +9,10 @@ final class RS8AIError extends RuntimeException {
     public string $kind;
     public int $retryAfter;
     public bool $allowFailover;
-    public function __construct(string $message, string $kind='invalid', int $retryAfter=0, bool $allowFailover=false) {
+    public bool $localMinuteQuota;
+    public function __construct(string $message, string $kind='invalid', int $retryAfter=0, bool $allowFailover=false, bool $localMinuteQuota=false) {
         parent::__construct($message);
-        $this->kind=$kind; $this->retryAfter=$retryAfter; $this->allowFailover=$allowFailover;
+        $this->kind=$kind; $this->retryAfter=$retryAfter; $this->allowFailover=$allowFailover; $this->localMinuteQuota=$localMinuteQuota;
     }
 }
 
@@ -88,6 +89,19 @@ function rs8_ai_usage(array $state,string $model,int $now): array {
     }
     return $out;
 }
+/** Earliest expiry at which the entire next reservation fits the rolling minute. */
+function rs8_ai_minute_retry(array $state,string $model,int $now,int $reserve,array $usage): int {
+    $m=rs8_ai_models()[$model];
+    $active=array_values(array_filter($state['events'][$model]??[],static fn($e)=>(int)($e['time']??0)>$now-60));
+    usort($active,static fn($a,$b)=>(int)$a['time']<=>(int)$b['time']);
+    $requests=$usage['requests_minute'];$tokens=$usage['tokens_minute'];
+    foreach($active as $e){
+        $requests--; $tokens-=max(0,(int)($e['tokens']??0));
+        if($requests<$m['rpm']&&$tokens+max(1,$reserve)<=$m['tpm'])
+            return max(1,(int)$e['time']+61-$now);
+    }
+    return 61;
+}
 /** Previously responding models survive a temporary quota rejection, not a connection failure. */
 function rs8_ai_health_verified(array $state,string $model): bool {
     $last=$state['health'][$model]??'Not tested';
@@ -110,7 +124,7 @@ function rs8_ai_gate(array $state,string $model,int $now,int $reserve=0,bool $co
     }
     if($reserve>$m['tpm'])return ['ready'=>false,'reason'=>'Document exceeds per-minute token guard','retry_after'=>0,'usage'=>$u];
     if($u['requests_minute']>=$m['rpm']||$u['tokens_minute']+max(1,$reserve)>$m['tpm'])
-        return ['ready'=>false,'reason'=>'Local minute quota reached','retry_after'=>max(1,$u['oldest_minute']+61-$now),'usage'=>$u];
+        return ['ready'=>false,'reason'=>'Local minute quota reached','retry_after'=>rs8_ai_minute_retry($state,$model,$now,$reserve,$u),'usage'=>$u];
     // A cooldown expiry alone is not proof that an unhealthy provider recovered.
     // Only an Admin connection test may bypass the health gate, not the quota,
     // provider approval, credentials, PHP extension or cooldown guards.
@@ -169,7 +183,8 @@ function rs8_ai_reserve(string $id,int $estimate,bool $connectionTest=false): ar
         // A global setup/consent failure must not trigger additional calls.
         if(!$g['ready']){
             $switch=!empty($s['approved'])&&in_array($g['reason'],['Not configured / approved','Provider cooldown','Local daily quota reached','Document exceeds per-minute token guard','Local minute quota reached','Connection test required'],true);
-            throw new RS8AIError($g['reason'],'unavailable',$g['retry_after'],$switch);
+            $minute=!$connectionTest&&$g['reason']==='Local minute quota reached'&&rs8_ai_health_verified($s,$id);
+            throw new RS8AIError($g['reason'],'unavailable',$g['retry_after'],$switch,$minute);
         }
         $p=rs8_ai_models()[$id]['provider'];$key=rs8_ai_unseal($s['keys'][$p]);
         $ticket=bin2hex(random_bytes(12));
@@ -500,7 +515,9 @@ function rs8_ai_extract(array $post,array $uploads): array {
     if(!$chosen['ready']){
         // Reject before cache or provider dispatch. A stale browser cannot
         // send documents to an unhealthy model; this pre-request skip is safe.
-        throw new RS8AIError($chosen['reason'].'. '.$chosen['last_result'],'unavailable',(int)$chosen['retry_after'],$status['available']);
+        $minute=$chosen['reason']==='Local minute quota reached'&&!empty($chosen['health_verified']);
+        // A local minute guard is pre-dispatch, even if no other model is ready.
+        throw new RS8AIError($chosen['reason'].'. '.$chosen['last_result'],'unavailable',(int)$chosen['retry_after'],$status['available']||$minute,$minute);
     }
     $sha=$original['sha'];$provider=rs8_ai_models()[$id]['provider'];
     if(($post['force']??'')!=='yes'){

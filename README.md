@@ -1,4 +1,4 @@
-# RS8 Inventory Control v7.44
+# RS8 Inventory Control v7.45
 
 PHP/MySQL inventory application. This is a GitHub-ready source-only snapshot of the supplied v7.00 deployment package, not a backup of the live database or uploaded documents.
 
@@ -193,3 +193,7 @@ The shared Receiving/Releasing document widget now offers Auto (Gemini 3.5 Flash
 ## v7.44 — Skip unhealthy AI models until successful retest
 
 Model connection health is now a persistent scan gate independent of quotas and cooldowns. A model with no successful response, network error, provider error, or failed Admin structured connection test is skipped by Auto and disabled in the manual selector. Existing successful health records remain eligible. The Admin Test action can retest an unhealthy model when configuration, quotas and cooldown allow; a complete successful JSON test restores it. A previously responding model may resume after a temporary HTTP 429 quota cooldown, but an unverified model cannot. The upload widget refreshes local health once per minute while visible and idle, without contacting providers, and switches an unavailable manual choice back to Auto without sending another scan. Server-side checks prevent stale clients from dispatching to blocked models, including cache paths. An ambiguous in-flight network outcome still stops that scan to avoid duplicate quota usage; subsequent scans skip the quarantined model. No automatic connection probes, database migration, inventory reset or change to document verification and stock posting.
+
+## v7.45 — Groq local minute quota waiting
+
+A two-page Groq PDF request conservatively reserves 7,896 tokens against the configured 8,000 TPM ceiling. Small earlier requests can therefore block an otherwise responding model. The server now reports a distinct pre-dispatch local-minute-quota flag and the time when enough rolling-minute budget expires for the full reservation. A manually selected healthy Groq can wait once per batch (up to 65 seconds plus a one-second safety margin) and retry only a confirmed pre-dispatch local guard; if the status already indicates a full local minute it waits before sending the first extraction. The selected file and rendered pages are retained. Auto continues skipping unavailable models; unknown outcomes, provider errors on the first batch, daily limits, unverified connection health, invalid extractions and posting safeguards remain unchanged. No provider limit increase, no automatic extra connection tests, no database migration or inventory reset. The IF005228 sample is a two-page Packing Slip with 26 physical product rows; no live provider extraction was performed.

@@ -122,6 +122,12 @@ try{
  $_POST['receipt_ocr_snapshot']=$result['text'];file_put_contents($file,'other');rejects(fn()=>rs8_ai_assert_proof($file,'packing_slip'));
  rs8_ai_cache_put($sha,'upload',$result);check(rs8_ai_cache_get($sha,'upload',2)===$result,'identical-file cache');
  check(rs8_ai_cache_get($sha,'upload',1)===null,'cache cannot ignore page count');
+ // The two-page Groq request reserves 7896 tokens against 8000 TPM.
+ // An earlier 256-token call must expire, not merely the oldest 25-token call.
+ $groq='qwen/qwen3.8-27b';$now=1700000000;
+ $quotaFixture=['events'=>[$groq=>[['time'=>$now-45,'tokens'=>25],['time'=>$now-10,'tokens'=>256]]]];
+ $quotaUsage=rs8_ai_usage($quotaFixture,$groq,$now);
+ check(rs8_ai_minute_retry($quotaFixture,$groq,$now,7896,$quotaUsage)===51,'wait until entire Groq PDF reservation fits');
  if(extension_loaded('curl')){
    $model='gemini-3.5-flash-lite';
    $badModel='gemini-3.8-flash';
@@ -169,6 +175,21 @@ try{
    rs8_ai_state(static function(array &$s)use($model):void{$s['cooldown'][$model]=time()-1;});
    check($statusRow($model)['ready'],'known healthy model can resume after quota cooldown');
    check($statusRow($badModel)['ready'],'health is isolated per model');
+   rs8_ai_save_settings(['approved'=>'yes','gemini_enabled'=>'yes','groq_enabled'=>'yes','groq_key'=>$secret]);
+   rs8_ai_call($groq,[],'test',1,true,static fn()=>['http'=>200,'retry'=>0,'tokens'=>256,'text'=>'{"ok":true}','complete'=>true]);
+   $sent=0;
+   $mock=static function()use(&$sent):array{$sent++;return ['http'=>200,'retry'=>0,'tokens'=>1000,'text'=>'{"pages":[]}','complete'=>true];};
+   try{
+     rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
+     throw new LogicException('Expected local minute quota rejection');
+   }catch(RS8AIError $e){
+     check($e->localMinuteQuota&&$e->allowFailover&&$e->retryAfter>0&&$e->retryAfter<=61,'explicit safe minute quota wait');
+   }
+   check($sent===0&&$statusRow($groq)['usage']['requests_day']===1,'local rejection spends no provider request');
+   check($statusRow($groq)['health_verified'],'local quota does not change connection health');
+   rs8_ai_state(static function(array &$s)use($groq):void{foreach($s['events'][$groq] as &$e)$e['time']=time()-61;unset($e);});
+   rs8_ai_call($groq,[[],[]],'extract',2,false,$mock);
+   check($sent===1,'full two-page request proceeds after quota expiry');
  }
  echo "AI Vision PHP regressions passed.\n";
 }finally{foreach(glob($dir.'/*')?:[] as $file)unlink($file);rmdir($dir);}

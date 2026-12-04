@@ -286,11 +286,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if(aiModelSelect){for(const option of aiModelSelect.options){
         if(!option.value)continue;
         const model=data.models?.find(m=>m.id===option.value);
-        option.disabled=!model?.ready;
-        option.textContent=aiEngine.label(option.value)+' — '+(model?.ready?'Available':('Skipped: '+(model?.health_verified===false?model.last_result||'Connection test required':model?.reason||'Unavailable')));
+        option.disabled=!aiEngine.manualEligible(model);
+        option.textContent=aiEngine.label(option.value)+' — '+(model?.ready?'Available':aiEngine.groqMinuteWait(model)?'Minute quota wait ('+model.retry_after+'s)':('Skipped: '+(model?.health_verified===false?model.last_result||'Connection test required':model?.reason||'Unavailable')));
       }}
       let skipped='';
-      if(previousChoice&&!data.models?.some(m=>m.id===previousChoice&&m.ready)){
+      if(previousChoice&&!data.models?.some(m=>m.id===previousChoice&&aiEngine.manualEligible(m))){
         if(aiScanning)throw Error(aiEngine.label(previousChoice)+' is unavailable. No scan was sent to it. Select a responding AI or ask Admin to test its connection.');
         // Reset the now-disabled manual choice, but never trigger a scan.
         if(aiModelSelect){aiModelSelect.value='';setScanRetry();}
@@ -298,12 +298,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const chosen=selectedAiModel();
       const first=chosen?data.models?.find(m=>m.id===chosen):data.models?.find(m=>m.ready);
-      if(!data.available){
+      if(!data.available&&!(chosen&&aiEngine.manualEligible(first))){
         const retry=(data.models||[]).map(m=>m.retry_after).filter(n=>n>0).sort((a,b)=>a-b)[0];
         throw Error('No responding AI model is ready. '+(retry?'Check again after '+Math.ceil(retry/60)+' minute(s), or ask Admin to test the connection.':'Ask Admin to test AI connections.'));
       }
       aiReady=true;
-      setVisionStatus('ready',skipped+'AI Vision available for scan'+(first?' · '+first.label:'')+(chosen?' (manual selection)':' (auto)')+'.');
+      setVisionStatus('ready',chosen&&aiEngine.groqMinuteWait(first)?first.label+' · minute quota waiting. The selected scan will wait for the local token window.':skipped+'AI Vision available for scan'+(first?' · '+first.label:'')+(chosen?' (manual selection)':' (auto)')+'.');
       return data;
     }catch(error){
       setVisionStatus('error',error.message||'AI Vision unavailable.');

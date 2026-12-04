@@ -70,6 +70,36 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  calls=[];
  const manualGroq=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>({n})}),send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('force'),'yes');assert.equal(fd.get('page_1').n,1);assert.equal(fd.get('page_2').n,2);return {result:result(2,ids[3])}}});
  assert.deepEqual(calls,[ids[3]]);assert.equal(manualGroq.model,ids[3]);
+ // IF005228-style two-page Groq upload can be blocked by a small prior
+ // token reservation. Wait once for a confirmed LOCAL pre-request guard.
+ const localQuota=(seconds=12)=>Object.assign(unavailable('Local minute quota reached',seconds),{localMinuteQuota:true});
+ const groqReader=async()=>({numPages:2,renderPage:async n=>({n})});
+ calls=[];let waits=[],messages=[],renderCount=0;
+ const retried=await ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:async()=>({numPages:2,renderPage:async n=>{renderCount++;return {n}}}),wait:async ms=>waits.push(ms),progress:m=>messages.push(m),send:async fd=>{calls.push(fd.get('model'));assert.equal(fd.get('page_start'),'1');if(calls.length===1)throw localQuota();return {result:result(2,ids[3])}}});
+ assert.deepEqual(calls,[ids[3],ids[3]]);assert.deepEqual(waits,[13000]);assert.equal(renderCount,2);assert.equal(retried.model,ids[3]);assert.match(messages.join(' '),/No AI request was sent/);
+ // A healthy Groq with a fully used local minute is still manually queueable.
+ const full=ready();Object.assign(full.models[3],{reason:'Local minute quota reached',health_verified:true,retry_after:15});
+ assert.equal(ai.manualEligible(full.models[3]),true);assert.equal(ai.manualEligible({...full.models[3],health_verified:false}),false);
+ calls=[];waits=[];
+ await ai.extract(pdf,{...opts,selectedModel:ids[3],getStatus:async()=>full,openPdf:groqReader,wait:async ms=>waits.push(ms),send:async fd=>{calls.push(fd.get('model'));return {result:result(2,ids[3])}}});
+ assert.deepEqual(calls,[ids[3]]);assert.deepEqual(waits,[16000]);
+ // Auto still skips a locally quota-blocked Groq first attempt.
+ calls=[];waits=[];
+ const autoQuota=await ai.extract(pdf,{...opts,startAfter:ids[2],openPdf:groqReader,wait:async ms=>waits.push(ms),send:async fd=>{const id=fd.get('model');calls.push(id);if(id===ids[3])throw localQuota();return {result:result(2,id)}}});
+ assert.deepEqual(calls,[ids[3],ids[0]]);assert.deepEqual(waits,[]);assert.equal(autoQuota.model,ids[0]);
+ // Bound the local retry; provider 429 or ambiguous transport on the first
+ // batch never enters the new wait path. A cancelled scan never resubmits.
+ for(const err of [unavailable('Provider quota',12),Object.assign(Error('Network error'),{kind:'unavailable',retryAfter:12}),localQuota(86400)]){
+   calls=[];waits=[];
+   await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:groqReader,wait:async ms=>waits.push(ms),send:async fd=>{calls.push(fd.get('model'));throw err}}),/Scan stopped/);
+   assert.deepEqual(calls,[ids[3]]);assert.deepEqual(waits,[]);
+ }
+ calls=[];waits=[];
+ await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:groqReader,wait:async ms=>waits.push(ms),send:async fd=>{calls.push(fd.get('model'));throw localQuota()}}),/Scan stopped/);
+ assert.deepEqual(calls,[ids[3],ids[3]]);assert.deepEqual(waits,[13000]);
+ let active=true;calls=[];
+ await assert.rejects(()=>ai.extract(pdf,{...opts,selectedModel:ids[3],openPdf:groqReader,alive:()=>active,wait:async()=>{active=false},send:async fd=>{calls.push(fd.get('model'));throw localQuota()}}),/Scan cancelled/);
+ assert.deepEqual(calls,[ids[3]]);
  // A reviewable count discrepancy must not spend another model request.
  calls=[];
  const conflicting=result();conflicting.count_mismatches=[{page:1,declared:3,extracted:2}];conflicting.needs_review=1;
@@ -175,7 +205,9 @@ async function run(read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8')){
  // Check error propagation across the real JSON endpoint adapter.
  let apiError;
  try{await ai.request(new FormDataMock(),async()=>({ok:false,json:async()=>({ok:false,kind:'unavailable',message:'429',allow_failover:true,retry_after:5})}))}catch(e){apiError=e}
- assert.equal(apiError.allowFailover,true);assert.equal(apiError.retryAfter,5);
+ assert.equal(apiError.allowFailover,true);assert.equal(apiError.retryAfter,5);assert.equal(apiError.localMinuteQuota,false);
+ try{await ai.request(new FormDataMock(),async()=>({ok:false,json:async()=>({ok:false,kind:'unavailable',message:'Local minute quota reached',allow_failover:true,local_minute_quota:true,retry_after:12})}))}catch(e){apiError=e}
+ assert.equal(apiError.localMinuteQuota,true);assert.equal(apiError.retryAfter,12);
  try{await ai.request(new FormDataMock(),async()=>({ok:false,json:async()=>({ok:false,kind:'incomplete',message:'Bad rows'})}))}catch(e){apiError=e}
  assert.equal(apiError.allowFailover,false);assert.equal(apiError.kind,'incomplete');
  return 'AI Vision mocked browser regressions passed';

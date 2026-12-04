@@ -36,7 +36,7 @@ try {
     echo json_encode(['ok'=>true]+$result,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE);
 }catch(RS8AIError $e){
     http_response_code($e->kind==='permission'?403:($e->kind==='unavailable'?503:422));
-    echo json_encode(['ok'=>false,'message'=>$e->getMessage(),'kind'=>$e->kind,'retry_after'=>$e->retryAfter,'allow_failover'=>$e->allowFailover],JSON_INVALID_UTF8_SUBSTITUTE);
+    echo json_encode(['ok'=>false,'message'=>$e->getMessage(),'kind'=>$e->kind,'retry_after'=>$e->retryAfter,'allow_failover'=>$e->allowFailover,'local_minute_quota'=>$e->localMinuteQuota],JSON_INVALID_UTF8_SUBSTITUTE);
 }catch(Throwable $e){
     // Do not log request payloads, raw provider responses, keys or document text.
     error_log('RS8 AI Vision request failed: '.get_class($e));

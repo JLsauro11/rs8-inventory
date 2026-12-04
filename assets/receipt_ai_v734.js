@@ -11,12 +11,15 @@
      const e=Error(value?.message||'AI Vision unavailable.');
      e.kind=value?.kind||'unavailable';e.retryAfter=Number(value?.retry_after)||0;
      // Missing flag (old server, HTML error, generic failure) is fail closed.
-     e.allowFailover=value?.allow_failover===true;throw e;
+     e.allowFailover=value?.allow_failover===true;e.localMinuteQuota=value?.local_minute_quota===true;throw e;
    }
    return value;
  }
  function data(csrf,action){const fd=new FormData();fd.append('csrf',csrf);fd.append('action',action);return fd;}
  function status(csrf){return request(data(csrf,'status'));}
+ const shortWait=n=>Number.isFinite(n)&&n>0&&n<=65;
+ const groqMinuteWait=m=>!!(m?.id?.startsWith('qwen/')&&m.health_verified===true&&m.reason==='Local minute quota reached'&&shortWait(m.retry_after));
+ const manualEligible=m=>m?.ready===true||groqMinuteWait(m);
  function format(result,products,source,templateInspector){
    if(!result||!Array.isArray(result.rows)||!result.rows.length||result.rows.length!==result.row_count||result.row_count>250||typeof result.text!=='string'||!result.text.trim())throw Error('AI returned an incomplete document.');
    const template=templateInspector?.inspect(result.text,source);
@@ -51,7 +54,7 @@
      const st=await getStatus(csrf);check();
      if(selectedModel){
        const selected=st.models?.find(m=>m.id===selectedModel);
-       if(!selected?.ready)throw Error(label(selectedModel)+' is unavailable: '+(selected?.reason||'Not configured or ready')+'. Select another AI or check status.');
+       if(!manualEligible(selected))throw Error(label(selectedModel)+' is unavailable: '+(selected?.reason||'Not configured or ready')+'. Select another AI or check status.');
      }else if(!st.available)throw Error('All AI Vision models are unavailable. Ask Admin to check AI Vision configuration or retry after quota reset.');
      if(pdf){
        progress('Checking all PDF pages…');reader=await openPdf(file);check();number=reader.numPages;
@@ -65,7 +68,7 @@
      for(const model of priority){
        check();
        const state=st.models?.find(m=>m.id===model);
-       if(!state?.ready)continue;
+       if(selectedModel?!manualEligible(state):!state?.ready)continue;
        let receivedResponse=false;
        try{
          progress('Extracting document using '+label(model)+'…');
@@ -76,27 +79,50 @@
            if(force||errors.length||selectedModel)fd.append('force','yes');return fd;
          };
          let response;
-         if(model.startsWith('qwen/')&&pdf){
+         const groq=model.startsWith('qwen/');
+         // A manually selected, responding Groq may be waiting for its local
+         // rolling-minute budget. Do not change providers or spend another
+         // request to recover. Auto mode continues skipping blocked models.
+         let waitedForLocal=false;
+         const waitForLocal=async seconds=>{
+           waitedForLocal=true;
+           progress('Groq: waiting '+seconds+' seconds for the local token budget. No AI request was sent for this attempt.');
+           await wait((seconds+1)*1000);check();
+         };
+         if(groq&&selectedModel&&groqMinuteWait(state))await waitForLocal(state.retry_after);
+         const sendGroq=async(fd,continuation=false)=>{
+           try{return await send(fd);}catch(e){
+             const safeLocal=e?.kind==='unavailable'&&e.allowFailover===true&&e.localMinuteQuota===true&&shortWait(e.retryAfter);
+             // First-batch wait is allowed only for an explicitly selected
+             // Groq and a confirmed pre-request local limit. Never replay an
+             // uncertain transport, provider rejection, or invalid AI result.
+             if(safeLocal&&!waitedForLocal&&(selectedModel||continuation)){
+               await waitForLocal(e.retryAfter);return send(fd);
+             }
+             // Preserve the existing bounded continuation-only provider quota retry.
+             if(continuation&&!e.localMinuteQuota&&e?.kind==='unavailable'&&e.allowFailover===true&&shortWait(e.retryAfter)){
+               progress('Groq minute limit; retrying the continuation after '+e.retryAfter+' seconds…');await wait((e.retryAfter+1)*1000);check();return send(fd);
+             }
+             throw e;
+           }
+         };
+         if(groq&&pdf){
            // Re-render only for Groq, in groups of two. Do not send an incomplete
-           // batch to the review UI. Only an explicit short quota cooldown
-           // during continuation may retry one batch; never retry the first.
+           // batch to the review UI. Retain successful earlier batches.
            for(let start=1;start<=number;start+=2){
-             check();const fd=make();fd.append('page_start',String(start));
+             check();if(start>1)waitedForLocal=false;const fd=make();fd.append('page_start',String(start));
              for(let i=start;i<=Math.min(start+1,number);i++){
                progress('Preparing PDF page '+i+' of '+number+' for Groq…');
                const blob=await reader.renderPage(i);check();fd.append('page_'+i,blob,'page-'+i+'.jpg');
              }
              progress('Groq Vision: reading page(s) '+start+'–'+Math.min(start+1,number)+'…');
-             try{response=await send(fd);}catch(e){
-               if(start>1&&e.kind==='unavailable'&&e.allowFailover===true&&e.retryAfter>0&&e.retryAfter<=65){progress('Groq minute limit; retrying the continuation after '+e.retryAfter+' seconds…');await wait((e.retryAfter+1)*1000);check();response=await send(fd);}
-               else throw e;
-             }
+             response=await sendGroq(fd,start>1);
              receivedResponse=true;check();
              if(response.result)break;
              if(!response.partial||response.next_page!==start+2)throw Error('Groq did not confirm complete PDF page coverage.');
            }
          }else{
-           response=await send(make());receivedResponse=true;
+           response=await (groq?sendGroq(make()):send(make()));receivedResponse=true;
          }
          check();
          const result=response?.result;
@@ -170,6 +196,6 @@
      throw Error('AI Vision could not prepare a reviewable document. '+(errors.length?errors.join(' | '):'No configured model was ready.'));
    }finally{try{await reader?.destroy?.();}catch(e){}}
  }
- root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract};
+ root.RS8ReceiptAI={MODELS,label,request,data,status,format,extract,groqMinuteWait,manualEligible};
  if(typeof module==='object'&&module.exports)module.exports=root.RS8ReceiptAI;
 })(typeof window!=='undefined'?window:globalThis);
