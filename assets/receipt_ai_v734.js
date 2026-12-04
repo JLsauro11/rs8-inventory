@@ -92,11 +92,21 @@
          const result=response?.result;
          if(result?.page_count!==number)throw Error('AI page count does not match the original.');
          const prepared=format(result,products,source,inspector);
-         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model};
+         let independentMismatch=false;
+         if(reader?.readEvidence&&Array.isArray(result.page_counts)&&result.page_counts.length===number){
+           const evidence=await reader.readEvidence(result.type);check();
+           let adjusted=result.row_count;
+           for(let i=0;i<number;i++)if(Number.isSafeInteger(evidence[i])&&evidence[i]>0&&evidence[i]!==result.page_counts[i]){
+             adjusted+=evidence[i]-result.page_counts[i];independentMismatch=true;
+           }
+           if(independentMismatch&&adjusted>0&&adjusted<=250)prepared.count={...prepared.count,count:adjusted,basis:'Independent embedded PDF table row evidence (review required)'};
+         }
+         const candidate={...prepared,result,cached:!!response.cached,model:result.model||model,independentMismatch};
          // A structurally complete draft with illegible cells may be compared
          // with the next provider. Never mix quantities or row indices.
-         if(!best||result.needs_review<best.result.needs_review)best=candidate;
-         if(!result.needs_review)return candidate;
+         const penalty=r=>Number(r.result.needs_review||0)+(r.independentMismatch?1000:0);
+         if(!best||penalty(candidate)<penalty(best))best=candidate;
+         if(!result.needs_review&&!independentMismatch)return candidate;
        }catch(e){
          check();errors.push(label(model)+': '+e.message);
        }

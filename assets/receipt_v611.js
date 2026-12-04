@@ -155,6 +155,55 @@ document.addEventListener('DOMContentLoaded', () => {
      return task;
    }
  window.addEventListener('pagehide',()=>{if(workerInstance)void workerInstance.terminate().catch(()=>{});workerInstance=null;workerPromise=null;});
+ // AI Vision requires page counting from the actual PDF. Rendering is lazy:
+ // Gemini receives the untouched PDF; only Groq receives bounded page images.
+ async function openAiPdf(file){
+   const url='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+   await loadScript(url);const lib=window.pdfjsLib;
+   if(!lib)throw Error('PDF reader unavailable. Retry or reload when online.');
+   lib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+   const loading=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false});
+   const pdf=await loading.promise;
+   const evidence=[];
+   async function readEvidence(type){
+     if(!evidence.length){
+       for(let n=1;n<=pdf.numPages;n++){
+         try{
+           const page=await pdf.getPage(n),content=await page.getTextContent(),view=page.getViewport({scale:1}),words=[];
+           for(const cell of content.items||[]){
+             const raw=String(cell.str||'');if(!raw.trim())continue;
+             const x=Number(cell.transform?.[4]??0),y=view.height-Number(cell.transform?.[5]??0);
+             const width=Math.max(1,Number(cell.width??raw.length*7)),h=Math.max(7,Math.abs(Number(cell.transform?.[3]??cell.height??12)));
+             for(const m of raw.matchAll(/\S+/g)){
+               const start=m.index/Math.max(1,raw.length),end=(m.index+m[0].length)/Math.max(1,raw.length);
+               words.push({text:m[0],confidence:100,bbox:{x0:x+width*start,x1:x+width*end,y0:y-h/2,y1:y+h/2}});
+             }
+           }
+           evidence.push(words);
+         }catch(error){evidence.push([]);}
+       }
+     }
+     return evidence.map(words=>{
+       const detected=window.RS8ReceiptColumnCount?.detect(words,type);
+       return detected?.confidence==='high'&&Number.isSafeInteger(detected.count)&&detected.count>0?detected.count:null;
+     });
+   }
+   return {numPages:pdf.numPages,readEvidence,async renderPage(n){
+     const page=await pdf.getPage(n),unit=page.getViewport({scale:1});
+     const scale=Math.min(2.5,2100/Math.max(unit.width,unit.height),Math.sqrt(3600000/(unit.width*unit.height)));
+     const viewport=page.getViewport({scale}),canvas=document.createElement('canvas');
+     canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+     try{
+       const ctx=canvas.getContext('2d');if(!ctx)throw Error('PDF image rendering unavailable.');
+       await page.render({canvasContext:ctx,viewport,background:'#ffffff'}).promise;
+       for(const quality of [.94,.82,.68]){
+         const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+         if(blob&&blob.size<=2500000)return blob;
+       }
+       throw Error('A PDF page is too large for the Groq fallback.');
+     }finally{canvas.width=0;canvas.height=0;page.cleanup?.();}
+   },destroy:()=>pdf.destroy()};
+ }
  for(const widget of document.querySelectorAll('[data-rs8-receipt-widget]')) {
   const form=widget.closest('form'), direction=widget.dataset.rs8ReceiptDirection;
   if(!form)continue;
@@ -162,26 +211,36 @@ document.addEventListener('DOMContentLoaded', () => {
   const chooseFile=widget.querySelector('[data-rs8-choose-file]'),openCamera=widget.querySelector('[data-rs8-open-camera]');
   const visionStatus=widget.querySelector('[data-rs8-vision-status]');
   let sourceMethod='upload',templateApproved=false,detectedTemplate=null,scanner=null;
+  const aiEngine=window.RS8ReceiptAI,aiCsrf=form.querySelector('input[name="csrf"]')?.value||'';
+  let aiReady=false,aiScanning=false,aiDraft=null,aiDraftSignature='',aiScanAccepted=false;
+  const recheck=widget.querySelector('[data-rs8-ai-recheck]');
+  function refreshAiControls(){chooseFile.disabled=!aiReady||aiScanning;openCamera.disabled=!aiReady||aiScanning;if(recheck)recheck.disabled=aiScanning;}
   function setVisionStatus(state,message){
-    if(visionStatus){
-      visionStatus.dataset.state=state;
-      visionStatus.hidden=state!=='error';
-      visionStatus.textContent=state==='error'?message:'';
-    }
+    if(visionStatus){visionStatus.dataset.state=state;visionStatus.hidden=false;visionStatus.textContent=message;}
   }
   async function checkVision(){
-    setVisionStatus('checking','Starting and testing document OCR…');
-    chooseFile.disabled=true;openCamera.disabled=true;
+    aiReady=false;refreshAiControls();
+    setVisionStatus('checking','Checking AI Vision availability…');
     try{
-      await ensureVisionReady();
-      setVisionStatus('ready','Document OCR engine ready · automatic scan and review enabled.');
+      if(navigator.onLine===false)throw Error('Device is offline. AI Vision requires internet access.');
+      if(!aiEngine||!aiCsrf)throw Error('AI Vision is not initialized. Reload the page.');
+      const data=await aiEngine.status(aiCsrf);
+      if(!data.available){
+        const retry=(data.models||[]).map(m=>m.retry_after).filter(n=>n>0).sort((a,b)=>a-b)[0];
+        throw Error('AI Vision unavailable. '+(retry?'Check again after '+Math.ceil(retry/60)+' minute(s).':'Ask Admin to configure AI Vision.'));
+      }
+      aiReady=true;
+      const first=data.models?.find(m=>m.ready);
+      setVisionStatus('ready','AI Vision ready'+(first?' · '+first.label:'')+'.');
+      return data;
     }catch(error){
-      setVisionStatus('error',error.message||'Document OCR not available.');
+      setVisionStatus('error',error.message||'AI Vision unavailable.');
       throw error;
-    }finally{chooseFile.disabled=false;openCamera.disabled=false;}
+    }finally{refreshAiControls();}
   }
-  window.addEventListener('offline',()=>{scanner?.stop();templateApproved=false;invalidate();setVisionStatus('error','Offline: Upload / Take photo and scanned verification are disabled.');});
-  window.addEventListener('online',()=>{setVisionStatus('idle','Connection restored. OCR will be rechecked on the next action.');});
+  recheck?.addEventListener('click',()=>{void checkVision().catch(()=>{});});
+  window.addEventListener('offline',()=>{scanner?.stop();aiReady=false;refreshAiControls();invalidate();setVisionStatus('error','Offline: Upload and Take photo are disabled.');});
+  window.addEventListener('online',()=>{void checkVision().catch(()=>{});});
   const docType=widget.querySelector('[data-rs8-receipt-type]'),ref=widget.querySelector('[data-rs8-receipt-ref]');
   const statusEl=widget.querySelector('[data-rs8-receipt-status]');
   const ocr=widget.querySelector('[data-rs8-ocr-text]');
@@ -474,6 +533,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(stagedDocument)return; // an approved request remains on the server
     scanSequence++;
     file.value='';sourceMethod='upload';templateApproved=false;detectedTemplate=null;printedCustomerEdited=false;
+    aiDraft=null;aiDraftSignature='';aiScanAccepted=false;aiScanning=false;refreshAiControls();
     const nameDisplay=widget.querySelector('[data-rs8-file-name]');
     if(nameDisplay)nameDisplay.textContent='Invoice / Packing Slip · Max 10 MB';
     const uploadTile=widget.querySelector('[data-rs8-choose-file]');
@@ -619,7 +679,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if(countSource)countSource.textContent='Manual count. Compare against original.';
     invalidate();confirmed.checked=false;reconcile();
   });
-  ocr?.addEventListener('input',()=>{spatialDraft=null;spatialSignature='';columnDraft=null;columnSignature='';invoiceDraft=null;invoiceSignature='';printedTableText='';printedTableSignature='';invalidate();confirmed.checked=false;});
+  ocr?.addEventListener('input',()=>{aiDraft=null;aiDraftSignature='';aiScanAccepted=false;templateApproved=false;invalidate();confirmed.checked=false;status('The AI transcription changed. Scan the original again.',true);});
   function findProduct(line){const str=normalize(line);return options.filter(p=>str.includes(p.key)).sort((a,b)=>b.key.length-a.key.length)[0]||null;}
   // Both OCR flows use one item review. Releasing uses a warehouse-configured,
   // deterministic source bin; there is NO second pick field on scanned items.
@@ -775,44 +835,36 @@ document.addEventListener('DOMContentLoaded', () => {
   window.RS8ReceiptQuality?.bind?.(widget,refreshRow);
   function enumerate(){items.querySelectorAll('[data-rs8-line-no]').forEach((el,i)=>el.textContent=`Item ${i+1}`);}
   function parseText(){
-    if(!templateApproved&&!stagedDocument){status('Scan an accepted original document before reviewing OCR rows.',true);return;}
+    if(stagedDocument){status('Saved approved document is already restored. Review its existing rows.');return;}
+    if(!templateApproved||!aiScanAccepted||!aiDraft||aiDraftSignature!==ocr.value){status('Scan an accepted original document using AI Vision before reviewing items.',true);return;}
     const isPhoto=!!(file.files?.[0] && !(file.files[0].type==='application/pdf'||/\.pdf$/i.test(file.files[0].name)));
     const pageCount=[...ocr.value.matchAll(/(?:\bpage\s*)?([1-9]\d?)\s+of\s+([2-9]\d?)\b/gi)];
-    incompletePages=isPhoto && pageCount.some(m=>Number(m[1])<Number(m[2]));
+    incompletePages=isPhoto && pageCount.some(m=>Number(m[2])>1);
     if(pageWarning){
       pageWarning.hidden=!incompletePages;
       pageWarning.textContent=incompletePages?'Missing document page. Upload the complete multi-page PDF to continue.':'';
     }
     if(ocr.value.trim()){if(metadata)metadata.hidden=false;fillDocumentReference(ocr.value+"\n"+referenceSupplement);fillDocumentDate(ocr.value+"\n"+referenceSupplement);}
     fillShipToCustomer();
-    const parser=window.RS8ReceiptParser;
     const printedCamera=detectedTemplate?.variant==='printed_delivery'&&sourceMethod==='camera';
-    const parsed=printedCamera && window.RS8PrintedDelivery?
-      window.RS8PrintedDelivery.parseRows(ocr.value,printedTableSignature===ocr.value?printedTableText:'',options):
-      (spatialDraft&&spatialSignature===ocr.value&&docType.value==='packing_slip')?spatialDraft:
-      (invoiceDraft&&invoiceSignature===ocr.value&&docType.value==='invoice')?invoiceDraft:
-      (parser?parser.getRows(ocr.value,options,docType.value):{rows:[],unmatched:0,mayBeIncomplete:true});
+    const parsed=aiDraft.parsed;
     const rows=parsed.rows;
     detectedRowCount=rows.length;
     // Use the physical table's Units/Shipped cells for Packing Slips and its
     // Quantity cells for Invoices. This is the NUMBER of rows, not the sum of
     // 100/50 etc. A weak scan is only a suggested count, never proof of completeness.
     const reliableColumn=columnDraft && columnSignature===ocr.value && columnDraft.type===docType.value;
-    const sourceCount=printedCamera ? rows.length : (reliableColumn ? columnDraft.count : rows.length);
+    const sourceCount=reliableColumn?columnDraft.count:rows.length;
     // Never treat bold titles/subtitles as independent invoiced items. A count
     // mismatch blocks final verification through the existing reconciliation.
-    if(docType.value==='invoice' && !printedCamera && reliableColumn && columnDraft.count!==rows.length){
-      showComparison('Invoice Quantity-column mismatch - review required',
-        `The printed Quantity column indicates ${columnDraft.count} row(s), but OCR prepared ${rows.length} review card(s). `+
-        'Check the original and remove duplicate subtitles or add missing quantity-anchored lines. Stock posting is blocked until counts match.');
+    if(reliableColumn && columnDraft.count!==rows.length){
+      showComparison('Independent PDF count differs - review required',
+        `The embedded PDF table indicates ${columnDraft.count} row(s), but AI prepared ${rows.length} review card(s). `+
+        'Check the original and resolve missing/extra lines before posting.');
     }
     if(docLineCount && !countManuallyEdited)docLineCount.value=sourceCount?String(sourceCount):'';
     if(countSource && !countManuallyEdited){
-      countSource.textContent=printedCamera?
-        'Counted only Quantity–Item table rows in the printed Delivery Form. Compare this count with the actual paper.':
-        reliableColumn?`Auto-counted from ${columnDraft.basis}${columnDraft.confidence==='high'?'.':' (review count).'}`:
-        parsed.source?.startsWith('invoice-quantity')?'Counted distinct printed Quantity-Item rows; verify every entry against the original.':
-        'Estimated count. Confirm against the original.';
+      countSource.textContent=reliableColumn?`${columnDraft.basis}. Confirm the count and all pages against the original.`:'AI estimated product row count. Confirm against the original.';
     }
     // Separate photo readability from OCR accuracy. A human-readable image can
     // still produce damaged OCR product names or incomplete table columns.
@@ -830,9 +882,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     items.replaceChildren();
     rows.forEach(addRow);
-    if(printedCamera){
-      showComparison('Printed Delivery Form · Quantity–Item table only',
-        `${rows.length} table-anchored product row(s) retained. The receipt header, customer details, prices, Total and footer were excluded as products. Confirm each SKU and quantity from the paper.`);
+    if(printedCamera&&sourceCount===rows.length){
+      showComparison('Printed Delivery Form · AI Vision',`${rows.length} product row(s). Compare every item and Quantity cell with the original paper.`);
     }
     if(!rows.length&&!printedCamera)addRow({sourceName:''});
     confirmed.checked=false;invalidate();updateRequestButton();reconcile();
@@ -1199,266 +1250,56 @@ document.addEventListener('DOMContentLoaded', () => {
   function chooseInvoiceScan(scans,products){
     return window.RS8ReceiptInvoice?.chooseBestScan(scans,products,window.RS8ReceiptColumnCount)||null;
   }
-  async function scanReceipt(){
-    if(!file.files?.[0]){status('Choose an invoice or packing slip file first.',true);return;}
-    templateApproved=false;detectedTemplate=null;photoPreflight=null;qualityNotice='';
+  async function scanReceipt(event){
+    if(!file.files?.[0]||aiScanning){if(!file.files?.[0])status('Choose an invoice or packing slip file first.',true);return;}
+    templateApproved=false;detectedTemplate=null;photoPreflight=null;qualityNotice='';aiDraft=null;aiDraftSignature='';aiScanAccepted=false;
     const selected=file.files[0],sequence=++scanSequence;
     if(selected.size>10485760){status('Maximum document size is 10 MB.',true);return;}
-    const button=widget.querySelector('[data-rs8-scan]');button.disabled=true;
+    const button=widget.querySelector('[data-rs8-scan]');
+    aiScanning=true;button.disabled=true;refreshAiControls();
+    invalidate();items.replaceChildren();section.hidden=true;
+    const alive=()=>sequence===scanSequence&&file.files?.[0]===selected;
     try{
-      await checkVision();
-      if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-      referenceSupplement='';softHeaderDateEvidence='';
-      let text='';spatialDraft=null;spatialSignature='';columnDraft=null;columnSignature='';invoiceDraft=null;invoiceSignature='';shipToWords=[];shipToSignature='';showComparison(null,'');
-      imageQualityBlocked=false;
+      await checkVision();if(!alive())return;
+      referenceSupplement='';softHeaderDateEvidence='';spatialDraft=null;spatialSignature='';columnDraft=null;columnSignature='';invoiceDraft=null;invoiceSignature='';shipToWords=[];shipToSignature='';showComparison(null,'');
+      imageQualityBlocked=false;incompletePages=false;countManuallyEdited=false;
+      if(docLineCount)docLineCount.value='';
+      ocr.value='';syncReviewedOcr();ref.value='';referenceEdited=false;docType.value='';if(uploadDate)uploadDate.value='';
       const isPdf=selected.type==='application/pdf'||/\.pdf$/i.test(selected.name);
-      if(!isPdf){
-        showQuality({level:'review',headline:'Checking photo readability',messages:['Checking focus, lighting and image detail before OCR.']});
-        if(imageQuality){
-          const photoCheck=await imageQuality.inspectImage(selected);
-          if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-          photoPreflight=photoCheck;imageQualityBlocked=photoCheck.level==='reject';
-          showQuality(photoCheck);
-          if(imageQualityBlocked)throw new Error('The uploaded image is blank, unreadable or too small. Replace it with a complete document before OCR or stock verification.');
-          if(photoCheck.level==='review')qualityNotice='Photo quality needs additional verification: '+photoCheck.messages.join(' ');
-        }else showQuality({level:'review',headline:'Image quality unavailable',messages:['The quality pre-check is not supported. Review the uploaded original carefully.']});
-      }else showQuality({level:'pass',headline:'PDF selected',messages:['Checking PDF text and table evidence. Scanned PDF pages can still need OCR review.']});
-      if(selected.type==='application/pdf'||/\.pdf$/i.test(selected.name)){
-        const pdf=await pdfText(selected,(message,error)=>{if(sequence===scanSequence)status(message,error);},options,docType.value);text=pdf.text;
-        shipToWords=(pdf.pageWords||[]).flat();
-        if(pdf.readabilityWarnings?.length){
-          showQuality({level:'review',headline:'Scanned PDF pages need OCR review',messages:pdf.readabilityWarnings});
-          qualityNotice=pdf.readabilityWarnings.join(' ');
-        }
-        const counter=window.RS8ReceiptColumnCount;
-        const inferred=detectDocumentType(text);
-        const counts=pdf.pageWords.map(words=>counter?.detect(words,inferred)).filter(Boolean);
-        const pdfInvoice=inferred==='invoice' && window.RS8ReceiptInvoice?.parsePdfPages(pdf.pages,options,counter);
-        const pdfPacking=inferred==='packing_slip' && window.RS8ReceiptSpatial?.parsePdfPages(pdf.pages,options,counter);
-        if(pdfPacking){
-          spatialDraft=pdfPacking.parsed;columnDraft=pdfPacking.count;
-          qualityNotice=`Packing Slip: ${pdfPacking.count.count} product line(s) on ${pdfPacking.countedPages.length} product page(s) (${pdfPacking.pageCounts.join(' + ')} across all pages).`;
-          if(pdfPacking.headerOnlyPages?.length)qualityNotice+=` Verified header-only page(s) ${pdfPacking.headerOnlyPages.join(', ')} contain no item rows; excluded from product count.`;
-          if(pdfPacking.reviewPages.length)qualityNotice+=` Review page(s) ${pdfPacking.reviewPages.join(', ')} for unmatched products or incomplete cells.`;
-          const review=pdfPacking.reviewPages.length>0||pdf.readabilityWarnings.length>0;
-          showQuality({level:review?'review':'pass',headline:review?'Packing Slip pages need verification':'Packing Slip product pages identified',messages:[...pdf.readabilityWarnings,qualityNotice,'Verify every printed item, Shipped quantity and Units against the original before confirming.']});
-        }else if(pdfInvoice){
-          invoiceDraft=pdfInvoice.parsed;columnDraft=pdfInvoice.count;
-          qualityNotice=`Detected ${invoiceDraft.rows.length} product line(s) on PDF page(s) ${pdfInvoice.countedPages.join(', ')}.`;
-          if(invoiceDraft.overlapRows)qualityNotice+=` ${invoiceDraft.overlapRows} row(s) checked using separate overlapping PDF text cells.`;
-          if(pdfInvoice.summaryPages.length)qualityNotice+=` Totals-only page(s) ${pdfInvoice.summaryPages.join(', ')} excluded from item count.`;
-          if(pdfInvoice.reviewPages.length){
-            qualityNotice+=` Check PDF page(s) ${pdfInvoice.reviewPages.join(', ')} against the original; add any missing lines or correct unreadable values before confirming.`;
-          }
-          const pdfNeedsReview=pdfInvoice.reviewPages.length>0||pdf.readabilityWarnings.length>0;
-          showQuality({level:pdfNeedsReview?'review':'pass',headline:pdfNeedsReview?'PDF product pages need verification':'PDF product pages identified',messages:[...pdf.readabilityWarnings,qualityNotice,'Verify every product and quantity against the original before confirming.']});
-        }else if(counts.length){
-          const independentCount=counts.reduce((sum,c)=>sum+c.count,0);
-          columnDraft={count:independentCount,type:inferred,
-            basis:inferred==='packing_slip'?'Units / Shipped':'Quantity',
-            confidence:counts.length===pdf.pageWords.length && counts.every(c=>c.confidence==='high')?'high':'review'};
-          qualityNotice=`Table row count identified on ${counts.length} of ${pdf.pageWords.length} PDF page(s); verify all printed lines.`;
-        }
-      }
-      else {status('Recognizing the original photo… OCR language files may need to load.');await ensureOcr();
-        if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-        const original=(await recognize(selected,state=>{if(state.status==='recognizing text' && sequence===scanSequence)status(`Original OCR: ${Math.round((state.progress||0)*100)}%`);})).data;
-        if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-        let chosen=original,analysis=null,enhancedScan=null;
-        const invoiceScans=[{name:'original',data:original}];
-        const processor=window.RS8ReceiptPreprocess;
-        const counter=window.RS8ReceiptColumnCount,parser=window.RS8ReceiptParser,spatial=window.RS8ReceiptSpatial;
-        if(processor){
-          try{
-            status('Automatically enhancing the photo (contrast, sharpening and upscaling)…');
-            enhancedScan=await processor.enhance(selected);
-            if(sequence!==scanSequence)return;
-            status('Running enhanced OCR and comparing document rows…');
-            const enhanced=(await recognize(enhancedScan.canvas,state=>{if(state.status==='recognizing text' && sequence===scanSequence)status(`Enhanced OCR: ${Math.round((state.progress||0)*100)}%`);})).data;
-            if(sequence!==scanSequence)return;
-            invoiceScans.push({name:'enhanced',data:enhanced});
-            analysis=processor.selectBest([{name:'original',data:original},{name:'enhanced',data:enhanced}],{
-              parser,spatial,counter,invoice:window.RS8ReceiptInvoice,reference:refHelpers,products:options,documentType:docType.value});
-            chosen=analysis.best.data;
-            const winner=analysis.best;
-            const other=analysis.alternatives.find(candidate=>candidate!==winner);
-            showComparison(`Automatic enhancement: ${winner.name==='enhanced'?'enhanced':'original'} OCR selected`,
-              `Compared original and ${enhancedScan.enhancedWidth} × ${enhancedScan.enhancedHeight} enhanced image. `+
-              `Selected ${winner.lineCount} candidate row(s), ${winner.unmatched} unmatched and ${winner.missing} needing quantity verification. `+
-              `Other scan: ${other?.lineCount||0} row(s). Original upload is retained unchanged; verify all quantities and pages.`);
-            if(!winner.reference&&other?.reference)referenceSupplement=other.reference;
-            qualityNotice=`Compared original versus enhanced OCR; ${winner.name} scan selected. All values require verification.`;
-          }catch(error){
-            chosen=original;
-            showComparison('Original OCR used',`Enhanced scan was unavailable (${error.message}). The original file is preserved; review or retry.`);
-            qualityNotice='Enhanced OCR unavailable; using original OCR with manual verification.';
-          }finally{if(enhancedScan?.canvas){enhancedScan.canvas.width=0;enhancedScan.canvas.height=0;}}
-        }else{
-          showComparison('Original OCR used','Automatic enhancement unavailable in this browser. Check the original document carefully.');
-        }
-        text=String(chosen?.text||'');
-        // Use both independently recognized HEADER readings as template
-        // evidence; choose item rows from the better OCR only. A shadow may
-        // hide 'DELIVERY FORM' in the enhanced reading but not the original.
-        const evidence=String(original?.text||'').slice(0,3500);
-        if(evidence && evidence!==text.slice(0,3500))referenceSupplement+='\n'+evidence;
-        shipToWords=window.RS8ReceiptColumnCount?.asWords(chosen)||[];
-        const readability=imageQuality?.evaluateOcr(chosen);
-        if(readability?.level==='review'){
-          const originalWarning=qualityPanel?.dataset.level==='review';
-          showQuality({level:'review',headline:'OCR readability requires review',
-            messages:[...(originalWarning?[qualityDetail.textContent]:[]),readability.message],metrics:null});
-          qualityNotice=(qualityNotice+' '+readability.message).trim();
-        }
-        const initialEvidence=text+'\n'+referenceSupplement;
-        const printedCamera=sourceMethod==='camera'&&/\bDELIVERY\s+(?:FORM|RECEIPT)\b/i.test(initialEvidence);
-        const detectedType=printedCamera?'invoice':detectDocumentType(initialEvidence);
-        const firstColumnCount=counter?.detect(chosen,detectedType)||null;
-        if(firstColumnCount)columnDraft=firstColumnCount;
-        if(detectedType==='invoice' && !printedCamera && window.RS8ReceiptInvoice){
-          let bestInvoice=chooseInvoiceScan(invoiceScans,options);
-          if(bestInvoice){invoiceDraft=bestInvoice.parsed;columnDraft=bestInvoice.count;}
-          const needsTableCrop=selected.size<160000 || !invoiceDraft ||
-            !!invoiceDraft.missingQuantities || !!invoiceDraft.unmatched ||
-            (columnDraft?.count||0)>(invoiceDraft?.rows?.length||0);
-          if(needsTableCrop){
-            status('Checking the Quantity column and first (bold) Item titles in a high-resolution table scan…');
-            const cropData=await scanPhotoTable(selected,'invoice');
-            if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-            if(cropData){
-              const cropBest=chooseInvoiceScan([...invoiceScans,{name:'focused-table',data:cropData}],options);
-              if(cropBest){bestInvoice=cropBest;invoiceDraft=cropBest.parsed;columnDraft=cropBest.count;}
-            }
-          }
-          if(bestInvoice){
-            const tally=bestInvoice.parsed.rows.length,review=bestInvoice.parsed.missingQuantities||0;
-            showComparison(`Invoice Quantity rows: ${tally} review item(s)`,
-              `Checked ${invoiceScans.length}${needsTableCrop?' + focused table':''} OCR reading(s); `+
-              `using ${bestInvoice.name}. ${bestInvoice.parsed.quantityCellsRecovered||0} missing Quantity glyph position(s) `+
-              `were recovered from matching Item / Amount baselines with blank quantities. `+
-              `${review} quantity value(s) need verification. Only the first (bold) product title is used, not its repeated subtitle.`);
-          }
-        }
-        const initialRef=refHelpers?.extractReference(initialEvidence,detectedType)?.value||'';
-        const initialDate=window.RS8ReceiptDate?.extractDocumentDate(initialEvidence,detectedType,initialRef);
-        // Every soft-copy photo gets an extra HEADER-only reading: small date
-        // text is frequently dropped in the main two whole-image OCR passes.
-        // Printed Delivery Forms keep their existing TIME-specific rule.
-        const needsHeader=!initialRef || !initialDate?.value || !printedCamera;
-        if(needsHeader){
-          status(printedCamera?'Reading printed invoice number and TIME date from the header close-up…':
-            detectedType==='packing_slip'?'Reading the Packing Slip date below TO-RS8 / TO-RDSPD…':'Reading the first date below the Invoice number…');
-          const header=await scanPhotoHeader(selected,{printed:printedCamera,docKind:detectedType});
-          if(!printedCamera)softHeaderDateEvidence=header;
-          referenceSupplement+='\n'+header;
-        }
-        if(sequence!==scanSequence)return;
-        if(printedCamera){
-          status('Reading only the printed Quantity–Item table, excluding the header and footer…');
-          printedTableText=await scanPrintedItemBand(selected);
-          if(sequence!==scanSequence)return;
-          qualityNotice+=' Printed Delivery Form item extraction uses a dedicated table crop.';
-        }
-        const isPacking=detectedType==='packing_slip';
-        if(isPacking&&parser&&spatial){
-          const basic=parser.getRows(text,options,'packing_slip');
-          const mainSpatial=spatial.parseWords(chosen,options);
-          let best=mainSpatial;
-          const packingScans=invoiceScans.map(s=>({...s,data:s.data?{...s.data,rs8PackingContext:true}:null}));
-          let alternate=spatial.chooseShippedFirstScan?.(packingScans,options)||null;
-          const needCrop=!!alternate || basic.source==='text-shipped-first' || !best || best.rows.length<basic.rows.length ||
-            best.missingQuantities>0 || best.unmatched>0 ||
-            (selected.size<150000 && !(best.rows.length>=3 && best.missingQuantities===0 && best.unmatched===0));
-          if(needCrop){
-            status('Checking the Packing Slip table columns for additional rows or quantities…');
-            const cropped=await scanPhotoTable(selected,'packing_slip');
-            if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-            packingScans.push({name:'focused-table',data:cropped});
-            if(cropped?.rs8FocusedColumns)packingScans.push({name:'independent-columns',data:cropped.rs8FocusedColumns});
-            alternate=spatial.chooseShippedFirstScan?.(packingScans,options)||null;
-            const hiRes=spatial.parseWords(cropped,options);
-            const hiResColumn=counter?.detect(cropped,'packing_slip')||null;
-            if(hiResColumn && (!columnDraft || hiResColumn.count>columnDraft.count ||
-               (hiResColumn.count===columnDraft.count && hiResColumn.confidence==='high')))columnDraft=hiResColumn;
-            if(hiRes && (!best || (hiRes.rows.length>=best.rows.length && scanQuality(hiRes)>scanQuality(best))))best=hiRes;
-          }
-          if(alternate){
-            spatialDraft=alternate.parsed;columnDraft=alternate.count;
-            // A longer explicit text pass is independent evidence of a missing
-            // row. Keep its count visible; require reconciliation before posting.
-            if(basic.source==='text-shipped-first'&&basic.rows.length>columnDraft.count)columnDraft={...columnDraft,count:basic.rows.length,confidence:'review'};
-            qualityNotice+=' Shipped-first table checked across original, enhanced, focused table and independent column OCR readings. Verify every item and Shipped quantity.';
-            showComparison('Packing Slip: '+spatialDraft.rows.length+' item row(s)', 'Selected '+alternate.name+' table reading; '+spatialDraft.missingQuantities+' quantity value(s) need verification. First and last rows included in the table scan.');
-          }else if(best && best.rows.length>=basic.rows.length && scanQuality(best)>scanQuality(basic)){
-            spatialDraft=best;
-            qualityNotice+=' Enhanced table column alignment selected; double-check original data.';
-          }
-        }
-      }
-      if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-      if(!text.trim()){
-        imageQualityBlocked=!isPdf;
-        showQuality({level:'reject',headline:'No readable text from scan',messages:['Retake or replace the image. An image with visible text is needed before OCR review.']});
-        throw new Error('No readable text was found in the document.');
-      }
-      let templateEvidence=text+'\n'+referenceSupplement+(sourceMethod==='camera'?'\n'+printedTableText:'');
-      let template=window.RS8ReceiptTemplates?.inspect(templateEvidence,sourceMethod);
-      if(!template?.allowed && !isPdf && sourceMethod==='upload' &&
-         !/\bDELIVERY\s+(?:FORM|RECEIPT)\b/i.test(templateEvidence)){
-        // One bounded retry with actual table pixels. This is intentionally
-        // not a blanket bypass of an unsupported image or missing reference.
-        status('Checking the original RS8 item-table layout at higher resolution…');
-        const kind=detectDocumentType(templateEvidence)||
-          (/\b(?:ORDERED|SHIPPED|PACKING\s*SLIP|T[O0]\s*-\s*RDSPD)\b/i.test(templateEvidence)?'packing_slip':'invoice');
-        const tableProof=await scanSoftTableEvidence(selected,kind);
-        if(sequence!==scanSequence||file.files?.[0]!==selected)return;
-        if(tableProof){
-          templateEvidence+='\n'+tableProof;
-          template=window.RS8ReceiptTemplates?.inspect(templateEvidence,sourceMethod);
-          if(template?.allowed)qualityNotice+=' Low-bandwidth JPEG: document table checked using focused source pixels.';
-        }
-      }
-      if(!template?.allowed){
-        imageQualityBlocked=true;templateApproved=false;detectedTemplate=null;
-        showQuality({level:'reject',headline:'Unsupported document template',messages:[template?.reason||'Document format validation is unavailable.']});
-        throw new Error(template?.reason||'Document format validation is unavailable.');
-      }
-      const independentlyDetected=detectDocumentType(templateEvidence);
-      if(independentlyDetected && independentlyDetected!==template.type){
-        throw new Error('Document heading and reference do not agree. Re-scan a single original with a clear official number.');
-      }
-      // Preserve warnings even after OCR switches between original/enhanced scans.
-      if(photoPreflight?.level==='review')qualityNotice=(
-        'Image pre-check requires manual review: '+photoPreflight.messages.join(' ')+' '+qualityNotice).trim();
-      // An unidentified whole-page OCR is acceptable ONLY if the template
-      // inspector independently confirmed its distinctive source structure.
-      // A missing/unreadable official number still blocks Save/Apply.
-
-      templateApproved=true;detectedTemplate=template;
-      ocr.value=text.slice(0,60000);syncReviewedOcr();shipToSignature=ocr.value;
-      if(detectedTemplate.variant==='printed_delivery'&&sourceMethod==='camera')printedTableSignature=ocr.value;
-      if(spatialDraft)spatialSignature=ocr.value;
-      if(invoiceDraft)invoiceSignature=ocr.value;
-      if(columnDraft)columnSignature=ocr.value;
-      fillDocumentReference(templateEvidence);
-      fillDocumentDate(ocr.value+'\n'+referenceSupplement);
-      parseText();
-      if(!uploadDate?.value){
-        status(detectedTemplate.variant==='printed_delivery'?
-          'Printed Delivery Form recognized. The TIME date was not readable. Enter it in the unlocked Document date field and verify the printed original (never DUE DATE).':
-          'Document recognized, but OCR could not read its date. Enter the date in the unlocked Document date field and verify the original.',false);
-      }
-    }catch(e){
-      if(sequence!==scanSequence)return;
-      templateApproved=false;invalidate();typeScanAttempted=true;dateScanAttempted=true;
-      docType.value='';if(uploadDate)uploadDate.value='';
+      if(!isPdf&&imageQuality){
+        showQuality({level:'review',headline:'Checking original image',messages:['Checking readability before AI Vision extraction.']});
+        const photoCheck=await imageQuality.inspectImage(selected);if(!alive())return;
+        photoPreflight=photoCheck;imageQualityBlocked=photoCheck.level==='reject';showQuality(photoCheck);
+        if(imageQualityBlocked)throw Error('The image is blank, unreadable or too small. Upload a clearer original.');
+      }else showQuality({level:'review',headline:isPdf?'Checking PDF pages':'Checking original image',messages:['AI Vision will prepare a review draft, not an inventory transaction.']});
+      const output=await aiEngine.extract(selected,{csrf:aiCsrf,source:sourceMethod,products:options,openPdf:openAiPdf,
+        progress:message=>{if(alive())status(message);},force:event?.type==='click',alive});
+      if(!alive())return;
+      const r=output.result;
+      aiDraft=output;ocr.value=r.text;aiDraftSignature=ocr.value;syncReviewedOcr();shipToSignature=ocr.value;
+      columnDraft=output.count;columnSignature=ocr.value;
+      templateApproved=true;detectedTemplate=output.template;aiScanAccepted=true;
+      qualityNotice='Extracted using '+aiEngine.label(output.model)+(output.cached?' (cached identical file)':'')+'. '+r.page_count+' page(s); '+r.row_count+' product line(s). Verify all items, quantities, units and pages.';
+      if(output.independentMismatch)qualityNotice+=' Embedded PDF table count differs; reconcile the original before Apply.';
+      showComparison(aiEngine.label(output.model)+(output.cached?' · cached result':' · AI Vision'),qualityNotice);
+      fillDocumentReference(ocr.value);fillDocumentDate(ocr.value);parseText();
+      if(!uploadDate?.value)status('Document recognized. Date could not be verified automatically. Enter the exact original date in the unlocked field and confirm it.');
+      else if(r.needs_review||output.independentMismatch)status(qualityNotice,false);
+      else status(r.row_count+' items extracted from '+r.page_count+' page(s). Verify all rows before Apply.');
+    }catch(error){
+      if(!alive())return;
+      aiScanAccepted=false;aiDraft=null;aiDraftSignature='';templateApproved=false;detectedTemplate=null;invalidate();
+      typeScanAttempted=true;dateScanAttempted=true;docType.value='';ref.value='';if(uploadDate)uploadDate.value='';
       if(manualTimePanel)manualTimePanel.hidden=true;
       renderDocumentType();renderDocumentDate();fillShipToCustomer();
-      status(`${e.message} Scan a readable PDF, JPG, PNG, or WebP document before using scanned items.`,true);
-      if(recognizedDetails)recognizedDetails.open=!!ocr.value.trim();
+      status((error.message||'AI Vision failed.')+' No stock was recorded. Retry when an AI model is available.',true);
       section.hidden=true;
+    }finally{
+      if(alive()){
+        aiScanning=false;button.disabled=false;refreshAiControls();
+        void checkVision().catch(()=>{});
+      }
     }
-    finally{if(sequence===scanSequence)button.disabled=false;}
   }
   renderDocumentType();renderDocumentDate();
   if(metadata)metadata.hidden=!stagedDocument;
@@ -1470,7 +1311,7 @@ document.addEventListener('DOMContentLoaded', () => {
     invalidate();confirmed.checked=false;updateRequestButton();reconcile();statusAfterReviewAction();
   });
   file.addEventListener('change',()=>{
-    scanSequence++;invalidate();confirmed.checked=false;items.replaceChildren();detectedRowCount=0;reconcile();section.hidden=true;
+    scanSequence++;aiScanning=false;aiDraft=null;aiDraftSignature='';aiScanAccepted=false;refreshAiControls();invalidate();confirmed.checked=false;items.replaceChildren();detectedRowCount=0;reconcile();section.hidden=true;
     referenceSupplement='';qualityNotice='';incompletePages=false;spatialDraft=null;spatialSignature='';columnDraft=null;columnSignature='';printedTableText='';printedTableSignature='';countManuallyEdited=false;
     if(manualTimePanel)manualTimePanel.hidden=true;
     if(manualTimeInput)manualTimeInput.value='';if(manualTimeAttest)manualTimeAttest.checked=false;
@@ -1490,13 +1331,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if(selected){status('Document selected. Scanning for its reference and item lines…');void scanReceipt();}
   });
   chooseFile?.addEventListener('click',()=>{
-    // File pickers require a fresh browser user gesture. OCR initialization can
-    // take several seconds, so on first use request a SECOND tap rather than
-    // trying to open a system file picker after user activation has expired.
-    if(navigator.onLine===false){status('Device is offline. Upload requires a working OCR engine.',true);return;}
-    if(workerInstance){sourceMethod='upload';file.click();return;}
-    void checkVision().then(()=>status('OCR ready. Tap Upload soft copy again to select your document.'))
-      .catch(error=>status(error.message||'Document OCR unavailable. Cannot select file.',true));
+    if(navigator.onLine===false||!aiReady||aiScanning){status('AI Vision unavailable. Check AI status and retry.',true);return;}
+    sourceMethod='upload';file.click();
   });
   scanner=window.RS8ReceiptCamera?.scanner(widget,photo=>{
     try{
@@ -1514,7 +1350,7 @@ document.addEventListener('DOMContentLoaded', () => {
       status('Select the warehouse / location before verifying these document items.',true);
       form.querySelector('select[name="location_id"]')?.focus();return;
     }
-    if(navigator.onLine===false || !workerInstance){status('Document OCR engine is offline or unavailable. Scanned verification is disabled.',true);return;}
+    if(navigator.onLine===false || (!stagedDocument&&!aiScanAccepted)){status('A successful AI scan of this original is required before verification.',true);return;}
     if(!templateApproved&&!stagedDocument){status('Unsupported or unverified document template. Re-scan the original before applying.',true);return;}
     if(imageQualityBlocked){status('This photo failed the readability check. Upload a clearer original before applying scanned items.',true);qualityPanel?.scrollIntoView({block:'nearest'});return;}
     if(incompletePages){status('Document is incomplete: the photo appears to be one of multiple pages. Upload ALL pages as one PDF first.',true);return;}
@@ -1608,7 +1444,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
   widget.querySelector('[data-rs8-save-draft]')?.addEventListener('click',async ()=>{
-    if(navigator.onLine===false||!workerInstance||!templateApproved){status('A working OCR scan of an accepted document template is required before saving a new-product request.',true);return;}
+    if(navigator.onLine===false||!aiScanAccepted||!templateApproved){status('A successful AI Vision scan of this original is required before saving a new-product request.',true);return;}
     if(imageQualityBlocked){status('This photo failed the readability check. Replace it with a clearer document before saving the request.',true);return;}
     if(incompletePages){status('Upload the complete multi-page document as one PDF before requesting new products.',true);return;}
     if(!draftConfirmed?.checked){status('Confirm the original item descriptions, quantities and all document pages in the New Product Request confirmation first. A Product Master match is NOT needed for this draft.',true);draftConfirmed?.focus();return;}
@@ -1696,10 +1532,11 @@ document.addEventListener('DOMContentLoaded', () => {
     restoreApprovedDraft();
     form.addEventListener('rs8:restore-approved-draft',restoreApprovedDraft);
   }
+  void checkVision().catch(()=>{});
   form.addEventListener('submit',e=>{
     if(direction==='receiving'&&form.querySelector('[name="receiving_input_mode"]')?.value==='manual')return;
     if(!file.files?.[0]&&!stagedDocument)return; // existing manual entry works without receipt evidence
-    if(!stagedDocument && (navigator.onLine===false || !workerInstance || !templateApproved)){e.preventDefault();status('Cannot submit: OCR is unavailable, offline, or the document template was not accepted.',true);return;}
+    if(!stagedDocument && (navigator.onLine===false || !aiScanAccepted || !templateApproved)){e.preventDefault();status('Cannot submit: AI Vision verification of the original is missing or offline.',true);return;}
     if(!docType.value || (uploadDate&&!uploadDate.value&&!legacyUndatedOutboundDraft)){e.preventDefault();status('Required document type/date is missing. If only the date failed OCR, enter and confirm it from the original.',true);return;}
     if(docType.value==='invoice'&&!invoiceReferenceValid(ref.value)){e.preventDefault();status('Invalid Invoice reference. '+invoiceReferenceRule(),true);ref.focus();return;}
     if(docType.value==='packing_slip'&&!/^IF[0-9]{4,9}$/.test(ref.value.trim().toUpperCase())){e.preventDefault();status('Invalid Packing Slip reference. Enter IF followed by the digits on the original document.',true);ref.focus();return;}
