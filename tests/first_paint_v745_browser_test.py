@@ -26,7 +26,7 @@ html = ('<!doctype html><html><head><meta charset="utf-8">'+boot+'<style>'+css+'
         '<div class="app-shell"><aside id="sidebar" class="sidebar"><a class="nav-link" href="/">Overview</a></aside>'
         '<div class="content-shell"><header class="topbar">RS8 Inventory</header><main class="main-content">'
         '<div class="page-header"><h1>Inventory module</h1></div>'
-        '<div class="rs8-ui-status" role="status" aria-live="polite">Preparing module&hellip;</div>'
+        '<div class="rs8-ui-status" role="status" aria-live="polite">Interactive controls could not initialize. Reload this page before creating or editing records.</div>'
         + forms + '<section class="card"><form data-modal-form data-rs8-approval-form="receiving" id="approval"><button type="submit">Approval</button></form></section>'
         '<section class="card" id="list"><div class="table-wrap"><table id="products"><thead><tr><th>Item</th><th>Qty</th></tr></thead><tbody>'
         + rows + '</tbody></table></div></section></main></div></div>'
@@ -64,14 +64,15 @@ try:
         errors = []
         page.on('pageerror',lambda error: errors.append(str(error)))
         page.goto(url,wait_until='commit')
-        page.locator('.rs8-ui-status').wait_for(state='visible')
+        page.locator('#list').wait_for(state='visible')
+        assert not page.locator('.rs8-ui-status').is_visible()
         assert page.locator('#sidebar').is_visible()
         assert page.locator('.page-header h1').is_visible()
         for action in actions:
             assert page.locator(f'form[data-modal-action="{action}"]').evaluate("(el)=>getComputedStyle(el).display") == 'none', action
-        assert not page.locator('#list').is_visible()
+        assert page.locator('#list').is_visible(), 'The table must paint before the core script finishes'
         release.set()
-        page.wait_for_function("document.documentElement.dataset.rs8CoreReady === '1' && !document.documentElement.classList.contains('rs8-ui-boot')")
+        page.wait_for_function("document.documentElement.dataset.rs8CoreReady === '1'")
         assert not page.locator('.rs8-ui-status').is_visible()
         assert page.locator('#list').is_visible()
         assert page.locator('#products tbody tr:visible').count()==50
@@ -91,16 +92,17 @@ try:
         page.set_viewport_size({'width':390,'height':844})
         release.clear()
         page.goto(url,wait_until='commit')
-        page.locator('.rs8-ui-status').wait_for(state='visible')
+        page.locator('#list').wait_for(state='visible')
+        assert not page.locator('.rs8-ui-status').is_visible()
         assert not page.locator('form[data-modal-action="product_save"]').is_visible()
         release.set()
-        page.wait_for_function("!document.documentElement.classList.contains('rs8-ui-boot')")
+        page.wait_for_function("document.documentElement.dataset.rs8CoreReady === '1'")
         assert page.locator('[data-for-modal-action="product_save"]').is_visible()
         assert not page.locator('.rs8-ui-status').is_visible()
         page.close()
 
         # A missing core script is not allowed to expose raw forms or trap
-        # the module behind the loading state.
+        # the readable module behind a loading state.
         failure.set()
         failed=browser.new_page()
         failed.goto(url,wait_until='domcontentloaded')

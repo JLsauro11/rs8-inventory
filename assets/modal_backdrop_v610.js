@@ -7,7 +7,9 @@
 (() => {
   // All SweetAlert2 confirmations, notices, and form dialogs share the policy.
   // Explicit options in a future module cannot silently opt back into light dismiss.
-  if (window.Swal && typeof window.Swal.mixin === 'function') {
+  let guardedLibrary = null;
+  function installSweetAlertGuard() {
+    if (!window.Swal || window.Swal === guardedLibrary || typeof window.Swal.mixin !== 'function') return;
     const guardedSwal = window.Swal.mixin({ allowOutsideClick: false });
     const originalFire = guardedSwal.fire;
     if (typeof originalFire === 'function') {
@@ -18,8 +20,24 @@
         return originalFire.apply(this, args);
       };
     }
-    window.Swal = guardedSwal;
+    guardedLibrary = guardedSwal;
+    // The CDN is optional and may finish after a native dialog has opened.
+    // Do not switch popup engines in the middle of a native form or confirm:
+    // SweetAlert would render underneath the browser's native top layer.
+    if (document.querySelector('dialog[open]')) {
+      window.Swal = undefined;
+      const restoreWhenClosed = () => {
+        if (document.querySelector('dialog[open]')) return;
+        document.removeEventListener('close', restoreWhenClosed, true);
+        window.Swal = guardedSwal;
+      };
+      document.addEventListener('close', restoreWhenClosed, true);
+    } else {
+      window.Swal = guardedSwal;
+    }
   }
+  installSweetAlertGuard();
+  document.getElementById('rs8-sweetalert-library')?.addEventListener('load', installSweetAlertGuard, {once:true});
 
   // Newer browsers understand closedby="closerequest": backdrop light dismiss
   // is disabled, but explicit close() and Escape remain available.

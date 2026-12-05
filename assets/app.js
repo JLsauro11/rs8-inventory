@@ -476,6 +476,6 @@ document.addEventListener('DOMContentLoaded', () => {
       customClass: {popup:type === 'success' ? 'rs8-swal-confirm-popup rs8-swal-toast-popup' : 'rs8-swal-confirm-popup', title:type === 'success' ? 'rs8-swal-toast-title' : 'rs8-swal-confirm-title'}
     });
   }
-  // Signal the shared first-paint guard only after core UI setup completes.
+  // Report core UI health; the shared page no longer waits for this marker.
   document.documentElement.dataset.rs8CoreReady = '1';
 });
