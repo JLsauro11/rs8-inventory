@@ -1,0 +1,7 @@
+# v7.52 — Receiving and Releasing cancellation history
+
+Movement History now includes real Receiving/Releasing cancellation audit events alongside actual stock movements. Original posted receipts and dispatches remain immutable and display the cancelled/voided source status. Existing stock reversals retain their signed quantity and historical balance; their original document reference is searchable and shown beside the VOID reference. Unposted cancellations, record-only voids and document-only DR voids show the audit event date, actor, original item lines, and 0 PCS stock effect, with no invented stock balance or movement ID. Audit events are read-only report projections, not new stock movements.
+
+The Custom Filter has Cancelled / Voided (Receiving & Releasing). Search, warehouse/product/condition filters, pagination and CSV/XLSX/Print use the same source and ordering; cancellation-only events use the cancellation date. All existing search controls are retained. Existing cancellations with an actual reversal show the original and reversal without adding an extra zero movement. Historical unposted cancellations without a retained cancellation audit event cannot be reconstructed reliably. No cancellation approvals, quantities, BEGBAL dates or physical ledger rows are changed. No database migration required.
+
+Deploy main and refresh. Verify original posted IF004869 and its VOID reversal, plus cancelled unposted IF005228. Test record-only and document-only voids, warehouse scope, filters and export on a copy before production use.

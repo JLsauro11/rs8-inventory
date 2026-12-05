@@ -79,16 +79,16 @@ function rs8_export_spec(string $type,array $input): array {
         $context=$mode.($filteredStatus!==''?' | Status: '.$filteredStatus:'').($search!==''?' | Search: '.$search:'');
         return ['sql'=>$sql,'params'=>$params,'columns'=>$cols,'transform'=>$get,'row_filter'=>$matches,'title'=>$title,'scope'=>$scope,'period'=>$context,'basename'=>'rs8_stock_report'];
     }
-    $parts=[scope_condition('b.location_id')];
+    $parts=[scope_condition('l.id')];
     if($product){$parts[]='m.product_id=?';$params[]=$product;}
     $warehouse=rs8_export_parameter_id($input,'warehouse_id');
     if($warehouse){
         $allowed=array_map('intval',array_column(warehouse_options(),'id'));
         if(in_array($warehouse,$allowed,true)){$parts[]='l.id=?';$params[]=$warehouse;}
     }
-    $types=['receipt','dispatch','return_restock','return_packaging','return_damaged','audit_adjust','transfer_in','transfer_out','opening_balance','opening_reversal','adjust_short','adjust_over','void_reversal'];
+    $types=['receipt','dispatch','return_restock','return_packaging','return_damaged','audit_adjust','transfer_in','transfer_out','opening_balance','opening_reversal','adjust_short','adjust_over','void_reversal','cancelled'];
     $movementType=(string)($input['movement_type']??'');
-    if(in_array($movementType,$types,true)){$parts[]='m.movement_type=?';$params[]=$movementType;}
+    if(in_array($movementType,$types,true))rs8_history_add_movement_filter($parts,$params,$movementType);
     $binType=rs8_ledger_bin_type($input);
     if($binType!==''){$parts[]='b.type=?';$params[]=$binType;}
     $binId=rs8_export_parameter_id($input,'bin_id');
@@ -98,20 +98,21 @@ function rs8_export_spec(string $type,array $input): array {
     if(in_array($window['mode'],['asof','range'],true)){$parts[]=$documentDateSql.' < ?';$params[]=$window['end_exclusive'];}
     if($window['mode']==='range'){$parts[]=$documentDateSql.' >= ?';$params[]=$window['from'];}
     $search=rs8_ledger_search_text($input);
-    rs8_ledger_add_search($parts,$params,$search);
+    rs8_ledger_add_search($parts,$params,$search,true);
     $referenceSql=rs8_ledger_official_reference_sql('m');
-    $balanceSql=rs8_ledger_final_bin_balance_sql('m');
-    $itemBalanceSql=rs8_ledger_final_item_balance_sql('m','b');
-    $sql='SELECT '.$documentDateSql.' AS ledger_document_date,'.$hasDocumentDateSql.' AS has_document_date,m.created_at,m.movement_type,m.id AS movement_id,m.source_type,m.source_id,m.reference_no,'.$referenceSql.' AS official_ref,p.name,l.code AS warehouse,b.code AS bin,b.type AS bin_condition,m.qty_change,'.$balanceSql.' AS final_bin_balance,'.$itemBalanceSql.' AS final_item_balance,u.full_name,m.notes '
-         .'FROM stock_movements m JOIN products p ON p.id=m.product_id JOIN bins b ON b.id=m.bin_id JOIN locations l ON l.id=b.location_id JOIN users u ON u.id=m.created_by '
-         .'WHERE '.implode(' AND ',$parts).' ORDER BY '.rs8_ledger_order_sql('m');
+    $balanceSql=rs8_history_balance_sql(rs8_ledger_final_bin_balance_sql('m'));
+    $itemBalanceSql=rs8_history_balance_sql(rs8_ledger_final_item_balance_sql('m','b'));
+    $sourceStatusSql=rs8_history_source_status_sql();
+    $originalRefSql=rs8_ledger_official_reference_sql('m',true);
+    $sql='SELECT '.$documentDateSql.' AS ledger_document_date,'.$hasDocumentDateSql.' AS has_document_date,m.created_at,m.movement_type,m.id AS movement_id,m.source_type,m.source_id,m.reference_no,'.$referenceSql.' AS official_ref,p.name,l.code AS warehouse,b.code AS bin,b.type AS bin_condition,m.qty_change,'.$balanceSql.' AS final_bin_balance,'.$itemBalanceSql.' AS final_item_balance,u.full_name,m.notes,m.history_is_event,'.$sourceStatusSql.' AS source_status,'.$originalRefSql.' AS original_ref'
+         .rs8_history_from_sql().' WHERE '.implode(' AND ',$parts).' ORDER BY '.rs8_history_order_sql();
     $cols=[['Document Date','text',28],['Posted Date / Time','text',25],['Movement','text',22],['Original invoice / source ref','text',34],['Item Description','text',52],['Warehouse','text',19],['Storage bin','text',20],['Condition','text',17],['Qty change PCS','number',21],['Final item balance (warehouse) PCS','number',28],['Final bin balance PCS','number',23],['Posted by','text',30],['Notes','text',58],['Movement ID','text',20],['Source type','text',22],['Source record ID','text',20],['Ledger reference / VOID','text',30]];
-    $period=$window['mode']==='range'?($window['from'].' through '.$window['to']):($window['mode']==='asof'?'Through '.$window['to']:'All posted movements');
+    $period=$window['mode']==='range'?($window['from'].' through '.$window['to']):($window['mode']==='asof'?'Through '.$window['to']:'All movement and cancellation records');
     return ['sql'=>$sql,'params'=>$params,'columns'=>$cols,'transform'=>static fn(array $r):array=>[
-        (string)$r['ledger_document_date'].((int)$r['has_document_date']?'':' (posting fallback)'),(string)$r['created_at'],((string)$r['movement_type']==='return_hold'?'Archived legacy return':(string)$r['movement_type']),(string)$r['official_ref'],(string)$r['name'],
-        (string)$r['warehouse'],((string)$r['bin_condition']==='hold'?'Archived legacy bin':(string)$r['bin']),((string)$r['bin_condition']==='hold'?'Archived legacy':rs8_bin_condition_label((string)$r['bin_condition'])),(int)$r['qty_change'],(int)$r['final_item_balance'],(int)$r['final_bin_balance'],(string)$r['full_name'],(string)($r['notes']??''),(string)$r['movement_id'],(string)$r['source_type'],(string)$r['source_id'],(string)$r['reference_no']
+        (string)$r['ledger_document_date'].(!empty($r['history_is_event'])?' (cancellation date)':((int)$r['has_document_date']?'':' (posting fallback)')),(string)$r['created_at'],rs8_history_movement_label($r),(string)$r['original_ref'],(string)($r['name']??'Document only'),
+        (string)$r['warehouse'],((string)$r['bin_condition']==='hold'?'Archived legacy bin':(string)$r['bin']),($r['bin_condition']===null?'':((string)$r['bin_condition']==='hold'?'Archived legacy':rs8_bin_condition_label((string)$r['bin_condition']))),(int)$r['qty_change'],!empty($r['history_is_event'])?null:(int)$r['final_item_balance'],!empty($r['history_is_event'])?null:(int)$r['final_bin_balance'],(string)$r['full_name'],(!empty($r['history_is_event'])?'Audit event #'.$r['movement_id'].'; no stock movement. ':'').(string)($r['notes']??''),!empty($r['history_is_event'])?'':(string)$r['movement_id'],(string)$r['source_type'],(string)$r['source_id'],(string)$r['reference_no']
     ],'row_filter'=>static fn(array $row):bool=>true,
-    'title'=>'Physical Stock Movement Ledger','scope'=>$scope,'period'=>$period.($search!==''?' | Search: '.$search:''),'basename'=>'rs8_movement_ledger'];
+    'title'=>'Stock Movement and Cancellation History','scope'=>$scope,'period'=>$period.($search!==''?' | Search: '.$search:''),'basename'=>'rs8_movement_ledger'];
 }
 function rs8_export_report_rows(array $spec): Generator {
     // No silent 10,000-row cut-off: all matching, authorized movements are exported.
