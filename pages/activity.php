@@ -52,6 +52,7 @@ else {
  (a.entity_type='audit' AND EXISTS(SELECT 1 FROM audits x JOIN bins b ON b.id=x.bin_id WHERE x.id=a.entity_id AND ".scope_condition('b.location_id').")) OR {$adjustmentScope}
  (a.entity_type='bin' AND EXISTS(SELECT 1 FROM bins b WHERE b.id=a.entity_id AND ".scope_condition('b.location_id').")) OR
  (a.entity_type='transfer' AND EXISTS(SELECT 1 FROM transfers t JOIN bins b ON b.id=t.from_bin_id WHERE t.id=a.entity_id AND ".scope_condition('b.location_id').")) OR
+ (a.entity_type='opening_balance' AND EXISTS(SELECT 1 FROM opening_balances ob WHERE ob.id=a.entity_id AND ".scope_condition('ob.location_id').")) OR
  (a.entity_type='product' AND EXISTS(SELECT 1 FROM opening_balance_lines bl JOIN opening_balances ob ON ob.id=bl.opening_balance_id WHERE bl.product_id=a.entity_id AND ".scope_condition('ob.location_id').")) OR
  (a.entity_type='location' AND ".scope_condition('a.entity_id').")
  )";

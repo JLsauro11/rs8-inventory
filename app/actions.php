@@ -38,6 +38,7 @@ function do_post(): never {
         $handlers=[
             'product_save'=>'action_product_save', 'packaging_seed_apply'=>'rs8_packaging_seed_apply', 'packaging_update'=>'action_packaging_update', 'product_toggle'=>'action_product_toggle', 'product_delete'=>'action_product_delete',
             'product_bulk_direct'=>'action_product_bulk_direct', 'products_bulk_delete'=>'action_products_bulk_delete',
+            'opening_dates_assign'=>'action_opening_dates_assign',
             // v5.6 retires legacy multi-step/catalog-only and separate beginning-balance POST actions.
             'location_create'=>'action_location_create', 'bin_create'=>'action_bin_create',
             'user_create'=>'action_user_create', 'user_toggle'=>'action_user_toggle',
@@ -152,6 +153,15 @@ function action_login(): void {
     q('UPDATE users SET last_login=NOW() WHERE id=?',[$u['id']]);
     audit_event('login','user',(int)$u['id'],'Successful login');
     flash('success','Welcome back, '.$u['full_name'].'.');
+}
+function action_opening_dates_assign(): never {
+    require_role('admin');
+    $ids=$_POST['opening_ids']??null;
+    if(!is_array($ids))throw new RuntimeException('Select the original beginning balance batches to date.');
+    if(($_POST['confirmed']??'')!=='yes')throw new RuntimeException('Confirm the original physical-count date before saving.');
+    $count=rs8_assign_existing_opening_dates($ids,valid_id($_POST['location_id']??null),req('document_date',10),req('date_evidence',200));
+    flash('success','Document Date assigned to '.$count.' original Beginning Balance batch(es). No inventory quantities were changed.');
+    jump(url('products'));
 }
 function action_product_save(): void {
     require_role('admin');

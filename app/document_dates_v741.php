@@ -48,3 +48,47 @@ function rs8_movement_source_document_date(string $source,int $sourceId,string $
     }
     return null;
 }
+
+/** Set missing dates on original opening documents, not on current stock.
+ * One verified physical-count date per batch, restricted to one visible warehouse.
+ * Existing dates cannot be overwritten here. The original posting times and
+ * quantities remain immutable, including any later receipts and reversals. */
+function rs8_assign_existing_opening_dates(array $rawIds,int $warehouse,string $date,string $evidence): int {
+    require_role('admin');
+    $date=rs8_opening_document_date($date);
+    if($warehouse<1 || !in_visible_location($warehouse))throw new RuntimeException('Select a visible warehouse before assigning dates.');
+    assert_location_visible($warehouse);
+    $evidence=trim($evidence);
+    if($evidence===''||strlen($evidence)>200)throw new RuntimeException('Enter the verified physical-count reference or supporting evidence (max 200 characters).');
+    if(!$rawIds||count($rawIds)>900)throw new RuntimeException('Select 1 to 900 original beginning balance batches.');
+    $ids=[];
+    foreach($rawIds as $raw){
+        if(!is_int($raw)&&!is_string($raw))throw new RuntimeException('Invalid opening balance selection.');
+        $ids[]=valid_id($raw);
+    }
+    $ids=array_values(array_unique($ids));sort($ids,SORT_NUMERIC);
+    $marks=implode(',',array_fill(0,count($ids),'?'));
+    return tx(function()use($ids,$marks,$warehouse,$date,$evidence){
+        $batches=all("SELECT id,doc_no,location_id,document_date FROM opening_balances WHERE id IN ($marks) ORDER BY id FOR UPDATE",$ids);
+        if(count($batches)!==count($ids))throw new RuntimeException('One or more opening balance batches were not found. Reload Manage Products.');
+        foreach($batches as $batch){
+            if((int)$batch['location_id']!==$warehouse)throw new RuntimeException('All selected opening balances must belong to the same warehouse. Nothing changed.');
+            if($batch['document_date']!==null)throw new RuntimeException('An opening balance already has a Document Date. Reload Manage Products; existing dates cannot be overwritten.');
+        }
+        $conflicts=(int)scalar("SELECT COUNT(*) FROM stock_movements m
+            JOIN bins b ON b.id=m.bin_id
+            LEFT JOIN opening_balance_lines bl ON bl.id=m.source_line_id AND bl.opening_balance_id=m.source_id AND bl.product_id=m.product_id
+            WHERE m.source_type='opening_balance' AND m.movement_type='opening_balance' AND m.source_id IN ($marks)
+            AND (b.location_id<>? OR bl.id IS NULL OR (m.document_date IS NOT NULL AND m.document_date<>?))",
+            array_merge($ids,[$warehouse,$date]));
+        if($conflicts)throw new RuntimeException('Original opening movement evidence is inconsistent. Ask Admin to reconcile the affected batches; nothing changed.');
+        $updated=q("UPDATE opening_balances SET document_date=? WHERE id IN ($marks) AND document_date IS NULL",array_merge([$date],$ids))->rowCount();
+        if($updated!==count($ids))throw new RuntimeException('Opening balance dates changed during review. Reload and retry.');
+        q("UPDATE stock_movements SET document_date=? WHERE source_type='opening_balance' AND movement_type='opening_balance' AND source_id IN ($marks) AND document_date IS NULL",array_merge([$date],$ids));
+        foreach($batches as $batch){
+            audit_event('opening_document_date_assigned','opening_balance',(int)$batch['id'],
+                'Original '.($batch['doc_no']??'').' / Warehouse '.$warehouse.' / Document Date: previously unset -> '.$date.' / Evidence: '.$evidence.' / Date metadata only; quantities and posting times unchanged.');
+        }
+        return $updated;
+    });
+}

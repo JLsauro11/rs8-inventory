@@ -15,6 +15,17 @@ $schemaReady=rs8_catalog_name_schema_ready();
 $canDelete=is_role('admin') && product_opening_delete_schema_ready() && $schemaReady;
 $warehouses=[];
 foreach(warehouse_options() as $loc) if(in_visible_location((int)$loc['id'])) $warehouses[$loc['id']]=$loc['name'];
+$undatedOpeningGroups=[];
+$openingDateReady=is_role('admin') && rs8_document_dates_schema_ready();
+if($openingDateReady){
+    $undatedOpenings=all("SELECT ob.id,ob.doc_no,ob.location_id,ob.source_filename,ob.stored_file,ob.created_at,
+        ob.row_count,ob.total_good,ob.total_packaging,ob.total_damaged,l.name AS warehouse_name,
+        (SELECT MIN(p.name) FROM opening_balance_lines bl JOIN products p ON p.id=bl.product_id WHERE bl.opening_balance_id=ob.id) AS sample_item
+        FROM opening_balances ob JOIN locations l ON l.id=ob.location_id
+        WHERE ob.document_date IS NULL AND ".scope_condition('ob.location_id')."
+        ORDER BY l.name,ob.created_at,ob.id");
+    foreach($undatedOpenings as $batch)$undatedOpeningGroups[(int)$batch['location_id']][]=$batch;
+}
 $packagingReady=rs8_packaging_schema_ready();
 $categoryReady=rs8_product_category_schema_ready();
 $mappingReport=$packagingReady && is_role('admin')?rs8_packaging_seed_report():[];
@@ -81,6 +92,7 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
         <button type="submit" class="btn primary">+ Add Product &amp; Beginning Stock</button>
         </form>
       </div>
+      <?php if($openingDateReady):?><button type="button" class="btn secondary" data-open-dialog="rs8-existing-opening-dates" aria-haspopup="dialog">Set Existing BEGBAL Date<?php if($undatedOpeningGroups):?> (<?=array_sum(array_map('count',$undatedOpeningGroups))?>)<?php endif;?></button><?php endif;?>
       <button type="button" class="btn secondary" data-open-dialog="rs8-excel-import" aria-haspopup="dialog">&#8593; Bulk Upload Excel</button>
     </div>
     <?php endif;?>
@@ -148,6 +160,35 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
 </tbody></table></div><p class="note">Original beginning-count lines, archived Excel files and append-only movement reversals are retained in the database for reconciliation.</p></details>
 <?php endif;?>
 
+<?php if($openingDateReady):?>
+<dialog closedby="closerequest" class="rs8-import-dialog" id="rs8-existing-opening-dates" aria-labelledby="rs8-existing-opening-dates-title">
+  <div class="rs8-dialog-heading"><div><span class="eyebrow">MANAGE PRODUCTS / EXISTING BEGINNING BALANCES</span><h2 id="rs8-existing-opening-dates-title">Set Existing BEGBAL Date</h2></div><button type="button" class="rs8-dialog-close" data-close-dialog aria-label="Close">&times;</button></div>
+  <p class="note">Assign the original verified physical-count date to existing undated beginning balance batches. Select only batches that share the same count date and warehouse. No stock will be received or posted again. Already-dated batches are protected.</p>
+  <?php if(!$undatedOpeningGroups):?><p class="alert success">No undated beginning balance batches in the selected warehouse scope.</p><?php endif;?>
+  <?php foreach($undatedOpeningGroups as $warehouseId=>$batches):?>
+  <details class="card" <?=count($undatedOpeningGroups)===1?'open':''?>>
+    <summary><strong><?=h($batches[0]['warehouse_name'])?></strong> &middot; <?=number_format(count($batches))?> undated batch(es)</summary>
+    <form method="post" action="index.php" class="stack-form" data-confirm="Assign the verified date to the selected original beginning balance batches? This changes date metadata only. No physical stock will be posted.">
+      <?=csrf()?><?=here_field()?><input type="hidden" name="action" value="opening_dates_assign"><input type="hidden" name="location_id" value="<?=(int)$warehouseId?>">
+      <label class="field"><span>Document Date</span><input type="date" name="document_date" required max="<?=h(date('Y-m-d'))?>"></label>
+      <?=field('Verified physical count reference / evidence','date_evidence','text','',true,'maxlength="200" placeholder="Original stock-count sheet or reference"')?>
+      <?php if(count($batches)>900):?><p class="note">Up to 900 batches can be assigned per save. The first 900 undated batches are shown; repeat after saving if needed.</p><?php endif;?>
+      <div class="table-wrap"><table><thead><tr><th><input type="checkbox" aria-label="Select all shown batches" onchange="this.closest('table').querySelectorAll('tbody input[type=checkbox]').forEach(box=&gt;box.checked=this.checked)"></th><th>Opening batch / Source</th><th>Original posting time</th><th>Items</th><th>Original BEGBAL PCS</th></tr></thead>
+      <tbody><?php foreach(array_slice($batches,0,900) as $batch):?><tr>
+        <td><input type="checkbox" name="opening_ids[]" value="<?=(int)$batch['id']?>" aria-label="Select <?=h($batch['doc_no']??('Opening #'.$batch['id']))?>"></td>
+        <td><strong><?=h($batch['doc_no']??('Opening #'.$batch['id']))?></strong><div class="ref-line"><?=h($batch['source_filename'])?></div><div class="ref-line"><?=h($batch['sample_item']??'')?><?=(int)$batch['row_count']>1?' + other items':''?></div><?php if(!empty($batch['stored_file'])):?><a class="table-link" href="opening_source.php?id=<?=(int)$batch['id']?>">Original Excel</a><?php endif;?></td>
+        <td class="nowrap"><?=fmt_date($batch['created_at'])?></td>
+        <td class="num"><?=number_format((int)$batch['row_count'])?></td>
+        <td class="num"><?=number_format((int)$batch['total_good']+(int)$batch['total_packaging']+(int)$batch['total_damaged'])?></td>
+      </tr><?php endforeach;?></tbody></table></div>
+      <label class="opening-attestation"><input type="checkbox" name="confirmed" value="yes" required><span>I verified that every selected original batch belongs to this warehouse and shares the entered Document Date. I understand this will not change stock quantities.</span></label>
+      <div class="rs8-dialog-footer"><button class="btn primary" type="submit">Save BEGBAL Document Date</button></div>
+    </form>
+  </details>
+  <?php endforeach;?>
+  <div class="rs8-dialog-footer"><button type="button" class="btn light" data-close-dialog>Close</button></div>
+</dialog>
+<?php endif;?>
 <?php if(is_role('admin')):?>
 <dialog closedby="closerequest" class="rs8-import-dialog" id="rs8-excel-import" aria-labelledby="rs8-excel-import-title">
   <div class="rs8-dialog-heading"><div><span class="eyebrow">MANAGE PRODUCTS / DIRECT UPLOAD</span><h2 id="rs8-excel-import-title">Bulk Upload Products &amp; Starting Stock</h2></div><button type="button" class="rs8-dialog-close" data-close-dialog aria-label="Close upload">&times;</button></div>
