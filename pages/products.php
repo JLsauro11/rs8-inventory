@@ -86,6 +86,24 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
       <div class="products-single-form-slot">
         <?=form_open('product_save','stack-form')?><input type="hidden" name="id" value="0">
         <div class="form-section-label">PRODUCT INFORMATION</div>
+        <label class="field" data-product-mode-picker><span>Entry Type</span>
+          <select name="entry_mode" data-product-entry-mode data-rs8-no-search>
+            <option value="new">New Product</option>
+            <option value="existing">Existing Product — Beginning Balance</option>
+          </select>
+        </label>
+        <div data-product-existing-picker hidden>
+          <label class="field"><span>Existing Product</span>
+            <select name="existing_product_id" aria-label="Existing Product" required disabled>
+              <option value="">Select existing product...</option>
+              <?php foreach($products as $existing):if(!(int)$existing['is_active'] || (string)$existing['unit']!=='pcs')continue;?>
+              <option value="<?=(int)$existing['id']?>"><?=h($existing['name'])?></option>
+              <?php endforeach;?>
+            </select>
+          </label>
+          <p class="note">Choose the registered item and its first verified count in the selected warehouse. The Product Master and other warehouses will not be changed.</p>
+        </div>
+        <div data-product-metadata-fields>
         <?=field('Product description','name','text','',true,'maxlength="240" placeholder="Full product name from inventory count"')?>
         <label class="field"><span>Category <span class="rs8-required" aria-hidden="true">*</span></span>
           <select name="category" required><option value="">Select Oils or Parts</option><option value="oils">Oils</option><option value="parts">Parts</option></select>
@@ -93,6 +111,7 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
         <p class="note">Oils suggest BOX; Parts suggest PCS on Invoice/Packing Slip review. Confirm the printed unit before posting. All inventory is still stored as PCS.</p>
         <div class="form-grid"><?=field('PCS per Box (optional)','pcs_per_box','number','',false,'min="1" max="99999" step="1" placeholder="e.g. 12"')?>
         <?=field('Low stock / reorder level','reorder_level','number','0',true,'min="0" max="999999999" step="1"')?></div>
+        </div>
         <?php if(rs8_opening_item_dates_schema_ready()):?>
         <div data-existing-begbal-fields hidden>
           <div class="form-section-label">EXISTING BEGINNING BALANCE</div>
@@ -108,7 +127,7 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
         <?php endif;?>
         <div data-new-stock-fields>
           <div class="form-section-label">FIRST PHYSICAL INVENTORY / BEGINNING STOCK</div>
-          <p class="note">Your first verified count. 0 is allowed. Good goes to MAIN; For Packaging to PACK; Damage to DAMAGED. Edit existing products without re-posting stock.</p>
+          <p class="note">Your first verified count for this item in the selected warehouse. 0 is allowed. Good goes to MAIN; For Packaging to PACK; Damage to DAMAGED. A warehouse with an existing BEGBAL or stock activity cannot be initialized again.</p>
           <label class="field"><span>Warehouse</span><?=select_html('location_id',$warehouses,null,'Choose warehouse',true)?></label>
           <div class="form-grid"><?=field('Quantity - Good','good','number','0',true,'min="0" max="999999999" step="1"')?>
           <?=field('Quantity - For Packaging','for_packaging','number','0',true,'min="0" max="999999999" step="1"')?>

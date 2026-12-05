@@ -168,6 +168,16 @@ function action_product_save(): void {
     if (!initial_stock_schema_ready()) throw new RuntimeException('Run required database upgrades through v5.4 before registering opening stocks.');
     $id=(int)($_POST['id']??0);
     if ($id<0) throw new RuntimeException('Invalid product ID.');
+    $entryMode=$_POST['entry_mode']??'new';
+    if(!is_string($entryMode)||!in_array($entryMode,['new','existing'],true))
+        throw new RuntimeException('Choose a valid product entry type.');
+    if($entryMode==='existing'){
+        if($id!==0 || ($_POST['post_initial']??'')==='yes')
+            throw new RuntimeException('Existing-product Beginning Balance is separate from Edit Product.');
+        $result=rs8_post_existing_warehouse_opening_from_post();
+        flash('success','Beginning Balance for “'.$result['name'].'” saved in the selected warehouse. Existing product details and other warehouse stocks are unchanged.');
+        jump(url('products',['product_id'=>$result['product_id']]));
+    }
     // Edit Product is metadata-only. Reject stale or forged initial-stock edits.
     if ($id>0 && ($_POST['post_initial']??'')==='yes') throw new RuntimeException('Edit Product cannot post inventory. Use an authorized stock transaction instead.');
     // Allow an Admin to RENAME an existing conflicting description before the

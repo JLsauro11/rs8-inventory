@@ -44,6 +44,54 @@ function rs8_required_ref(int $warehouse): string {
     if($prefix==='') $prefix='WH'.$warehouse;
     return substr($prefix,0,20).'-IMPORT-'.date('Ymd').'-'.strtoupper(bin2hex(random_bytes(4)));
 }
+
+/** Existing Product mode: post a first warehouse count against the existing
+ * identity. The caller uses the normal authenticated inventory POST write
+ * lock. Never create, rename or update a Product Master row here. */
+function rs8_post_existing_warehouse_opening_from_post(): array {
+    require_role('admin');
+    if(!initial_stock_schema_ready() || !rs8_opening_item_dates_schema_ready())
+        throw new RuntimeException('Complete the required Beginning Balance database upgrades through v7.43.');
+    rs8_require_catalog_name_schema();
+    $pid=valid_id($_POST['existing_product_id']??null);
+    $warehouse=scoped_location_from_post();
+    if(!in_visible_location($warehouse))
+        throw new RuntimeException('The selected warehouse is outside your current location filter. Select All location or the correct warehouse and retry.');
+    $documentDate=rs8_opening_document_date($_POST['document_date']??null);
+    $good=count_qty($_POST['good']??'',true);
+    $packaging=count_qty($_POST['for_packaging']??'0',true);
+    $damaged=count_qty($_POST['damaged']??'',true);
+    if($good+$packaging+$damaged>999999999)
+        throw new RuntimeException('Combined beginning stock exceeds the allowed maximum.');
+    $notes=opt('opening_notes',500);
+    if(($_POST['confirmed']??'')!=='yes')
+        throw new RuntimeException('Confirm the selected item, warehouse, date and physical stock quantities before saving.');
+    return rs8_product_mutex(function()use($pid,$warehouse,$documentDate,$good,$packaging,$damaged,$notes){
+        return tx(function()use($pid,$warehouse,$documentDate,$good,$packaging,$damaged,$notes){
+            // Same lock order as bulk opening import: warehouse, product, bins.
+            $location=one('SELECT id FROM locations WHERE id=? AND is_active=1 FOR UPDATE',[$warehouse]);
+            if(!$location || !approved_warehouse_id($warehouse))
+                throw new RuntimeException('The selected warehouse is no longer available.');
+            $product=one('SELECT p.id,p.sku,p.name,p.unit,p.is_active FROM products p WHERE p.id=? AND '.rs8_product_visible_sql('p').' FOR UPDATE',[$pid]);
+            if(!$product || !(int)$product['is_active'])
+                throw new RuntimeException('Select an active existing product. Archived or removed products cannot be initialized.');
+            if((string)$product['unit']!=='pcs')
+                throw new RuntimeException('This product has a legacy non-PCS unit. Reconcile its unit before posting Beginning Balance.');
+            if(isset(rs8_products_with_stock_activity([$pid],$warehouse)[$pid]))
+                throw new RuntimeException('Beginning Balance or stock activity already exists for this product in the selected warehouse. Choose a different warehouse, or use Receiving or Audit & Count.');
+            [$goodBin,$badBin]=rs8_initial_bins($warehouse);
+            $ref=rs8_required_ref($warehouse);
+            // The shared posting routine rechecks warehouse/product activity,
+            // bin ownership, zero-count history and all quantities under lock.
+            $openingId=stock_post_opening_batch($warehouse,$goodBin,$badBin,$ref,
+                'Existing Product / first warehouse count; '.$notes,
+                [['excel_row'=>0,'product_id'=>$pid,'sku'=>$product['sku'],'good'=>$good,'for_packaging'=>$packaging,'damaged'=>$damaged]],
+                'Existing product manual entry','',hash('sha256','existing-single|'.$warehouse.'|'.$pid.'|'.$documentDate.'|'.$ref),$documentDate);
+            return ['product_id'=>$pid,'name'=>(string)$product['name'],'opening_id'=>$openingId];
+        });
+    });
+}
+
 function rs8_batch_errors(array $errors): never {
     $count=count($errors);
     $shown=array_slice($errors,0,7);

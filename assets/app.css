@@ -524,3 +524,8 @@ tr[hidden], .rs8-import-dialog[hidden], [data-new-stock-fields][hidden], [data-e
 .rs8-import-help .import-example {margin:6px 0 9px}
 .rs8-import-help .note {font-size:12px;margin:7px 0;line-height:1.5}
 .rs8-import-dialog .rs8-direct-upload {margin-top:8px;gap:12px}
+
+/* v7.51: keep the original Product Information grid when switching entry modes. */
+[data-product-metadata-fields]{display:contents}
+[data-product-existing-picker]{display:grid;gap:12px;min-width:0}
+[data-product-metadata-fields][hidden],[data-product-mode-picker][hidden],[data-product-existing-picker][hidden]{display:none!important}

@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const page=read('pages/products.php'),app=read('assets/app.js'),review=read('assets/product_manual_review_v681.js'),actions=read('app/actions.php');
+assert.match(page,/<select name="entry_mode" data-product-entry-mode data-rs8-no-search>[\s\S]*?<option value="new">New Product<\/option>[\s\S]*?<option value="existing">Existing Product/);
+assert.match(page,/<select name="existing_product_id" aria-label="Existing Product" required disabled>/);
+assert.match(app,/metadata\.hidden=useExisting/);
+assert.match(app,/el\.disabled=!useExisting/);
+assert.match(app,/panel\.hidden=!!isEdit/);
+assert.match(app,/mode\.disabled=!!isEdit/);
+assert.match(review,/entry_mode/);
+assert.match(actions,/if\(\$entryMode==='existing'\)[\s\S]*?rs8_post_existing_warehouse_opening_from_post\(\)/);
+assert.match(actions,/Edit Product cannot post inventory/);
+assert.match(actions,/rs8_manual_review_authorize/);
+console.log('PASS: both entry modes, disabled inactive controls, metadata-only Edit and preserved new-product review.');

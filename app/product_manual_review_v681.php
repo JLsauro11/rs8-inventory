@@ -9,7 +9,7 @@ require_once __DIR__.'/document_dates_v741.php';
  * inside the catalog mutex and inventory transaction.
  */
 function rs8_manual_review_fields_from_post(): array {
-    if ((int)($_POST['id']??-1)!==0) throw new RuntimeException('Manual duplicate review is for new products only.');
+    if ((int)($_POST['id']??-1)!==0 || ($_POST['entry_mode']??'new')!=='new') throw new RuntimeException('Manual duplicate review is for new products only.');
     $name=rs8_clean_item_description(req('name',240));
     $category=rs8_valid_product_category($_POST['category']??null);
     $box=rs8_packaging_qty($_POST['pcs_per_box']??null);

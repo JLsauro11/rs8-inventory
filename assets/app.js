@@ -196,17 +196,35 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Product editing is strictly metadata-only. Stock can be initialized when
-  // registering a NEW product; the Edit Product dialog never posts inventory.
+  // Edit remains metadata-only. The create modal can register a new
+  // identity or post the first count of an existing identity at another warehouse.
   function setProductInitialMode(form,isEdit) {
     if (!form || form.dataset.modalAction!=='product_save') return;
+    const mode=form.querySelector('[data-product-entry-mode]');
+    const modePicker=form.querySelector('[data-product-mode-picker]');
+    const existingPicker=form.querySelector('[data-product-existing-picker]');
+    const metadata=form.querySelector('[data-product-metadata-fields]');
+    if(modePicker)modePicker.hidden=!!isEdit;
+    if(mode){
+      mode.disabled=!!isEdit;
+      if(isEdit)mode.value='new';
+    }
+    const useExisting=!isEdit && mode?.value==='existing';
+    if(existingPicker){
+      existingPicker.hidden=!useExisting;
+      existingPicker.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=!useExisting;});
+    }
+    if(metadata){
+      metadata.hidden=useExisting;
+      metadata.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=useExisting;});
+    }
     const panel=form.querySelector('[data-new-stock-fields]');
     const skuNote=form.querySelector('[data-auto-sku-note]');
     if (panel){
       panel.hidden=!!isEdit;
       panel.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=!!isEdit;});
     }
-    if (skuNote) skuNote.hidden=!!isEdit;
+    if (skuNote) skuNote.hidden=!!isEdit||useExisting;
     const existingBegbal=form.querySelector('[data-existing-begbal-fields]');
     const begbalLink=form.querySelector('[data-existing-begbal-link]');
     const itemId=String(form.querySelector('[name="id"]')?.value||'');
@@ -217,7 +235,19 @@ document.addEventListener('DOMContentLoaded', () => {
       else begbalLink.removeAttribute('href');
     }
     const submit=form.querySelector('button[type=submit]');
-    if (submit) submit.textContent=isEdit?'Save Product Changes':'Add Product & Beginning Stock';
+    if (submit) submit.textContent=isEdit?'Save Product Changes':useExisting?'Save Beginning Balance':'Add Product & Beginning Stock';
+  }
+
+  function bindProductEntryMode(form){
+    const mode=form.querySelector('[data-product-entry-mode]');
+    if(!mode)return;
+    const isEdit=()=>/^[1-9]\d*$/.test(String(form.querySelector('[name="id"]')?.value||''));
+    const reconfirm=()=>{const checkbox=form.querySelector('[name="confirmed"]');if(checkbox)checkbox.checked=false;};
+    mode.addEventListener('change',()=>{reconfirm();setProductInitialMode(form,isEdit());});
+    form.querySelector('[name="existing_product_id"]')?.addEventListener('change',reconfirm);
+    form.querySelector('[name="location_id"]')?.addEventListener('change',reconfirm);
+    form.addEventListener('reset',()=>queueMicrotask(()=>setProductInitialMode(form,isEdit())));
+    setProductInitialMode(form,isEdit());
   }
 
   // Accessible non-browser fallback if SweetAlert2 CDN is temporarily unreachable.
@@ -296,6 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
     openButton.setAttribute('aria-haspopup', 'dialog');
     anchor.parentNode.insertBefore(openButton, anchor);
     form.dataset.originalSubmitLabel = actionLabel;
+    if(form.dataset.modalAction==='product_save')bindProductEntryMode(form);
     const formAction = form.dataset.modalAction || form.querySelector('[name="action"]')?.value;
     if (formAction) { forms.set(formAction, form); openButton.dataset.forModalAction=formAction; }
 

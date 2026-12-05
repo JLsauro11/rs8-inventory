@@ -21,7 +21,7 @@
   let reviewGeneration=0;
   let pendingPreview=null;
   const modalStillOpen=()=>!form.__rs8OpenModal || form.dataset.rs8ModalOpen==='1';
-  const isNew = () => String(form.querySelector('[name="id"]')?.value || '0') === '0';
+  const isNew = () => String(form.querySelector('[name="id"]')?.value || '0') === '0' && (form.querySelector('[name="entry_mode"]')?.value || 'new') === 'new';
   const notify = (value, isError=false) => {
     message.textContent=value || '';
     message.dataset.error=isError?'1':'0';
@@ -58,7 +58,7 @@
   window.addEventListener('pageshow',event => {if(event.persisted)invalidate();});
 
   form.addEventListener('submit',async event => {
-    if(!isNew()) return; // The metadata-only Edit Product workflow is unchanged.
+    if(!isNew()) return; // Existing-product opening and metadata-only Edit have their own server validation.
     if(form.dataset.manualReviewReady==='1')return;
     event.preventDefault();
     event.stopImmediatePropagation();
