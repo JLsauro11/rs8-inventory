@@ -1,0 +1,3 @@
+# v7.50 - User Action History dropdown alignment
+
+The original action filter was enhanced by the searchable-select component because it has many options. Both the lookup and the shared filter label drew a chevron. The visible redundant Action label also compressed the field. The action filter now uses the same rounded input dimensions and border as other module filters, with a single shared chevron, a wider control, and an accessible screen-reader label. The existing searchable options, select values, automatic submission, Search button, Clear search link, and record count are unchanged. Movement History and other modules are unaffected. No database migration is required. Deploy latest main and refresh.

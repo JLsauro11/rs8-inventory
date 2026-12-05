@@ -14,3 +14,27 @@
 
 /* Preserve the existing search and clear actions alongside the shared rounded input. */
 @media(max-width:920px){.rs8-global-search>.rs8-filter-search{grid-column:1;grid-row:1}.rs8-global-search>button[type=submit]{grid-column:2;grid-row:1}.rs8-global-search>.rs8-filter-toggle,.rs8-global-search>a.btn{grid-column:1/-1;justify-self:start}}
+
+/* User Action History: keep the shared select appearance even when the
+   large-options lookup enhances the native select. The label owns the
+   chevron; the lookup must not draw a second one. */
+.rs8-global-search>.rs8-event-action-filter{
+  flex:0 1 230px;min-width:180px;max-width:230px;margin:0;
+}
+.rs8-global-search>.rs8-event-action-filter .rs8-lookup-trigger{
+  box-sizing:border-box;width:100%;height:40px;min-height:40px;
+  padding:7px 43px 7px 13px;background:#fff;color:#26364c;
+  border:1px solid #dbe3ed;border-radius:9px;font-size:12px;
+  font-weight:400;line-height:1.4;
+}
+.rs8-global-search>.rs8-event-action-filter .rs8-lookup-value{font-weight:400}
+.rs8-global-search>.rs8-event-action-filter .rs8-lookup-trigger .rs8-lookup-arrow{display:none}
+.rs8-global-search>.rs8-event-action-filter .rs8-lookup-trigger:focus-visible{
+  outline:2px solid #e77784;outline-offset:2px
+}
+@media(max-width:920px){
+  .rs8-global-search>.rs8-event-action-filter{min-width:0;max-width:none;width:100%}
+  .rs8-global-search>.rs8-event-action-filter .rs8-lookup-trigger{
+    height:46px;min-height:46px;font-size:16px;padding-left:14px;padding-right:49px
+  }
+}
