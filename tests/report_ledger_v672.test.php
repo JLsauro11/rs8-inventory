@@ -14,6 +14,7 @@ class FakeStatement {
 }
 class FakeDb {public function prepare(string $sql):FakeStatement{return new FakeStatement();}}
 function db(): FakeDb {return new FakeDb();}
+function all(string $sql,array $params=[]):array{return [];}
 require __DIR__.'/../app/reports_v668.php';
 function ok(bool $condition,string $description):void{if(!$condition)throw new RuntimeException($description);}
 foreach([50,100,200] as $n)ok(rs8_ledger_page_size(['rows'=>(string)$n])===$n,'Must allow '.$n.' rows');

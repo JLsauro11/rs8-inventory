@@ -5,6 +5,7 @@ function scope_condition(string $col):string{return $col.' IN (3)';}
 function rs8_filter_window(array $input):array{return ['mode'=>'all','from'=>'','to'=>'','end_exclusive'=>''];}
 function admin_all_locations():bool{return true;}
 function warehouse_options():array{return [['id'=>3,'name'=>'OPC']];}
+function all(string $sql,array $params=[]):array{return [];}
 require __DIR__.'/../app/reports_v668.php';
 function ok752(bool $v,string $s):void{if(!$v)throw new RuntimeException($s);}
 $from=rs8_history_from_sql();
@@ -21,7 +22,7 @@ ok752($spec['params']===['IF005228'],'Literal search remains bound');
 ok752(rs8_history_movement_label(['movement_type'=>'receipt','source_status'=>'cancelled'])==='receipt (cancelled source)','Original receipt retained');
 ok752(rs8_history_movement_label(['movement_type'=>'void_reversal'])==='Stock void reversal','Actual reversal');
 ok752(rs8_history_movement_label(['movement_type'=>'document_void'])==='Document void (stock retained)','Document-only void');
-$row=['ledger_document_date'=>'2026-12-02','has_document_date'=>1,'created_at'=>'2026-12-02 11:00:00','movement_type'=>'cancelled','official_ref'=>'IF005228','original_ref'=>'IF005228','name'=>'Test','warehouse'=>'OPC','bin'=>'MAIN','bin_condition'=>null,'qty_change'=>0,'final_item_balance'=>null,'final_bin_balance'=>null,'full_name'=>'Admin','notes'=>'Cancelled before posting','movement_id'=>12,'source_type'=>'receiving','source_id'=>25,'reference_no'=>'INB-000025','history_is_event'=>1,'source_status'=>'cancelled'];
+$row=['ledger_document_date'=>'2026-12-02','has_document_date'=>1,'created_at'=>'2026-12-02 11:00:00','movement_type'=>'cancelled','official_ref'=>'IF005228','original_ref'=>'IF005228','name'=>'Test','warehouse'=>'OPC','bin'=>'MAIN','bin_condition'=>null,'qty_change'=>0,'effective_qty'=>0,'posted_item_balance'=>null,'posted_bin_balance'=>null,'final_item_balance'=>null,'final_bin_balance'=>null,'full_name'=>'Admin','notes'=>'Cancelled before posting','movement_id'=>12,'source_type'=>'receiving','source_id'=>25,'reference_no'=>'INB-000025','history_is_event'=>1,'source_status'=>'cancelled'];
 $out=($spec['transform'])($row);
 ok752($out[8]===0 && $out[9]===null && $out[10]===null && $out[13]==='','Export does not misrepresent audit event as a stock movement');
 echo "PASS: cancellation history SQL, scope, original rows, zero effect, no duplicate reversal and export mapping.\n";

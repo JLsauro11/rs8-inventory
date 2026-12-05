@@ -1,0 +1,5 @@
+# v7.56 — One clean Movement History
+
+Replaces the two-view switch in v7.55 with one table. All actual postings, stock reversals and cancellation-only events remain visible, searchable, filterable and exportable. Fully reversed document/product/bin groups contribute 0 effective PCS on each linked physical row; the signed original posted amount remains visible beside zero, and the original invoice/VOID reference and reversal date remain visible. The running warehouse/bin balance uses the same neutralized groups. Partial, unverified, record-only and document-only cancellations retain any actual stock effect. No audit event is mistaken for a physical movement.
+
+Corrected balances are retrospective across all dates, not the original historical ledger balance at that time. The header explains this. Exports contain both effective and original posted quantities and both corrected and uncorrected historical ledger balances. The old history_view parameter is ignored. The existing search toolbar, custom filters, ordering, pagination and stock logic are unchanged. There are no database writes or schema changes. Deploy latest main and refresh.

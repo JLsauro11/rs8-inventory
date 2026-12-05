@@ -1,12 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Effective history is a retrospective analytical view, never an as-posted
- * audit report. Requesting cancellation-specific filters always opens full history. */
-function rs8_history_view(array $input): string {
-    if(in_array($input['movement_type']??'', ['cancelled','void_reversal'],true))return 'full';
-    return ($input['history_view']??'')==='full'?'full':'effective';
-}
+/** v7.56: one complete movement list with retrospectively corrected balances. */
 /** Fetch only actual physical rows of cancelled Receiving/Releasing documents.
  * Exact warehouse ownership is checked; no record-only evidence is inferred. */
 function rs8_history_effective_candidates_sql(): string {
@@ -49,21 +44,23 @@ function rs8_history_effective_excluded_ids(array $rows): array {
     sort($ids,SORT_NUMERIC);
     return $ids;
 }
-function rs8_history_effective_ids(string $view): array {
-    return $view==='effective'?rs8_history_effective_excluded_ids(all(rs8_history_effective_candidates_sql())):[];
+function rs8_history_neutralized_ids(): array {
+    return rs8_history_effective_excluded_ids(all(rs8_history_effective_candidates_sql()));
 }
 /** IDs are derived from the authorized physical ledger, never request input. */
 function rs8_history_exclusion_sql(string $alias,array $ids): string {
     $safe=array_values(array_filter(array_map('intval',$ids),static fn(int $id):bool=>$id>0));
     return $safe?$alias.'.id NOT IN ('.implode(',',$safe).')':'1=1';
 }
-function rs8_history_add_view_filter(array &$parts,string $view,array $ids): void {
-    if($view!=='effective')return;
-    $parts[]='m.history_is_event=0';
-    if($ids)$parts[]=rs8_history_exclusion_sql('m',$ids);
+/** The selected row remains visible. Only its contribution to the corrected
+ * balance is neutralized; the original posted quantity is retained. Audit
+ * event IDs may collide with movement IDs, so always check the event flag. */
+function rs8_history_neutralized_sql(array $ids): string {
+    return $ids?'(m.history_is_event=0 AND NOT ('.rs8_history_exclusion_sql('m',$ids).'))':'0';
 }
-function rs8_history_view_description(string $view): string {
-    return $view==='effective'
-      ?'Corrected history by Document Date. Fully reversed pairs and non-stock events are excluded, including later reversals of past postings. Use Full Audit Trail for original records.'
-      :'Original postings, cancellations and reversals in Document Date order; all-time cancellation annotations do not change historical balances.';
+function rs8_history_effective_qty_sql(array $ids): string {
+    return 'CASE WHEN m.history_is_event=1 OR '.rs8_history_neutralized_sql($ids).' THEN 0 ELSE m.qty_change END';
+}
+function rs8_history_description(): string {
+    return 'All movements and cancellations are shown in Document Date order. Corrected balances retrospectively exclude fully reversed pairs across all dates. Original posted quantities and historical ledger balances are retained in the export.';
 }

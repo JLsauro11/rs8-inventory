@@ -79,10 +79,8 @@ function rs8_export_spec(string $type,array $input): array {
         $context=$mode.($filteredStatus!==''?' | Status: '.$filteredStatus:'').($search!==''?' | Search: '.$search:'');
         return ['sql'=>$sql,'params'=>$params,'columns'=>$cols,'transform'=>$get,'row_filter'=>$matches,'title'=>$title,'scope'=>$scope,'period'=>$context,'basename'=>'rs8_stock_report'];
     }
-    $historyView=rs8_history_view($input);
-    $excludedMovementIds=rs8_history_effective_ids($historyView);
+    $excludedMovementIds=rs8_history_neutralized_ids();
     $parts=[scope_condition('l.id')];
-    rs8_history_add_view_filter($parts,$historyView,$excludedMovementIds);
     if($product){$parts[]='m.product_id=?';$params[]=$product;}
     $warehouse=rs8_export_parameter_id($input,'warehouse_id');
     if($warehouse){
@@ -107,15 +105,18 @@ function rs8_export_spec(string $type,array $input): array {
     $itemBalanceSql=rs8_history_balance_sql(rs8_ledger_final_item_balance_sql('m','b',$excludedMovementIds));
     $sourceStatusSql=rs8_history_source_status_sql();
     $originalRefSql=rs8_ledger_official_reference_sql('m',true);
-    $sql='SELECT '.$documentDateSql.' AS ledger_document_date,'.$hasDocumentDateSql.' AS has_document_date,m.created_at,m.movement_type,m.id AS movement_id,m.source_type,m.source_id,m.reference_no,'.$referenceSql.' AS official_ref,p.name,l.code AS warehouse,b.code AS bin,b.type AS bin_condition,m.qty_change,'.$balanceSql.' AS final_bin_balance,'.$itemBalanceSql.' AS final_item_balance,u.full_name,m.notes,m.history_is_event,'.$sourceStatusSql.' AS source_status,'.$originalRefSql.' AS original_ref'
+    $effectiveQtySql=rs8_history_effective_qty_sql($excludedMovementIds);
+    $postedBinBalanceSql=rs8_history_balance_sql(rs8_ledger_final_bin_balance_sql('m'));
+    $postedItemBalanceSql=rs8_history_balance_sql(rs8_ledger_final_item_balance_sql('m','b'));
+    $sql='SELECT '.$documentDateSql.' AS ledger_document_date,'.$hasDocumentDateSql.' AS has_document_date,m.created_at,m.movement_type,m.id AS movement_id,m.source_type,m.source_id,m.reference_no,'.$referenceSql.' AS official_ref,p.name,l.code AS warehouse,b.code AS bin,b.type AS bin_condition,m.qty_change,'.$effectiveQtySql.' AS effective_qty,'.$postedBinBalanceSql.' AS posted_bin_balance,'.$postedItemBalanceSql.' AS posted_item_balance,'.$balanceSql.' AS final_bin_balance,'.$itemBalanceSql.' AS final_item_balance,u.full_name,m.notes,m.history_is_event,'.$sourceStatusSql.' AS source_status,'.$originalRefSql.' AS original_ref'
          .rs8_history_from_sql().' WHERE '.implode(' AND ',$parts).' ORDER BY '.rs8_history_order_sql();
-    $cols=[['Document Date','text',28],['Posted Date / Time','text',25],['Movement','text',22],['Original invoice / source ref','text',34],['Item Description','text',52],['Warehouse','text',19],['Storage bin','text',20],['Condition','text',17],['Qty change PCS','number',21],[$historyView==='effective'?'Corrected item balance (warehouse) PCS':'Historical item balance (warehouse) PCS','number',28],[$historyView==='effective'?'Corrected bin balance PCS':'Historical bin balance PCS','number',23],['Posted by','text',30],['Notes','text',58],['Movement ID','text',20],['Source type','text',22],['Source record ID','text',20],['Ledger reference / VOID','text',30]];
+    $cols=[['Document Date','text',28],['Posted Date / Time','text',25],['Movement','text',22],['Original invoice / source ref','text',34],['Item Description','text',52],['Warehouse','text',19],['Storage bin','text',20],['Condition','text',17],['Effective qty change PCS','number',21],['Corrected warehouse balance PCS','number',28],['Corrected bin balance PCS','number',23],['Posted by','text',30],['Notes','text',58],['Movement ID','text',20],['Source type','text',22],['Source record ID','text',20],['Ledger reference / VOID','text',30],['Original posted qty PCS','number',21],['Uncorrected warehouse ledger balance PCS','number',28],['Uncorrected bin ledger balance PCS','number',23]];
     $period=$window['mode']==='range'?($window['from'].' through '.$window['to']):($window['mode']==='asof'?'Through '.$window['to']:'All movement and cancellation records');
     return ['sql'=>$sql,'params'=>$params,'columns'=>$cols,'transform'=>static fn(array $r):array=>[
         (string)$r['ledger_document_date'].(!empty($r['history_is_event'])?' (cancellation date)':((int)$r['has_document_date']?'':' (posting fallback)')),(string)$r['created_at'],rs8_history_movement_label($r),(string)$r['original_ref'],(string)($r['name']??'Document only'),
-        (string)$r['warehouse'],((string)$r['bin_condition']==='hold'?'Archived legacy bin':(string)$r['bin']),($r['bin_condition']===null?'':((string)$r['bin_condition']==='hold'?'Archived legacy':rs8_bin_condition_label((string)$r['bin_condition']))),(int)$r['qty_change'],!empty($r['history_is_event'])?null:(int)$r['final_item_balance'],!empty($r['history_is_event'])?null:(int)$r['final_bin_balance'],(string)$r['full_name'],(!empty($r['history_is_event'])?'Audit event #'.$r['movement_id'].'; no stock movement. ':'').(string)($r['notes']??''),!empty($r['history_is_event'])?'':(string)$r['movement_id'],(string)$r['source_type'],(string)$r['source_id'],(string)$r['reference_no']
+        (string)$r['warehouse'],((string)$r['bin_condition']==='hold'?'Archived legacy bin':(string)$r['bin']),($r['bin_condition']===null?'':((string)$r['bin_condition']==='hold'?'Archived legacy':rs8_bin_condition_label((string)$r['bin_condition']))),(int)$r['effective_qty'],!empty($r['history_is_event'])?null:(int)$r['final_item_balance'],!empty($r['history_is_event'])?null:(int)$r['final_bin_balance'],(string)$r['full_name'],(!empty($r['history_is_event'])?'Audit event #'.$r['movement_id'].'; no stock movement. ':'').(string)($r['notes']??''),!empty($r['history_is_event'])?'':(string)$r['movement_id'],(string)$r['source_type'],(string)$r['source_id'],(string)$r['reference_no'],(int)$r['qty_change'],!empty($r['history_is_event'])?null:(int)$r['posted_item_balance'],!empty($r['history_is_event'])?null:(int)$r['posted_bin_balance']
     ],'row_filter'=>static fn(array $row):bool=>true,
-    'title'=>$historyView==='effective'?'Corrected Stock History':'Full Audit Trail','scope'=>$scope,'period'=>$period.' | '.rs8_history_view_description($historyView).($search!==''?' | Search: '.$search:''),'basename'=>$historyView==='effective'?'rs8_corrected_stock_history':'rs8_full_audit_trail'];
+    'title'=>'Movement History','scope'=>$scope,'period'=>$period.' | '.rs8_history_description().($search!==''?' | Search: '.$search:''),'basename'=>'rs8_movement_history'];
 }
 function rs8_export_report_rows(array $spec): Generator {
     // No silent 10,000-row cut-off: all matching, authorized movements are exported.

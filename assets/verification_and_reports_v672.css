@@ -40,26 +40,18 @@
 /* v6.79: unobtrusive category unit guidance in manual Receive/Release */
 .rs8-manual-category-hint{font-size:.74rem;color:#55657b;line-height:1.5;margin:4px 0 8px;flex:1 0 100%;}
 
-/* v7.54: compact cancellation annotations; keep the original ledger columns. */
-#rs8-movements .rs8-void-reference,
-#rs8-movements .rs8-void-compact{
+/* v7.56: one compact movement table, without a separate view switch. */
+#rs8-movements .rs8-void-reference{
   font-size:10px;line-height:1.35;margin-top:2px;font-weight:600;
-  white-space:normal;overflow-wrap:anywhere;color:#536278;
+  white-space:normal;overflow-wrap:anywhere;color:#536278;font-family:inherit;
 }
-#rs8-movements .rs8-void-reference{font-family:inherit}
-#rs8-movements .rs8-void-qty-line{
+#rs8-movements .rs8-effective-qty{
   display:flex;align-items:baseline;flex-wrap:wrap;column-gap:8px;row-gap:2px;
   font-variant-numeric:tabular-nums;line-height:1.35;
 }
-#rs8-movements .rs8-void-qty-line>*{white-space:nowrap}
-#rs8-movements .rs8-void-original{color:#718096;font-weight:600}
-#rs8-movements .rs8-void-delta{font-size:10px;font-weight:650}
-#rs8-movements .rs8-void-net{font-size:11px;color:#334155;font-weight:750}
-#rs8-movements .rs8-void-net.negative{color:#bd3040}
-
-/* v7.55: a compact view switch; existing search bar and table stay unchanged. */
-.rs8-history-view-switch{display:inline-flex;align-items:center;gap:3px;margin:8px 0 3px;padding:3px;border:1px solid #dce3ec;background:#f5f7fa;border-radius:9px;max-width:100%}
-.rs8-history-view-switch a{display:inline-flex;align-items:center;padding:6px 11px;border-radius:6px;font-size:11px;font-weight:650;color:#536278;text-decoration:none;white-space:nowrap}
-.rs8-history-view-switch a[aria-current="page"]{background:#fff;color:#c62f45;box-shadow:0 1px 3px #132c4619}
-.rs8-history-view-switch a:focus-visible{outline:2px solid #c62f45;outline-offset:2px}
+#rs8-movements .rs8-effective-zero{color:#536278;font-weight:700}
+#rs8-movements .rs8-effective-posted{font-size:10px;font-weight:500;color:#687589;white-space:nowrap}
+#rs8-movements .rs8-effective-balance{
+  display:block;font-size:10px;line-height:1.35;margin-top:3px;font-weight:600;color:#455774;white-space:normal
+}
 .rs8-history-view-note{margin-top:4px!important}

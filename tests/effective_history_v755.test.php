@@ -27,23 +27,23 @@ $rows[]=$rows[count($rows)-1]; // duplicate rows are ambiguous and not excluded
 $GLOBALS['rows']=$rows;
 $ids=rs8_history_effective_excluded_ids($rows);
 check755($ids===[1,2,3,4,5,6,7,8,13,14,15],'Only complete zero-net groups after all original postings');
-check755(rs8_history_view([])==='effective'&&rs8_history_view(['history_view'=>'full'])==='full','Default and full');
-check755(rs8_history_view(['history_view'=>'effective','movement_type'=>'cancelled'])==='full','Cancellation filter keeps audit visible');
-check755(rs8_history_view(['movement_type'=>'void_reversal'])==='full','Reversal filter opens full audit');
-$full=rs8_export_spec('ledger',['history_view'=>'full']);
-check755(!$GLOBALS['queries'],'Full view has no extra query');
-$effective=rs8_export_spec('ledger',['history_view'=>'effective','search'=>'9638']);
+$spec=rs8_export_spec('ledger',['search'=>'9638']);
 check755(count($GLOBALS['queries'])===1,'Single candidate read');
 check755(str_contains($GLOBALS['queries'][0],'sb.location_id IN (3)')&&str_contains($GLOBALS['queries'][0],"r.status='cancelled'")&&str_contains($GLOBALS['queries'][0],"o.status='cancelled'"),'Scope and actual cancelled status');
-check755(str_contains($effective['sql'],'m.history_is_event=0'),'Exclude only non-stock projections and verified pairs');
-check755(str_contains($effective['sql'],'m.id NOT IN (1,2,3,4,5,6,7,8,13,14,15)'),'Rows filtered before pagination');
-check755(substr_count($effective['sql'],'prior.id NOT IN (1,2,3,4,5,6,7,8,13,14,15)')>=4,'Balances and numeric search use same exclusion');
-check755(!str_contains($full['sql'],'NOT IN (1,2,3')&&!str_contains($full['sql'],'m.history_is_event=0'),'Unchanged full trail');
-check755($effective['params']===['9638'],'Search parameter unchanged');
-check755($effective['title']==='Corrected Stock History'&&$full['title']==='Full Audit Trail','Export view clearly labelled');
-// Example from the reviewed user screenshot, ordered by Document Date.
+check755(!str_contains($spec['sql'],'WHERE l.id IN (3) AND m.history_is_event=0'),'All cancellation records retained');
+check755(str_contains($spec['sql'],'CASE WHEN m.history_is_event=1 OR (m.history_is_event=0 AND NOT (m.id NOT IN (1,2,3,4,5,6,7,8,13,14,15))) THEN 0 ELSE m.qty_change END'),'Effective qty zero for both physical sides, no event ID collision');
+check755(substr_count($spec['sql'],'prior.id NOT IN (1,2,3,4,5,6,7,8,13,14,15)')>=4,'Corrected balances and numeric search exclude verified pairs');
+check755(str_contains($spec['sql'],'AS posted_item_balance')&&str_contains($spec['sql'],'AS posted_bin_balance'),'Uncorrected ledger balances retained');
+check755($spec['params']===['9638'],'Search parameter unchanged');
+check755($spec['title']==='Movement History'&&count($spec['columns'])===20,'One report with original and effective quantities');
+$old=rs8_export_spec('ledger',['history_view'=>'full','search'=>'9638']);
+check755($old['sql']===$spec['sql'],'Legacy mode parameter ignored');
+$cancel=rs8_export_spec('ledger',['movement_type'=>'cancelled']);
+check755(str_contains($cancel['sql'],rs8_history_cancellation_sql()),'Cancellation filter keeps all matching audit rows');
+check755(!str_contains($cancel['sql'],'WHERE l.id IN (3) AND m.id NOT IN'),'No filtered-out physical cancellation rows');
+// Example from the reviewed screenshot; all 14 rows remain visible.
 $deltas=[12000,120,1200,9806,36,-24,-12,-120,-12,-24,-12,-120,-12000,-1200];
 $cancelled=[0,1,2,11,12,13];$balance=0;$corrected=[];
-foreach($deltas as $i=>$qty){if(in_array($i,$cancelled,true))continue;$balance+=$qty;$corrected[]=$balance;}
-check755($corrected===[9806,9842,9818,9806,9686,9674,9650,9638]&&$balance===array_sum($deltas),'Corrected example and equal all-time ending balance');
-echo "PASS: corrected view, exact matched groups, chronological guard, scope, query consistency and example balance.\n";
+foreach($deltas as $i=>$qty){$balance+=in_array($i,$cancelled,true)?0:$qty;$corrected[]=$balance;}
+check755($corrected===[0,0,0,9806,9842,9818,9806,9686,9674,9650,9638,9638,9638,9638]&&$balance===array_sum($deltas),'All rows visible and corrected example has same ending balance');
+echo "PASS: single history, exact zero-net groups, original audit quantities, corrected balances and export consistency.\n";

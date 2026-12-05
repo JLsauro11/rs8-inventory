@@ -222,6 +222,7 @@ function rs8_ledger_add_search(array &$parts,array &$params,string $search,bool 
             "CASE m.movement_type WHEN 'record_void' THEN 'Record only void' WHEN 'document_void' THEN 'Document void stock retained' WHEN 'void_reversal' THEN 'Stock void reversal' ELSE '' END",
             "CASE WHEN m.history_is_event=1 THEN CONCAT('Audit event #',m.id,' No stock movement') ELSE '' END");
     }
+    if($history && $excludedIds){$effective=rs8_history_effective_qty_sql($excludedIds);array_push($fields,$effective,"FORMAT($effective,0)");}
     // Running balances are more expensive; only search them for numeric needles.
     if(preg_match('/^[+\-]?[0-9,]+$/D',$search)){
         $item=rs8_ledger_final_item_balance_sql('m','b',$excludedIds);$bin=rs8_ledger_final_bin_balance_sql('m',$excludedIds);
