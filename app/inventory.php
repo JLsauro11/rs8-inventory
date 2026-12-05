@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/document_dates_v741.php';
 
 function lock_stock(int $product,int $bin): int {
     q('INSERT INTO stock_balances (product_id,bin_id,qty) VALUES (?,?,0) ON DUPLICATE KEY UPDATE qty=qty',[$product,$bin]);
@@ -36,8 +37,13 @@ function move_stock(int $product,int $bin,int $change,string $type,string $sourc
         if ($new<$reserved) throw new RuntimeException('Stock already reserved for other approved releasing requests.');
     }
     q('UPDATE stock_balances SET qty=? WHERE product_id=? AND bin_id=?',[$new,$product,$bin]);
-    q('INSERT INTO stock_movements (product_id,bin_id,qty_change,movement_type,source_type,source_id,source_line_id,reference_no,notes,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)',
-        [$product,$bin,$change,$type,$source,$sourceId,$lineId,$ref,substr($note,0,500),u_id()]);
+    $values=[$product,$bin,$change,$type,$source,$sourceId,$lineId,$ref,substr($note,0,500),u_id()];
+    if(rs8_document_dates_schema_ready()) {
+        $values[]=rs8_movement_source_document_date($source,$sourceId,$type);
+        q('INSERT INTO stock_movements (product_id,bin_id,qty_change,movement_type,source_type,source_id,source_line_id,reference_no,notes,created_by,document_date) VALUES (?,?,?,?,?,?,?,?,?,?,?)',$values);
+    }else{
+        q('INSERT INTO stock_movements (product_id,bin_id,qty_change,movement_type,source_type,source_id,source_line_id,reference_no,notes,created_by) VALUES (?,?,?,?,?,?,?,?,?,?)',$values);
+    }
 }
 function completed_return_qty(int $outboundLineId): int {
     return (int)scalar("SELECT COALESCE(SUM(rl.qty_received),0) FROM return_lines rl JOIN return_cases r ON r.id=rl.return_id WHERE rl.outbound_line_id=? AND r.status='posted'",[$outboundLineId]);

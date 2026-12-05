@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/document_dates_v741.php';
 /**
  * RS8 v5.4: Beginning balances are inventory transactions, not Product Master imports.
  * A SKU can be initialized once per warehouse before it has any movement there.
@@ -179,7 +180,8 @@ function stock_preview_clear(): void {
     unset($_SESSION['stock_preview']);
 }
 /** Called INSIDE the open transaction. ALL products must already exist. */
-function stock_post_opening_batch(int $locationId,int $goodBin,int $damagedBin,string $ref,string $notes,array $rows,string $filename,string $stored,string $sha): int {
+function stock_post_opening_batch(int $locationId,int $goodBin,int $damagedBin,string $ref,string $notes,array $rows,string $filename,string $stored,string $sha,?string $documentDate=null): int {
+    $documentDate=rs8_opening_document_date($documentDate);
     $warehouse=one('SELECT id FROM locations WHERE id=? AND is_active=1 FOR UPDATE',[$locationId]);
     if(!$warehouse || !approved_warehouse_id($locationId))throw new RuntimeException('Warehouse is unavailable.');
     stock_verify_bins($locationId,$goodBin,$damagedBin);
@@ -217,8 +219,8 @@ function stock_post_opening_batch(int $locationId,int $goodBin,int $damagedBin,s
         $first=(int)array_key_first($activity);$product=$locked[$first]??null;
         throw new RuntimeException('Starting stock is not allowed for '.($product['name']??'product #'.$first).' in this warehouse because a stock movement already exists. Use Receiving or Audit & Count.');
     }
-    q('INSERT INTO opening_balances(location_id,reference_label,source_filename,stored_file,source_sha256,notes,row_count,total_good,total_packaging,total_damaged,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[
-        $locationId,$ref,$filename,$stored,$sha,$notes,count($rows),$goodTotal,$packagingTotal,$damagedTotal,u_id()
+    q('INSERT INTO opening_balances(location_id,reference_label,source_filename,stored_file,source_sha256,notes,row_count,total_good,total_packaging,total_damaged,created_by,document_date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',[
+        $locationId,$ref,$filename,$stored,$sha,$notes,count($rows),$goodTotal,$packagingTotal,$damagedTotal,u_id(),$documentDate
     ]);
     $id=(int)db()->lastInsertId();$doc=docno('OPEN',$id);
     q('UPDATE opening_balances SET doc_no=? WHERE id=?',[$doc,$id]);
@@ -232,6 +234,6 @@ function stock_post_opening_batch(int $locationId,int $goodBin,int $damagedBin,s
         if($packaging>0)move_stock($pid,$packagingBin,$packaging,'opening_balance','opening_balance',$id,$lineId,$doc,'Initial For Packaging stock / '.$ref);
         if($bad>0)move_stock($pid,$damagedBin,$bad,'opening_balance','opening_balance',$id,$lineId,$doc,'Initial Damage stock / '.$ref);
     }
-    audit_event('opening_balance_posted','opening_balance',$id,'Warehouse '.$locationId.' / '.count($rows).' products / Good '.$goodTotal.' / For Packaging '.$packagingTotal.' / Damage '.$damagedTotal.' / '.$ref);
+    audit_event('opening_balance_posted','opening_balance',$id,'Document date '.$documentDate.' / Warehouse '.$locationId.' / '.count($rows).' products / Good '.$goodTotal.' / For Packaging '.$packagingTotal.' / Damage '.$damagedTotal.' / '.$ref);
     return $id;
 }

@@ -22,6 +22,9 @@ $_POST['manual_review_choice']='duplicate';
 try {rs8_manual_review_authorize($fields,$catalog);check681(false,'duplicate choice cannot save');}
 catch(RuntimeException $e){check681(str_contains($e->getMessage(),'Select Distinct'),'duplicate choice does not create a product');}
 $_POST['manual_review_choice']='distinct';
+$changed=$fields;$changed['document_date']='2026-11-30';
+try {rs8_manual_review_authorize($changed,$catalog);check681(false,'document date tamper');}
+catch(RuntimeException $e){check681(str_contains($e->getMessage(),'missing, expired, or changed'),'altered document date invalidates signed decision');}
 $changed=$fields;$changed['for_packaging']=9;
 try {rs8_manual_review_authorize($changed,$catalog);check681(false,'tamper cannot save');}
 catch(RuntimeException $e){check681(str_contains($e->getMessage(),'missing, expired, or changed'),'altered stock invalidates signed decision');}

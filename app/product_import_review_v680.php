@@ -67,15 +67,16 @@ function rs8_import_review_issues(array $parsed, int $warehouse): array {
     ksort($issues,SORT_NUMERIC);
     return $issues;
 }
-function rs8_import_review_signature(string $fileHash, int $warehouse, array $issues, int $expires): string {
+function rs8_import_review_signature(string $fileHash, int $warehouse, array $issues, int $expires,?string $documentDate=null): string {
     $secret=$_SESSION['rs8_import_review_secret']??=bin2hex(random_bytes(32));
     $canonical=[];
     foreach($issues as $issue) $canonical[]=[(int)$issue['row'],(string)$issue['name'],(string)$issue['kind'],(string)$issue['source'],(string)$issue['other'],(bool)$issue['distinct_allowed']];
     $digest=hash('sha256',json_encode($canonical,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_UNESCAPED_SLASHES));
-    return hash_hmac('sha256',implode('|',[$fileHash,u_id(),$warehouse,$expires,$digest]),$secret);
+    return hash_hmac('sha256',implode('|',[$fileHash,u_id(),$warehouse,$expires,$digest,$documentDate??'']),$secret);
 }
 function rs8_import_review_approved(array $parsed,int $warehouse,string $fileHash): array {
     $issues=rs8_import_review_issues($parsed,$warehouse);
+    $documentDate=$warehouse>0?rs8_opening_document_date($_POST['document_date']??null):null;
     $decisions=$_POST['review_decisions']??[];
     if(!is_array($decisions) || count($decisions)>5000) throw new RuntimeException('Invalid duplicate review. Validate the Excel file again.');
     if(!$issues) {
@@ -85,7 +86,7 @@ function rs8_import_review_approved(array $parsed,int $warehouse,string $fileHas
     $expires=(int)($_POST['review_expires']??0);
     $given=(string)($_POST['review_signature']??'');
     if($expires<time() || $expires>time()+900 || !preg_match('/^[a-f0-9]{64}$/D',$given)
-        || !hash_equals(rs8_import_review_signature($fileHash,$warehouse,$issues,$expires),$given)) {
+        || !hash_equals(rs8_import_review_signature($fileHash,$warehouse,$issues,$expires,$documentDate),$given)) {
         throw new RuntimeException('Duplicate review is required or has expired. Reopen Bulk Upload Excel and select Validate & Review before importing. Nothing was saved.');
     }
     if(count($decisions)!==count($issues))throw new RuntimeException('Review every possible duplicate before importing; no stock was posted.');

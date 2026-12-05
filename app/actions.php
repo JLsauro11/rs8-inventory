@@ -172,8 +172,9 @@ function action_product_save(): void {
     $pcsPerBox=rs8_packaging_qty($_POST['pcs_per_box']??null);
     $reorder=count_qty($_POST['reorder_level']??'0',true);
     $initialize=$id===0;
-    $location=0;$good=0;$forPackaging=0;$damaged=0;$ref='';$notes='';
+    $location=0;$good=0;$forPackaging=0;$damaged=0;$ref='';$notes='';$documentDate=null;
     if ($initialize) {
+        $documentDate=rs8_opening_document_date($_POST['document_date']??null);
         $location=scoped_location_from_post();
         $good=count_qty($_POST['good']??'',true);
         $forPackaging=count_qty($_POST['for_packaging']??'0',true);
@@ -182,13 +183,13 @@ function action_product_save(): void {
         $notes=opt('opening_notes',500);
         if (($_POST['confirmed']??'')!=='yes') throw new RuntimeException('Confirm the physical stock count and selected warehouse before saving.');
     }
-    [$productId,$sku,$opened]=rs8_product_mutex(function()use($id,$name,$unit,$pcsPerBox,$reorder,$initialize,$location,$good,$forPackaging,$damaged,$ref,$notes,$nameIndexReady,$category) {
-        return tx(function()use($id,$name,$unit,$pcsPerBox,$reorder,$initialize,$location,$good,$forPackaging,$damaged,$ref,$notes,$nameIndexReady,$category) {
+    [$productId,$sku,$opened]=rs8_product_mutex(function()use($id,$name,$unit,$pcsPerBox,$reorder,$initialize,$location,$good,$forPackaging,$damaged,$ref,$notes,$nameIndexReady,$category,$documentDate) {
+        return tx(function()use($id,$name,$unit,$pcsPerBox,$reorder,$initialize,$location,$good,$forPackaging,$damaged,$ref,$notes,$nameIndexReady,$category,$documentDate) {
             // Preview is not authority: recheck the signed manual review while
             // both catalog mutex and inventory transaction are held.
             $manualIssue=null;
             if($initialize) {
-                $fields=rs8_manual_review_fields($name,$category,$pcsPerBox,$reorder,$location,$good,$forPackaging,$damaged,$notes);
+                $fields=rs8_manual_review_fields($name,$category,$pcsPerBox,$reorder,$location,$good,$forPackaging,$damaged,$notes,$documentDate);
                 $manualIssue=rs8_manual_review_authorize($fields,rs8_catalog_name_candidates());
             } else rs8_check_catalog_name($name,$id);
             if ($id>0) {
@@ -214,7 +215,7 @@ function action_product_save(): void {
                 $openId=stock_post_opening_batch($location,$availableBin,$damagedBin,$ref,
                     'Product Master single-product opening stock; '.$notes,
                     [['excel_row'=>0,'product_id'=>$pid,'sku'=>$sku,'good'=>$good,'for_packaging'=>$forPackaging,'damaged'=>$damaged]],
-                    'Single-product entry','',hash('sha256','single|'.$location.'|'.$pid.'|'.$good.'|'.$forPackaging.'|'.$damaged.'|'.$ref));
+                    'Single-product entry','',hash('sha256','single|'.$location.'|'.$pid.'|'.$good.'|'.$forPackaging.'|'.$damaged.'|'.$ref),$documentDate);
             }
             return [$pid,$sku,$openId];
         });

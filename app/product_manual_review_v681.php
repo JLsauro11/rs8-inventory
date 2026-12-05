@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/document_dates_v741.php';
 /**
  * v6.81: manual Add Product & Beginning Stock uses the same exact-name and
  * near-duplicate rules as the reviewed bulk importer. The read-only preview
@@ -18,14 +19,15 @@ function rs8_manual_review_fields_from_post(): array {
     $pack=count_qty($_POST['for_packaging']??'0',true);
     $damage=count_qty($_POST['damaged']??'',true);
     $notes=opt('opening_notes',500);
+    $documentDate=rs8_opening_document_date($_POST['document_date']??null);
     if(($_POST['confirmed']??'')!=='yes')throw new RuntimeException('Confirm the physical stock count and selected warehouse before validating.');
-    return rs8_manual_review_fields($name,$category,$box,$reorder,$warehouse,$good,$pack,$damage,$notes);
+    return rs8_manual_review_fields($name,$category,$box,$reorder,$warehouse,$good,$pack,$damage,$notes,$documentDate);
 }
-function rs8_manual_review_fields(string $name,string $category,?int $box,int $reorder,int $warehouse,int $good,int $pack,int $damage,string $notes): array {
+function rs8_manual_review_fields(string $name,string $category,?int $box,int $reorder,int $warehouse,int $good,int $pack,int $damage,string $notes,?string $documentDate=null): array {
     return [
         'name'=>$name,'category'=>$category,'pcs_per_box'=>$box,'reorder_level'=>$reorder,
         'location_id'=>$warehouse,'good'=>$good,'for_packaging'=>$pack,'damaged'=>$damage,
-        'opening_notes'=>$notes,
+        'opening_notes'=>$notes,'document_date'=>$documentDate,
     ];
 }
 /** Return the current candidate with its real identity, not a browser-provided guess. */

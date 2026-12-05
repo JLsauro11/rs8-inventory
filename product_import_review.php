@@ -18,6 +18,7 @@ try {
     if(!empty($parsed['errors']))rs8_batch_errors($parsed['errors']);
     $hasStock=(bool)array_filter($parsed['rows'],static fn($row)=>empty($row['packaging_only']));
     $warehouse=$hasStock?scoped_location_from_post():0;
+    $documentDate=$hasStock?rs8_opening_document_date($_POST['document_date']??null):null;
     $issues=rs8_import_review_issues($parsed,$warehouse);
     // Simulate the most permissive legitimate decisions for a read-only dry run.
     // This also catches missing Category, saved packaging conflicts and already-
@@ -26,7 +27,7 @@ try {
     foreach($issues as $row=>$issue)$choices[$row]=$issue['distinct_allowed']?'distinct':'skip';
     rs8_validate_bwh1_rows($parsed,$warehouse,$choices);
     $expires=time()+900;
-    $signature=rs8_import_review_signature(hash_file('sha256',(string)$file['tmp_name']),$warehouse,$issues,$expires);
+    $signature=rs8_import_review_signature(hash_file('sha256',(string)$file['tmp_name']),$warehouse,$issues,$expires,$documentDate);
     echo json_encode(['ok'=>true,'issues'=>array_values($issues),'signature'=>$signature,'expires'=>$expires,
         'rows'=>count($parsed['rows']),'warehouse'=>$warehouse],JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_UNESCAPED_SLASHES);
 } catch(Throwable $e) {

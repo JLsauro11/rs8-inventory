@@ -141,7 +141,7 @@ function action_product_bulk_direct(): never {
     // Warehouse is required only if this workbook contains physical-stock rows.
     // Packaging mappings belong to the product, not to a single warehouse.
     $warehouse=0;
-    $reference='';
+    $reference='';$documentDate=null;
     $defaultUnit='pcs'; // All uploaded stock quantities are PCS.
     if (!preg_match('~^[\pL\pN ._/-]{1,24}$~u',$defaultUnit)) throw new RuntimeException('Stock unit must be PCS.');
     $reorder=count_qty($_POST['reorder_level']??'0',true);
@@ -160,6 +160,7 @@ function action_product_bulk_direct(): never {
     $parseSeconds=microtime(true)-$importStarted;
     if (!empty($parsed['errors'])) rs8_batch_errors($parsed['errors']);
     if ($hasStockRows) {
+        $documentDate=rs8_opening_document_date($_POST['document_date']??null);
         $warehouse=scoped_location_from_post();
         $reference=rs8_required_ref($warehouse);
     }
@@ -183,8 +184,8 @@ function action_product_bulk_direct(): never {
     if ($hasStockRows && !copy($path,$stockPath)) { @unlink($path);throw new RuntimeException('Unable to archive the beginning stock evidence.'); }
     $sha=hash_file('sha256',$path);
     try {
-        [$batchId,$openId,$created,$matched,$mapped,$acceptedTotals]=rs8_product_mutex(function()use($parsed,$warehouse,$reference,$defaultUnit,$reorder,$notes,$name,$fileName,$stockFileName,$sha,$hasStockRows){
-            return tx(function()use($parsed,$warehouse,$reference,$defaultUnit,$reorder,$notes,$name,$fileName,$stockFileName,$sha,$hasStockRows){
+        [$batchId,$openId,$created,$matched,$mapped,$acceptedTotals]=rs8_product_mutex(function()use($parsed,$warehouse,$reference,$defaultUnit,$reorder,$notes,$name,$fileName,$stockFileName,$sha,$hasStockRows,$documentDate){
+            return tx(function()use($parsed,$warehouse,$reference,$defaultUnit,$reorder,$notes,$name,$fileName,$stockFileName,$sha,$hasStockRows,$documentDate){
                 if ($hasStockRows) {
                     $locationRow=one('SELECT id FROM locations WHERE id=? AND is_active=1 FOR UPDATE',[$warehouse]);
                     if (!$locationRow) throw new RuntimeException('Selected warehouse is no longer active.');
@@ -264,7 +265,7 @@ function action_product_bulk_direct(): never {
                 }
                 $open=$openRows?stock_post_opening_batch($warehouse,$goodBin,$badBin,$reference,
                     'Created via Manage Products Bulk Upload '.$doc.'; '.$notes,
-                    $openRows,$name,$stockFileName,$sha):0;
+                    $openRows,$name,$stockFileName,$sha,$documentDate):0;
                 q('UPDATE product_bulk_imports SET created_count=?,matched_count=? WHERE id=?',[$created,$matched,$batch]);
                 audit_event('product_bulk_imported','product_bulk_import',$batch,
                     $doc.' / opening '.($open?docno('OPEN',$open):'none (packaging only)').' / created '.$created.' / matched '.$matched.' / packaging mapped '.$mapped.' / duplicate review skipped rows '.count($skippedRows));

@@ -34,6 +34,7 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
 </div>
 <?php if(is_role('admin') && !$packagingReady):?><div class="alert warning">New packaging / receipt features require the <a href="index.php?page=system_maintenance&amp;tab=upgrades" class="table-link">Admin v6.11 database upgrade</a> first. Back up MySQL before migration.</div><?php endif;?>
 <?php if(is_role('admin') && !$categoryReady):?><div class="alert warning">Run <a href="index.php?page=system_maintenance&amp;tab=upgrades">v6.79 Product Category / Eight-Column Excel Upgrade</a> before importing the new template or editing categories. No stock is changed by the upgrade.</div><?php endif;?>
+<?php if(is_role('admin') && !rs8_document_dates_schema_ready()):?><div class="alert warning">Run <a class="table-link" href="index.php?page=system_maintenance&amp;tab=upgrades">v7.41 Document Dates</a> before posting Beginning Balance. Existing stock and product metadata remain available.</div><?php endif;?>
 <?php if($legacyUnits):?><div class="alert warning"><strong><?=count($legacyUnits)?> legacy products have an old non-PCS UOM.</strong> Existing physical quantities were not automatically converted. Confirm those historical counts with Admin before treating them as PCS.</div><?php endif;?>
 <?php if(is_role('admin') && !$schemaReady):?><div class="alert warning"><strong>New product registration and inventory imports are temporarily locked. You may still Edit an existing product name to resolve a conflict:</strong> Back up MySQL and run <a class="table-link" href="index.php?page=system_maintenance&amp;tab=upgrades">v6.6 Item Description Validation Upgrade</a> to enable duplicate protection. Existing stock/history remain accessible.</div><?php endif;?>
 <?php if(is_role('admin') && $schemaReady && !$canDelete):?><div class="alert warning">Run <a class="table-link" href="index.php?page=system_maintenance&amp;tab=upgrades">database upgrade v5.8</a> to enable safe deletion of Beginning Balance-only products. Back up MySQL first.</div><?php endif;?>
@@ -61,9 +62,10 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
           <div class="form-grid"><?=field('Quantity - Good','good','number','0',true,'min="0" max="999999999" step="1"')?>
           <?=field('Quantity - For Packaging','for_packaging','number','0',true,'min="0" max="999999999" step="1"')?>
           <?=field('Quantity - Damaged','damaged','number','0',true,'min="0" max="999999999" step="1"')?></div>
-          <p class="note">Inventory count reference: generated automatically when saved. Upload date is recorded; specify the true count date in Notes if different.</p>
+          <?=field('Document Date','document_date','date','',true,'max="'.h(date('Y-m-d')).'"')?>
+          <p class="note">Enter the verified physical count date. The system separately records the actual posting time.</p>
           <label class="field"><span>Count notes (optional)</span><textarea name="opening_notes" maxlength="500" placeholder="Physical count date, checker, packaging notes"></textarea></label>
-          <label class="opening-attestation"><input type="checkbox" name="confirmed" value="yes" required><span>I verified Good / For Packaging / Damage PCS and the warehouse. This first stock entry cannot be repeated for the same product in this warehouse.</span></label>
+          <label class="opening-attestation"><input type="checkbox" name="confirmed" value="yes" required><span>I verified the document date, Good / For Packaging / Damage PCS and the warehouse. This first stock entry cannot be repeated for the same product in this warehouse.</span></label>
         </div>
         <input type="hidden" name="manual_review_signature" value="">
         <input type="hidden" name="manual_review_expires" value="">
@@ -159,12 +161,13 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
   <form method="post" action="index.php" enctype="multipart/form-data" class="stack-form rs8-direct-upload">
     <?=csrf()?><?=here_field()?><input type="hidden" name="action" value="product_bulk_direct">
     <label class="field"><span>Warehouse (only required for starting-stock rows)</span><?=select_html('location_id',$warehouses,null,'Select warehouse for stock rows',false)?><small class="rs8-import-warehouse-error" data-import-warehouse-error role="alert" hidden></small></label>
+    <label class="field"><span>Document Date (required for beginning-stock rows)</span><input type="date" name="document_date" max="<?=h(date('Y-m-d'))?>"><small>One verified count date per workbook. Packaging-only updates do not require a date.</small></label>
     <label class="field"><span>Inventory Excel (.xlsx, max 5 MB)</span><input type="file" name="inventory_file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
     <input type="hidden" name="default_unit" value="pcs">
     <input type="hidden" name="reorder_level" value="0">
 
     <label class="field"><span>Notes (optional)</span><textarea name="opening_notes" maxlength="500" placeholder="Checker, cutoff time, PCS verification"></textarea></label>
-    <label class="opening-attestation"><input type="checkbox" name="confirmed" value="yes" required><span>I verified the product names, category, warehouse and PCS quantities.</span></label>
+    <label class="opening-attestation"><input type="checkbox" name="confirmed" value="yes" required><span>I verified the product names, category, warehouse, document date and PCS quantities.</span></label>
     <input type="hidden" name="review_signature" value=""><input type="hidden" name="review_expires" value="">
     <div class="rs8-review-panel" data-rs8-review-panel hidden aria-label="Potential duplicate verification">
       <h3>Verify possible duplicates</h3>

@@ -297,6 +297,8 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   CONSTRAINT fk_mov_user FOREIGN KEY (created_by) REFERENCES users(id),
   INDEX idx_move_source (source_type,source_id),
   INDEX idx_move_prod_bin_date (product_id,bin_id,created_at),
+  document_date DATE NULL DEFAULT NULL,
+  INDEX idx_move_document_date (document_date,created_at,id),
   INDEX idx_move_date (created_at,id),
   INDEX idx_move_bin_date (bin_id,created_at,product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -345,6 +347,7 @@ CREATE TABLE IF NOT EXISTS opening_balances (
   total_damaged BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_by INT UNSIGNED NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  document_date DATE NULL DEFAULT NULL,
   KEY idx_beginning_warehouse (location_id),
   CONSTRAINT fk_opening_location FOREIGN KEY (location_id) REFERENCES locations(id),
   CONSTRAINT fk_opening_user FOREIGN KEY (created_by) REFERENCES users(id)
