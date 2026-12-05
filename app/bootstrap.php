@@ -46,6 +46,7 @@ require_once __DIR__.'/product_identity.php';
 require_once __DIR__.'/opening_balance.php';
 
 require_once __DIR__.'/initial_stock.php';
+require_once __DIR__.'/begbal_cutoff_v744.php';
 
 require_once __DIR__.'/product_workflow_v56.php';
 require_once __DIR__.'/product_import_review_v680.php';

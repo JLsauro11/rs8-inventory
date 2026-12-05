@@ -32,6 +32,7 @@ function rs8_maintenance_migrations(): array {
         'v7_26'=>['version'=>'v7.26','title'=>'Inventory Adjustment Batches','description'=>'Add a stable batch anchor. Preserve all legacy records, files, stocks and ledger movements.','script'=>'upgrade_v7_26.php','post'=>'v726_confirm','checker'=>'rs8_adjustment_batch_schema_ready'],
         'v7_41'=>['version'=>'v7.41','title'=>'Beginning Balance and Movement Document Dates','description'=>'Add verified document dates to opening counts and movement metadata. Preserve existing stock quantities and posting timestamps.','script'=>'upgrade_v7_41.php','post'=>'v741_confirm','checker'=>'rs8_document_dates_schema_ready'],
         'v7_43'=>['version'=>'v7.43','title'=>'Per-item Beginning Balance Document Dates','description'=>'Add independent dates to original opening-balance item lines. Existing quantities, original batch records and posting times remain intact.','script'=>'upgrade_v7_43.php','post'=>'v743_confirm','checker'=>'rs8_opening_item_dates_schema_ready'],
+        'v7_44'=>['version'=>'v7.44','title'=>'Set Existing OPC BEGBAL Dates — November 1, 2026','description'=>'One-time backfill of the 534 original legacy item dates and 333 linked opening movements using the designated November 1 cutoff. Verify current ledger before writing. Do not change stock quantities or other document dates.','script'=>'upgrade_v7_44.php','post'=>'v744_confirm','checker'=>'rs8_legacy_begbal_cutoff_ready'],
     ];
 }
 
