@@ -127,6 +127,80 @@ function rs8_history_movement_label(array $row): string {
     return $label;
 }
 
+
+/** v7.53: a stock void compensates the whole source/product/bin group, not
+ * necessarily one original movement line. Summaries are annotations only. */
+function rs8_history_void_group_key(array $row): string {
+    $source=(string)($row['source_type']??'');
+    $id=(int)($row['source_id']??0);$product=(int)($row['product_id']??0);$bin=(int)($row['bin_id']??0);
+    if(!in_array($source,['receiving','outbound'],true)||$id<1||$product<1||$bin<1)return '';
+    return $source.':'.$id.':'.$product.':'.$bin;
+}
+function rs8_history_void_original_type(string $source,string $type): bool {
+    return ($source==='receiving'&&$type==='receipt')||
+        ($source==='outbound'&&in_array($type,['dispatch','transfer_out','transfer_in'],true));
+}
+function rs8_history_cancelled_original_key(array $row): string {
+    if(!empty($row['history_is_event'])||($row['source_status']??'')!=='cancelled'||
+        !rs8_history_void_original_type((string)($row['source_type']??''),(string)($row['movement_type']??'')))return '';
+    return rs8_history_void_group_key($row);
+}
+/** Aggregate the real physical postings; never infer a reversal from status.
+ * Multiple original lines can share a single compensating bin movement. */
+function rs8_history_build_void_summaries(array $rows): array {
+    $groups=[];
+    foreach($rows as $row){
+        $key=rs8_history_void_group_key($row);
+        if($key==='')continue;
+        $type=(string)$row['movement_type'];
+        if($type!=='void_reversal'&&!rs8_history_void_original_type((string)$row['source_type'],$type))continue;
+        if(!isset($groups[$key]))$groups[$key]=['original_qty'=>0,'original_count'=>0,'reversal_qty'=>0,'reversal_count'=>0,'reversals'=>[]];
+        $qty=(int)$row['qty_change'];
+        if($type==='void_reversal'){
+            $groups[$key]['reversal_qty']+=$qty;
+            $groups[$key]['reversal_count']++;
+            // Same reversal reference/date can cover several movements.
+            $ref=(string)$row['reference_no'];$date=(string)$row['created_at'];
+            $entryKey=$ref."\x1f".$date;
+            if(!isset($groups[$key]['reversals'][$entryKey]))$groups[$key]['reversals'][$entryKey]=['reference'=>$ref,'posted_at'=>$date];
+        }else{
+            $groups[$key]['original_qty']+=$qty;
+            $groups[$key]['original_count']++;
+        }
+    }
+    foreach($groups as &$group){
+        $group['reversals']=array_values($group['reversals']);
+        $group['net_qty']=$group['original_qty']+$group['reversal_qty'];
+        $group['fully_reversed']=$group['original_count']>0&&$group['reversal_count']>0&&$group['original_qty']!==0&&$group['net_qty']===0;
+    }
+    unset($group);
+    return $groups;
+}
+/** One extra bounded, scoped read per page (none if no cancelled originals).
+ * Fetch all linked physical rows regardless of report date/search/page filters;
+ * the annotation is explicitly all-time and cannot alter the running balance. */
+function rs8_history_void_summaries(array $visibleRows): array {
+    $keys=[];
+    foreach($visibleRows as $row){
+        $key=rs8_history_cancelled_original_key($row);
+        if($key!=='')$keys[$key]=[(string)$row['source_type'],(int)$row['source_id'],(int)$row['product_id'],(int)$row['bin_id']];
+    }
+    if(!$keys)return [];
+    $placeholders=implode(',',array_fill(0,count($keys),'(?,?,?,?)'));
+    $params=[];
+    foreach($keys as $key)array_push($params,...$key);
+    $rows=all("SELECT sm.id,sm.source_type,sm.source_id,sm.product_id,sm.bin_id,sm.movement_type,sm.qty_change,sm.reference_no,sm.created_at
+        FROM stock_movements sm JOIN bins sb ON sb.id=sm.bin_id
+        WHERE ".scope_condition('sb.location_id')."
+          AND (sm.source_type,sm.source_id,sm.product_id,sm.bin_id) IN ({$placeholders})
+          AND sm.movement_type IN ('receipt','dispatch','transfer_out','transfer_in','void_reversal')
+        ORDER BY sm.created_at,sm.id",$params);
+    return rs8_history_build_void_summaries($rows);
+}
+function rs8_history_signed_qty(int $qty): string {
+    return ($qty>0?'+':'').number_format($qty);
+}
+
 /** v6.99: shared, literal full-ledger search. Use the same SQL predicate before COUNT, LIMIT and export. */
 function rs8_ledger_search_text(array $input): string {
     $v=$input['search']??'';

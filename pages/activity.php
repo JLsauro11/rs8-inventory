@@ -37,6 +37,7 @@ $itemBalanceSql=rs8_history_balance_sql(rs8_ledger_final_item_balance_sql('m','b
 $originalRefSql=rs8_ledger_official_reference_sql('m',true);
 $sourceStatusSql=rs8_history_source_status_sql();
 $movement=all('SELECT m.*,p.sku,p.name,b.code AS bin_code,b.type AS bin_type,l.code AS loc_code,u.full_name,'.$documentDateSql.' AS ledger_document_date,'.$hasDocumentDateSql.' AS has_document_date,'.$referenceSql.' AS official_ref,'.$originalRefSql.' AS original_ref,'.$sourceStatusSql.' AS source_status,'.$balanceSql.' AS final_bin_balance,'.$itemBalanceSql.' AS final_item_balance'.$base.' ORDER BY '.rs8_history_order_sql().' LIMIT '.$per.' OFFSET '.(($pageNo-1)*$per),$args);
+$voidSummaries=rs8_history_void_summaries($movement);
 $rs8LedgerStart=$total>0?(($pageNo-1)*$per+1):0;
 $rs8LedgerEnd=$total>0?((($pageNo-1)*$per)+count($movement)):0;
 $rs8LedgerExportParams=['type'=>'ledger'];
@@ -100,14 +101,38 @@ function rs8_activity_hidden(array $exclude=[]): string {$out='<input type="hidd
 <form method="get" class="rs8-pagination-bar rs8-ledger-row-select" action="index.php" aria-label="Movement history rows per page"><span class="rs8-page-range rs8-server-page-range" role="status" aria-live="polite" data-rs8-server-summary data-rs8-for="rs8-movements" data-rs8-total="<?=$total?>">Showing <?=number_format($rs8LedgerStart)?>-<?=number_format($rs8LedgerEnd)?> of <?=number_format($total)?></span><input type="hidden" name="page" value="activity"><?php foreach($_GET as $key=>$value):if(!is_string($key)||in_array($key,['page','p','rows'],true)||!is_scalar($value))continue;?><input type="hidden" name="<?=h($key)?>" value="<?=h((string)$value)?>"><?php endforeach;?><label>Rows per page <select name="rows" onchange="this.form.submit()"><option value="50" <?=$per===50?'selected':''?>>50</option><option value="100" <?=$per===100?'selected':''?>>100</option><option value="200" <?=$per===200?'selected':''?>>200</option></select></label></form>
 <form method="get" action="index.php" class="rs8-table-filters rs8-global-search" role="search" aria-label="Search all stock movements" data-rs8-global-search>
 <?=rs8_activity_hidden(['p','search'])?><label class="rs8-filter-search"><span class="sr-only">Search all stock movements</span><input type="search" name="search" value="<?=h($movementSearch)?>" maxlength="180" placeholder="Search all movements: item, SKU, reference, date or user..." aria-label="Search all stock movements" autocomplete="off"></label><button class="btn primary" type="submit">Search</button><a class="btn light small-btn" href="<?=h(url('activity',rs8_activity_params(['p','search'])))?>">Clear search</a><span class="rs8-filter-count"><?=number_format($total)?> matching records</span></form>
-<div class="table-wrap"><table id="rs8-movements" class="rs8-list-table" data-rs8-server-paged="yes"><thead><tr><th>Document Date</th><th>Posted / Event Date &amp; Time</th><th>Movement</th><th>Source ref</th><th>Item Description</th><th>Warehouse / Bin</th><th>Qty change (PCS) / Final balance</th><th>Posted by</th></tr></thead><tbody><?php foreach($movement as $m):$isEvent=(bool)$m['history_is_event'];$sourceStatus=$m['source_status'];?><tr>
+<div class="table-wrap"><table id="rs8-movements" class="rs8-list-table" data-rs8-server-paged="yes"><thead><tr><th>Document Date</th><th>Posted / Event Date &amp; Time</th><th>Movement</th><th>Source ref</th><th>Item Description</th><th>Warehouse / Bin</th><th>Qty change (PCS) / Final balance</th><th>Posted by</th></tr></thead><tbody><?php foreach($movement as $m):
+$isEvent=(bool)$m['history_is_event'];$sourceStatus=$m['source_status'];
+$voidKey=rs8_history_cancelled_original_key($m);
+$voidSummary=$voidKey!==''?($voidSummaries[$voidKey]??null):null;
+$hasReversal=$voidSummary!==null&&$voidSummary['original_count']>0&&$voidSummary['reversal_count']>0;
+$singleFullyReversed=$hasReversal&&$voidSummary['fully_reversed']&&$voidSummary['original_count']===1;
+?><tr>
 <td class="nowrap"><?=h($m['ledger_document_date'])?><?php if($isEvent):?><small class="rs8-history-final">Cancellation date</small><?php elseif(!(int)$m['has_document_date']):?><small class="rs8-history-final">Posting-date fallback</small><?php endif;?></td>
 <td class="nowrap"><?=fmt_date($m['created_at'])?></td>
 <td><?php if($isEvent):?><span class="pill danger"><?=h(rs8_history_movement_label($m))?></span><?php elseif($m['movement_type']==='void_reversal'):?><span class="pill danger">Stock void reversal</span><?php else:?><?=badge($m['movement_type'])?><?php if($sourceStatus!==''):?><div><?=badge($sourceStatus==='cancelled'?'cancelled':'voided')?></div><?php endif;?><?php endif;?></td>
-<td class="mono"><?=h($m['official_ref'])?><?php if($m['movement_type']==='void_reversal' && $m['original_ref']!==$m['official_ref']):?><small class="rs8-history-final">Original: <?=h($m['original_ref'])?></small><?php endif;?><small class="rs8-history-final"><?=$isEvent?'Audit event':'Movement'?> #<?=(int)$m['id']?> · <?=h($m['source_type'])?> #<?=(int)$m['source_id']?></small></td>
+<td class="mono"><?=h($m['official_ref'])?><?php if($m['movement_type']==='void_reversal' && $m['original_ref']!==$m['official_ref']):?><small class="rs8-history-final">Original: <?=h($m['original_ref'])?></small><?php endif;?><small class="rs8-history-final"><?=$isEvent?'Audit event':'Movement'?> #<?=(int)$m['id']?> · <?=h($m['source_type'])?> #<?=(int)$m['source_id']?></small>
+<?php if($hasReversal):foreach($voidSummary['reversals'] as $reversal):?>
+<small class="rs8-history-final">Reversal: <?=h($reversal['reference'])?></small>
+<small class="rs8-history-final"><?=fmt_date($reversal['posted_at'])?></small>
+<?php endforeach;elseif($voidKey!==''):?><small class="rs8-history-final">No linked stock reversal</small><?php endif;?>
+</td>
 <td><b><?=h($m['name']??'Document only')?></b></td>
 <td><?=h($m['loc_code'].' / '.($m['bin_type']==='hold'?'Archived legacy bin':($m['bin_code']??'No bin')))?></td>
-<td class="num <?=$isEvent?'':((int)$m['qty_change']>=0?'positive':'negative')?>"><?php if($isEvent):?>0<small class="rs8-history-final">No stock movement</small><?php else:?><?=((int)$m['qty_change']>0?'+':'').number_format((int)$m['qty_change'])?><small class="rs8-history-final">Final balance: <?=number_format((int)$m['final_item_balance'])?> PCS (warehouse) · Bin: <?=number_format((int)$m['final_bin_balance'])?></small><?php endif;?></td>
+<td class="num <?=$isEvent?'':((int)$m['qty_change']>=0?'positive':'negative')?>">
+<?php if($isEvent):?>0<small class="rs8-history-final">No stock movement</small>
+<?php else:?>
+<?php if($singleFullyReversed):?><s class="muted"><?=h(rs8_history_signed_qty((int)$m['qty_change']))?></s><small class="rs8-history-final">Original posted qty</small>
+<?php else:?><?=h(rs8_history_signed_qty((int)$m['qty_change']))?><?php endif;?>
+<?php if($hasReversal):?>
+<?php if($voidSummary['original_count']>1):?><small class="rs8-history-final">Original item/bin total: <?=h(rs8_history_signed_qty($voidSummary['original_qty']))?> PCS</small><?php endif;?>
+<small class="rs8-history-final <?=$voidSummary['reversal_qty']<0?'negative':($voidSummary['reversal_qty']>0?'positive':'')?>">Reversed: <?=h(rs8_history_signed_qty($voidSummary['reversal_qty']))?> PCS</small>
+<small class="rs8-history-final <?=$voidSummary['net_qty']<0?'negative':''?>">Net stock effect: <?=h(rs8_history_signed_qty($voidSummary['net_qty']))?> PCS</small>
+<small class="rs8-history-final">Linked item/bin total (all time)</small>
+<?php elseif($voidKey!==''):?><small class="rs8-history-final">Net effect not verified here</small><small class="rs8-history-final">See cancellation/correction history</small>
+<?php elseif($sourceStatus==='document_void'):?><small class="rs8-history-final">Document void; stock retained</small><?php endif;?>
+<small class="rs8-history-final"><?=$hasReversal?'Historical balance':'Final balance'?>: <?=number_format((int)$m['final_item_balance'])?> PCS (warehouse) · Bin: <?=number_format((int)$m['final_bin_balance'])?></small>
+<?php endif;?></td>
 <td><?=h($m['full_name'])?></td></tr><?php endforeach;?><?php if(!$movement):?><tr><td colspan="8" class="empty">No movement or cancellation records match your filters.</td></tr><?php endif;?></tbody></table></div>
 <?php if($pages>1):?><nav class="rs8-ledger-pager" aria-label="Movement pages"><span>Page <?=$pageNo?> / <?=$pages?></span><?php if($pageNo>1):?><a class="btn secondary" href="<?=h(url('activity',array_merge(array_diff_key($_GET,['page'=>0,'p'=>0]),['p'=>$pageNo-1])))?>">← Previous</a><?php endif;?><?php if($pageNo<$pages):?><a class="btn secondary" href="<?=h(url('activity',array_merge(array_diff_key($_GET,['page'=>0,'p'=>0]),['p'=>$pageNo+1])))?>">Next →</a><?php endif;?></nav><?php endif;?>
 </section>
