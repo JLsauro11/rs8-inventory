@@ -1,0 +1,7 @@
+# v7.55 — Stock History (Corrected) and Full Audit Trail
+
+Movement History defaults to Stock History, a retrospective corrected presentation of physical inventory. The compact view switch and Custom Filter allow Full Audit Trail at any time. Cancellation-specific movement filters automatically select Full Audit Trail.
+
+For cancelled Receiving/Releasing documents, only complete zero-net groups of real original movements and subsequent direct stock reversals (same source type, document, product and storage bin) are excluded from the corrected rows and from both warehouse and bin running balances. Partial, missing, record-only and document-only reversals are not assumed to cancel physical stock. Non-stock audit projections are visible in Full Audit Trail. There are no database writes. Search (including numeric balance search), date filters, pagination and CSV/XLSX/Print use the selected view. Dates and quantities in the immutable ledger remain unchanged.
+
+Corrected history applies all linked later reversals retrospectively, including to past date ranges. It is not an as-posted historical report. Use Full Audit Trail for original historical balances or cancellation investigation; the ending all-time quantity is identical in both views. The query fetches authorized cancelled-source rows once per corrected request and uses validated integer movement IDs for exclusion. No migration needed; deploy latest main and refresh.

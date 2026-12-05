@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/document_dates_v741.php';
+require_once __DIR__.'/history_view_v755.php';
 /** Display original scanned invoice/packing slip references without rewriting the immutable movement ledger.
  * For legacy/manual movements, a stored operational reference is used only when no scanned document is attached.
  */
@@ -31,20 +32,20 @@ function rs8_ledger_through_sql(string $prior,string $m): string {
 /** A running physical balance for the SAME product and SAME physical bin at the precise posted movement.
  * Keeps immutable history: never substitutes today's balance for an older posting.
  */
-function rs8_ledger_final_bin_balance_sql(string $m='m'): string {
+function rs8_ledger_final_bin_balance_sql(string $m='m',array $excludedIds=[]): string {
     return "(SELECT COALESCE(SUM(prior.qty_change),0) FROM stock_movements prior ".
         "WHERE prior.product_id={$m}.product_id AND prior.bin_id={$m}.bin_id AND ".
-        rs8_ledger_through_sql('prior',$m).')';
+        rs8_ledger_through_sql('prior',$m).($excludedIds?' AND '.rs8_history_exclusion_sql('prior',$excludedIds):'').')';
 }
 /** Historical per-product, per-warehouse balance after this precise posting.
  * Includes the warehouse's inventory bins, including any historical archived storage; do not confuse this with today's
  * current stock or a single-bin balance. Sort ties by immutable movement id.
  */
-function rs8_ledger_final_item_balance_sql(string $m='m',string $b='b'): string {
+function rs8_ledger_final_item_balance_sql(string $m='m',string $b='b',array $excludedIds=[]): string {
     return "(SELECT COALESCE(SUM(prior.qty_change),0) FROM stock_movements prior " .
         "JOIN bins prior_bin ON prior_bin.id=prior.bin_id WHERE prior.product_id={$m}.product_id " .
         "AND prior_bin.location_id={$b}.location_id AND " .
-        rs8_ledger_through_sql('prior',$m).')';
+        rs8_ledger_through_sql('prior',$m).($excludedIds?' AND '.rs8_history_exclusion_sql('prior',$excludedIds):'').')';
 }
 function rs8_ledger_bin_type(array $input): string {
     $v=$input['bin_type']??'';
@@ -208,7 +209,7 @@ function rs8_ledger_search_text(array $input): string {
     $v=trim($v);
     return function_exists('mb_substr')?mb_substr($v,0,180,'UTF-8'):substr($v,0,180);
 }
-function rs8_ledger_add_search(array &$parts,array &$params,string $search,bool $history=false): void {
+function rs8_ledger_add_search(array &$parts,array &$params,string $search,bool $history=false,array $excludedIds=[]): void {
     if($search==='')return;
     $ref=rs8_ledger_official_reference_sql('m');
     $fields=["p.name","p.sku",$ref,"m.reference_no","CONCAT('Movement #',m.id)","CONCAT(m.source_type,' #',m.source_id)","REPLACE(m.movement_type,'_',' ')","m.movement_type",
@@ -223,7 +224,7 @@ function rs8_ledger_add_search(array &$parts,array &$params,string $search,bool 
     }
     // Running balances are more expensive; only search them for numeric needles.
     if(preg_match('/^[+\-]?[0-9,]+$/D',$search)){
-        $item=rs8_ledger_final_item_balance_sql('m','b');$bin=rs8_ledger_final_bin_balance_sql('m');
+        $item=rs8_ledger_final_item_balance_sql('m','b',$excludedIds);$bin=rs8_ledger_final_bin_balance_sql('m',$excludedIds);
         if($history){$item=rs8_history_balance_sql($item);$bin=rs8_history_balance_sql($bin);}
         array_push($fields,$item,$bin,"FORMAT($item,0)","FORMAT($bin,0)");
     }

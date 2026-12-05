@@ -21,7 +21,7 @@ ok(rs8_ledger_page_size(['rows'=>'999'])===50,'Invalid size defaults to 50');
 ok(rs8_ledger_bin_type(['bin_type'=>'for_packaging'])==='for_packaging','Packaging filter');
 ok(rs8_ledger_bin_type(['bin_type'=>'hold'])==='','Retired storage excluded from active filter');
 ok(rs8_ledger_bin_type(['bin_type'=>'bad sql'])==='','Invalid condition rejected');
-$spec=rs8_export_spec('ledger',['bin_type'=>'available','bin_id'=>'7','rows'=>'50']);
+$spec=rs8_export_spec('ledger',['bin_type'=>'available','bin_id'=>'7','rows'=>'50','history_view'=>'full']);
 ok(str_contains($spec['sql'],'FROM receipt_documents'),'Original scanned reference must be displayed');
 ok(str_contains($spec['sql'],'final_item_balance'),'Warehouse item balance must be included');
 ok(str_contains($spec['sql'],'final_bin_balance'),'Historical bin balance must be included');
