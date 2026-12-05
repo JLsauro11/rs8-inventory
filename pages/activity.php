@@ -112,26 +112,30 @@ $singleFullyReversed=$hasReversal&&$voidSummary['fully_reversed']&&$voidSummary[
 <td class="nowrap"><?=fmt_date($m['created_at'])?></td>
 <td><?php if($isEvent):?><span class="pill danger"><?=h(rs8_history_movement_label($m))?></span><?php elseif($m['movement_type']==='void_reversal'):?><span class="pill danger">Stock void reversal</span><?php else:?><?=badge($m['movement_type'])?><?php if($sourceStatus!==''):?><div><?=badge($sourceStatus==='cancelled'?'cancelled':'voided')?></div><?php endif;?><?php endif;?></td>
 <td class="mono"><?=h($m['official_ref'])?><?php if($m['movement_type']==='void_reversal' && $m['original_ref']!==$m['official_ref']):?><small class="rs8-history-final">Original: <?=h($m['original_ref'])?></small><?php endif;?><small class="rs8-history-final"><?=$isEvent?'Audit event':'Movement'?> #<?=(int)$m['id']?> · <?=h($m['source_type'])?> #<?=(int)$m['source_id']?></small>
-<?php if($hasReversal):foreach($voidSummary['reversals'] as $reversal):?>
-<small class="rs8-history-final">Reversal: <?=h($reversal['reference'])?></small>
-<small class="rs8-history-final"><?=fmt_date($reversal['posted_at'])?></small>
-<?php endforeach;elseif($voidKey!==''):?><small class="rs8-history-final">No linked stock reversal</small><?php endif;?>
+<?php if($hasReversal):foreach($voidSummary['reversals'] as $reversal):$reversedAt=strtotime($reversal['posted_at']);?>
+<small class="rs8-history-final rs8-void-reference" title="<?=h('Reversal posted: '.$reversal['posted_at'])?>"><?=h($reversal['reference'])?> &middot; <?=h($reversedAt===false?$reversal['posted_at']:date('M d, Y',$reversedAt))?></small>
+<?php endforeach;endif;?>
 </td>
 <td><b><?=h($m['name']??'Document only')?></b></td>
 <td><?=h($m['loc_code'].' / '.($m['bin_type']==='hold'?'Archived legacy bin':($m['bin_code']??'No bin')))?></td>
 <td class="num <?=$isEvent?'':((int)$m['qty_change']>=0?'positive':'negative')?>">
 <?php if($isEvent):?>0<small class="rs8-history-final">No stock movement</small>
+<?php elseif($hasReversal):?>
+<div class="rs8-void-qty-line" title="Linked document/item/bin totals across all dates. The original ledger movement and historical balance are unchanged.">
+  <?php if($singleFullyReversed):?><s class="rs8-void-original" title="Original posted quantity"><?=h(rs8_history_signed_qty((int)$m['qty_change']))?></s>
+  <?php else:?><span title="Original posted quantity"><?=h(rs8_history_signed_qty((int)$m['qty_change']))?></span><?php endif;?>
+  <?php if($voidSummary['original_count']===1):?>
+  <span class="rs8-void-delta <?=$voidSummary['reversal_qty']<0?'negative':($voidSummary['reversal_qty']>0?'positive':'')?>">Rev: <?=h(rs8_history_signed_qty($voidSummary['reversal_qty']))?></span>
+  <span class="rs8-void-net <?=$voidSummary['net_qty']<0?'negative':''?>">Net: <?=h(rs8_history_signed_qty($voidSummary['net_qty']))?></span>
+  <?php else:?><span class="rs8-void-net <?=$voidSummary['net_qty']<0?'negative':''?>">Group net: <?=h(rs8_history_signed_qty($voidSummary['net_qty']))?></span><?php endif;?>
+</div>
+<?php if($voidSummary['original_count']>1):?><small class="rs8-history-final rs8-void-compact" title="All-time linked item/bin group; do not sum repeated group annotations">Group: <?=h(rs8_history_signed_qty($voidSummary['original_qty']))?> / Rev: <?=h(rs8_history_signed_qty($voidSummary['reversal_qty']))?></small><?php endif;?>
+<small class="rs8-history-final rs8-void-compact" title="Historical warehouse and bin balances at this original posting">Hist. balance: <?=number_format((int)$m['final_item_balance'])?> WH &middot; <?=number_format((int)$m['final_bin_balance'])?> Bin</small>
 <?php else:?>
-<?php if($singleFullyReversed):?><s class="muted"><?=h(rs8_history_signed_qty((int)$m['qty_change']))?></s><small class="rs8-history-final">Original posted qty</small>
-<?php else:?><?=h(rs8_history_signed_qty((int)$m['qty_change']))?><?php endif;?>
-<?php if($hasReversal):?>
-<?php if($voidSummary['original_count']>1):?><small class="rs8-history-final">Original item/bin total: <?=h(rs8_history_signed_qty($voidSummary['original_qty']))?> PCS</small><?php endif;?>
-<small class="rs8-history-final <?=$voidSummary['reversal_qty']<0?'negative':($voidSummary['reversal_qty']>0?'positive':'')?>">Reversed: <?=h(rs8_history_signed_qty($voidSummary['reversal_qty']))?> PCS</small>
-<small class="rs8-history-final <?=$voidSummary['net_qty']<0?'negative':''?>">Net stock effect: <?=h(rs8_history_signed_qty($voidSummary['net_qty']))?> PCS</small>
-<small class="rs8-history-final">Linked item/bin total (all time)</small>
-<?php elseif($voidKey!==''):?><small class="rs8-history-final">Net effect not verified here</small><small class="rs8-history-final">See cancellation/correction history</small>
-<?php elseif($sourceStatus==='document_void'):?><small class="rs8-history-final">Document void; stock retained</small><?php endif;?>
-<small class="rs8-history-final"><?=$hasReversal?'Historical balance':'Final balance'?>: <?=number_format((int)$m['final_item_balance'])?> PCS (warehouse) · Bin: <?=number_format((int)$m['final_bin_balance'])?></small>
+<?=h(rs8_history_signed_qty((int)$m['qty_change']))?>
+<?php if($voidKey!==''):?><small class="rs8-history-final rs8-void-compact" title="No direct reversal is linked. Review cancellation/correction history.">No linked reversal &middot; Net unverified</small>
+<?php elseif($sourceStatus==='document_void'):?><small class="rs8-history-final rs8-void-compact">Document void; stock retained</small><?php endif;?>
+<small class="rs8-history-final">Final balance: <?=number_format((int)$m['final_item_balance'])?> PCS (warehouse) · Bin: <?=number_format((int)$m['final_bin_balance'])?></small>
 <?php endif;?></td>
 <td><?=h($m['full_name'])?></td></tr><?php endforeach;?><?php if(!$movement):?><tr><td colspan="8" class="empty">No movement or cancellation records match your filters.</td></tr><?php endif;?></tbody></table></div>
 <?php if($pages>1):?><nav class="rs8-ledger-pager" aria-label="Movement pages"><span>Page <?=$pageNo?> / <?=$pages?></span><?php if($pageNo>1):?><a class="btn secondary" href="<?=h(url('activity',array_merge(array_diff_key($_GET,['page'=>0,'p'=>0]),['p'=>$pageNo-1])))?>">← Previous</a><?php endif;?><?php if($pageNo<$pages):?><a class="btn secondary" href="<?=h(url('activity',array_merge(array_diff_key($_GET,['page'=>0,'p'=>0]),['p'=>$pageNo+1])))?>">Next →</a><?php endif;?></nav><?php endif;?>

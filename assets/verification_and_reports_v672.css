@@ -39,3 +39,20 @@
 
 /* v6.79: unobtrusive category unit guidance in manual Receive/Release */
 .rs8-manual-category-hint{font-size:.74rem;color:#55657b;line-height:1.5;margin:4px 0 8px;flex:1 0 100%;}
+
+/* v7.54: compact cancellation annotations; keep the original ledger columns. */
+#rs8-movements .rs8-void-reference,
+#rs8-movements .rs8-void-compact{
+  font-size:10px;line-height:1.35;margin-top:2px;font-weight:600;
+  white-space:normal;overflow-wrap:anywhere;color:#536278;
+}
+#rs8-movements .rs8-void-reference{font-family:inherit}
+#rs8-movements .rs8-void-qty-line{
+  display:flex;align-items:baseline;flex-wrap:wrap;column-gap:8px;row-gap:2px;
+  font-variant-numeric:tabular-nums;line-height:1.35;
+}
+#rs8-movements .rs8-void-qty-line>*{white-space:nowrap}
+#rs8-movements .rs8-void-original{color:#718096;font-weight:600}
+#rs8-movements .rs8-void-delta{font-size:10px;font-weight:650}
+#rs8-movements .rs8-void-net{font-size:11px;color:#334155;font-weight:750}
+#rs8-movements .rs8-void-net.negative{color:#bd3040}
