@@ -55,3 +55,7 @@
   display:block;font-size:10px;line-height:1.35;margin-top:3px;font-weight:600;color:#455774;white-space:normal
 }
 .rs8-history-view-note{margin-top:4px!important}
+
+/* v7.58: separate movement and cancellation badges without enlarging other rows. */
+#rs8-movements .rs8-movement-badges{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+#rs8-movements .rs8-movement-badges>.pill{margin:0}
