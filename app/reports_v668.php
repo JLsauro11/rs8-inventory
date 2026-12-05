@@ -4,6 +4,7 @@ declare(strict_types=1);
  * Report cells remain data (inline text / numeric), never spreadsheet formulas.
  */
 require_once __DIR__.'/report_ledger_v672.php';
+require_once __DIR__.'/historical_stock_v757.php';
 function rs8_export_parameter_id(array $input,string $key): int {
     $raw=$input[$key]??0;
     if(!is_scalar($raw))return 0;
@@ -46,30 +47,26 @@ function rs8_export_spec(string $type,array $input): array {
                WHERE (".rs8_product_visible_sql('p').") AND (".(admin_all_locations()?'1=1':"EXISTS(SELECT 1 FROM stock_balances sx JOIN bins bx ON bx.id=sx.bin_id WHERE sx.product_id=p.id AND ".scope_condition('bx.location_id').")").") {$filtered}
                GROUP BY p.id ORDER BY p.name";
         }else{
-            $cutoff=(string)$window['end_exclusive'];
-            $sql="SELECT p.id,p.name,p.reorder_level,p.is_active,
-               COALESCE(SUM(IF(mv.type='available',mv.amount,0)),0) AS sellable,
-               COALESCE(SUM(IF(mv.type='for_packaging',mv.amount,0)),0) AS packaging_qty,
-               COALESCE(SUM(IF(mv.type='damaged',mv.amount,0)),0) AS damaged_qty,
-               0 AS reserved FROM products p LEFT JOIN
-               (SELECT m.product_id,b.type,SUM(m.qty_change) AS amount FROM stock_movements m JOIN bins b ON b.id=m.bin_id
-                WHERE m.created_at < ? AND {$binScope} GROUP BY m.product_id,b.type) mv ON mv.product_id=p.id
-               WHERE (".rs8_product_visible_sql('p').") AND (".(admin_all_locations()?'1=1':"EXISTS(SELECT 1 FROM stock_movements mm JOIN bins bx ON bx.id=mm.bin_id WHERE mm.product_id=p.id AND mm.created_at < ".db()->quote($cutoff)." AND ".scope_condition('bx.location_id').")").") {$filtered}
-               GROUP BY p.id ORDER BY p.name";
-            $params=[$cutoff];
+            $historySpec=rs8_historical_stock_spec($window,$product);
+            $sql=$historySpec['sql'];$params=$historySpec['params'];
         }
         $cols=[
             ['Item Description','text',58],['Sellable PCS','number',18],['Reserved PCS','number',16],
             ['Available to release PCS','number',23],['For Packaging PCS','number',20],['Damaged PCS','number',17],
             ['Reorder level PCS','number',22],['Stock status','text',20],['Warehouse scope','text',32]
         ];
+        $isRange=$historic&&$window['mode']==='range';
+        if($isRange)array_push($cols,['Period opening PCS','number',21],['Period stock IN PCS','number',21],['Period stock OUT PCS','number',21],['Period closing PCS','number',21]);
         $mode=$historic?($window['mode']==='range'?'Range '.$window['from'].' to '.$window['to']:'As of '.$window['to']):'Current live stock';
-        $title=$historic?'Historical Physical Stock Report':'Current Stock Report';
-        $get=static function(array $r)use($scope,$historic): array {
+        if($historic)$mode.=' | Corrected Document Date basis; later fully reversed pairs excluded retrospectively; unknown dates use posting date. Period totals include all bins.';
+        $title=$historic?'Corrected Historical Stock Report':'Current Stock Report';
+        $get=static function(array $r)use($scope,$historic,$isRange): array {
             $sellable=(int)$r['sellable'];$reserve=(int)$r['reserved'];$net=$sellable-$reserve;
             // Match Current Stocks' displayed status even in historical mode.
             $status=!(int)$r['is_active']?'Inactive':($net<1?'Out of stock':($net<=(int)$r['reorder_level']?'Low stock':'Healthy'));
-            return [(string)$r['name'],$sellable,$historic?'':$reserve,$historic?'':$net,(int)$r['packaging_qty'],(int)$r['damaged_qty'],(int)$r['reorder_level'],$status,$scope];
+            $row=[(string)$r['name'],$sellable,$historic?'':$reserve,$historic?'':$net,(int)$r['packaging_qty'],(int)$r['damaged_qty'],(int)$r['reorder_level'],$status,$scope];
+            if($isRange)array_push($row,...rs8_historical_period_row($r));
+            return $row;
         };
         $allowedStatuses=['healthy'=>'Healthy','low_stock'=>'Low stock','out_of_stock'=>'Out of stock','inactive'=>'Inactive'];
         $status=(string)($input['stock_status']??'');
@@ -113,7 +110,7 @@ function rs8_export_spec(string $type,array $input): array {
     $cols=[['Document Date','text',28],['Posted Date / Time','text',25],['Movement','text',22],['Original invoice / source ref','text',34],['Item Description','text',52],['Warehouse','text',19],['Storage bin','text',20],['Condition','text',17],['Effective qty change PCS','number',21],['Corrected warehouse balance PCS','number',28],['Corrected bin balance PCS','number',23],['Posted by','text',30],['Notes','text',58],['Movement ID','text',20],['Source type','text',22],['Source record ID','text',20],['Ledger reference / VOID','text',30],['Original posted qty PCS','number',21],['Uncorrected warehouse ledger balance PCS','number',28],['Uncorrected bin ledger balance PCS','number',23]];
     $period=$window['mode']==='range'?($window['from'].' through '.$window['to']):($window['mode']==='asof'?'Through '.$window['to']:'All movement and cancellation records');
     return ['sql'=>$sql,'params'=>$params,'columns'=>$cols,'transform'=>static fn(array $r):array=>[
-        (string)$r['ledger_document_date'].(!empty($r['history_is_event'])?' (cancellation date)':((int)$r['has_document_date']?'':' (posting fallback)')),(string)$r['created_at'],rs8_history_movement_label($r),(string)$r['original_ref'],(string)($r['name']??'Document only'),
+        (string)$r['ledger_document_date'].(!empty($r['history_is_event'])?' (cancellation date)':($r['movement_type']==='void_reversal'?' (reversal date)':((int)$r['has_document_date']?'':' (posting fallback)'))),(string)$r['created_at'],rs8_history_movement_label($r),(string)$r['original_ref'],(string)($r['name']??'Document only'),
         (string)$r['warehouse'],((string)$r['bin_condition']==='hold'?'Archived legacy bin':(string)$r['bin']),($r['bin_condition']===null?'':((string)$r['bin_condition']==='hold'?'Archived legacy':rs8_bin_condition_label((string)$r['bin_condition']))),(int)$r['effective_qty'],!empty($r['history_is_event'])?null:(int)$r['final_item_balance'],!empty($r['history_is_event'])?null:(int)$r['final_bin_balance'],(string)$r['full_name'],(!empty($r['history_is_event'])?'Audit event #'.$r['movement_id'].'; no stock movement. ':'').(string)($r['notes']??''),!empty($r['history_is_event'])?'':(string)$r['movement_id'],(string)$r['source_type'],(string)$r['source_id'],(string)$r['reference_no'],(int)$r['qty_change'],!empty($r['history_is_event'])?null:(int)$r['posted_item_balance'],!empty($r['history_is_event'])?null:(int)$r['posted_bin_balance']
     ],'row_filter'=>static fn(array $row):bool=>true,
     'title'=>'Movement History','scope'=>$scope,'period'=>$period.' | '.rs8_history_description().($search!==''?' | Search: '.$search:''),'basename'=>'rs8_movement_history'];

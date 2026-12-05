@@ -9,10 +9,10 @@ function all(string $sql,array $params=[]):array{return [];}
 require __DIR__.'/../app/reports_v668.php';
 function ok752(bool $v,string $s):void{if(!$v)throw new RuntimeException($s);}
 $from=rs8_history_from_sql();
-ok752(substr_count($from,'UNION ALL')===2,'Physical rows plus receiving and outbound audit events');
+ok752(substr_count($from,'UNION ALL')===6,'Physical rows plus receiving and outbound audit events');
 ok752(str_contains($from,"a.action IN ('receiving_cancelled','transaction_record_voided')"),'Unposted and record-only receiving');
 ok752(str_contains($from,"a.action IN ('request_cancelled','transaction_record_voided','dr_void_after_dispatch')"),'Unposted and document-only release');
-ok752(!str_contains($from,'transaction_stock_voided'),'Do not duplicate actual reversal');
+ok752(str_contains($from,"vm.movement_type='void_reversal'")&&str_contains($from,"vr.movement_type='void_reversal'")&&str_contains($from,"vo.movement_type='void_reversal'"),'No extra stock-void event when linked reversal exists');
 foreach(['sb.location_id','r.location_id','o.location_id'] as $scope)ok752(str_contains($from,$scope.' IN (3)'),'Every branch scoped');
 ok752(str_contains($from,'rl.product_id,rb.id,0,')&&str_contains($from,'ol.product_id,ob.id,0,'),'No quantity effect from cancellation events');
 $spec=rs8_export_spec('ledger',['movement_type'=>'cancelled','search'=>'IF005228']);

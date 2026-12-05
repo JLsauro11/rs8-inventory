@@ -29,7 +29,7 @@ $ids=rs8_history_effective_excluded_ids($rows);
 check755($ids===[1,2,3,4,5,6,7,8,13,14,15],'Only complete zero-net groups after all original postings');
 $spec=rs8_export_spec('ledger',['search'=>'9638']);
 check755(count($GLOBALS['queries'])===1,'Single candidate read');
-check755(str_contains($GLOBALS['queries'][0],'sb.location_id IN (3)')&&str_contains($GLOBALS['queries'][0],"r.status='cancelled'")&&str_contains($GLOBALS['queries'][0],"o.status='cancelled'"),'Scope and actual cancelled status');
+check755(str_contains($GLOBALS['queries'][0],'sb.location_id IN (3)')&&str_contains($GLOBALS['queries'][0],"hr.status='cancelled'")&&str_contains($GLOBALS['queries'][0],"ho.status='cancelled'"),'Scope and actual cancelled status');
 check755(!str_contains($spec['sql'],'WHERE l.id IN (3) AND m.history_is_event=0'),'All cancellation records retained');
 check755(str_contains($spec['sql'],'CASE WHEN m.history_is_event=1 OR (m.history_is_event=0 AND NOT (m.id NOT IN (1,2,3,4,5,6,7,8,13,14,15))) THEN 0 ELSE m.qty_change END'),'Effective qty zero for both physical sides, no event ID collision');
 check755(substr_count($spec['sql'],'prior.id NOT IN (1,2,3,4,5,6,7,8,13,14,15)')>=4,'Corrected balances and numeric search exclude verified pairs');

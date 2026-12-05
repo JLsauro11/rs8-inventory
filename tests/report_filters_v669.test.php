@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 /** v6.69 report filters, stock status parity and source-bin-free export. */
+function all(string $sql,array $params=[]):array{return [];}
+function scalar(string $sql,array $params=[]):int{return str_contains($sql,'STATISTICS')?1:2;}
 function admin_all_locations(): bool {return true;}
 function scope_condition(string $field):string {return '1=1';}
 function rs8_product_visible_sql(string $alias):string {return '1=1';}

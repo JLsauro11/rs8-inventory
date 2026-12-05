@@ -6,9 +6,14 @@ require_once __DIR__.'/history_view_v755.php';
  * For legacy/manual movements, a stored operational reference is used only when no scanned document is attached.
  */
 function rs8_ledger_official_reference_sql(string $m='m',bool $originalForVoid=false): string {
+    $adjustment=rs8_history_adjustments_ready()?"WHEN {$m}.source_type='adjustment' THEN (SELECT j.doc_no FROM inventory_adjustments j WHERE j.id={$m}.source_id LIMIT 1) ":"";
     $original="COALESCE(NULLIF((SELECT rd.document_ref FROM receipt_documents rd WHERE rd.record_id={$m}.source_id AND rd.direction=CASE WHEN {$m}.source_type='receiving' THEN 'receiving' WHEN {$m}.source_type='outbound' THEN 'outbound' ELSE '' END ORDER BY rd.id DESC LIMIT 1),''),".
         "NULLIF(CASE WHEN {$m}.source_type='receiving' THEN (SELECT r.expected_ref FROM receivings r WHERE r.id={$m}.source_id LIMIT 1) ".
-        "WHEN {$m}.source_type='outbound' THEN (SELECT o.request_ref FROM outbounds o WHERE o.id={$m}.source_id LIMIT 1) ELSE NULL END,''),{$m}.reference_no)";
+        "WHEN {$m}.source_type='outbound' THEN (SELECT o.request_ref FROM outbounds o WHERE o.id={$m}.source_id LIMIT 1) ".
+        "WHEN {$m}.source_type='return' THEN (SELECT COALESCE(NULLIF(c.item_receipt_ref,''),c.doc_no) FROM return_cases c WHERE c.id={$m}.source_id LIMIT 1) ".
+        "WHEN {$m}.source_type='audit' THEN (SELECT a.audit_no FROM audits a WHERE a.id={$m}.source_id LIMIT 1) ".
+        "WHEN {$m}.source_type='transfer' THEN (SELECT t.transfer_no FROM transfers t WHERE t.id={$m}.source_id LIMIT 1) ".
+        $adjustment."ELSE NULL END,''),{$m}.reference_no)";
     return $originalForVoid?$original:"CASE WHEN {$m}.movement_type='void_reversal' THEN {$m}.reference_no ELSE {$original} END";
 }
 /** Missing original dates are visibly identified, never represented as verified. */
@@ -57,6 +62,53 @@ function rs8_ledger_page_size(array $input): int {
     return in_array($n,[50,100,200],true)?(int)$n:50;
 }
 
+/** Project actual audit events from the other four transaction types.
+ * No synthetic physical movements. The original document and bin determine
+ * authorization; transfers expose only the authorized endpoint(s).
+ * Stock void events with no physical reversal (e.g. a zero-variance count)
+ * remain visible without claiming that an unverified posting was offset. */
+function rs8_history_other_events_sql(): string {
+    $returnScope=scope_condition('ro.location_id');
+    $auditScope=scope_condition('ab.location_id');
+    $adjustmentScope=scope_condition('j.location_id');
+    $transferScope=scope_condition('tb.location_id');
+    $eventType="CASE a.action WHEN 'transaction_record_voided' THEN 'record_void'
+        WHEN 'transaction_stock_voided' THEN 'void_without_movement' ELSE 'cancelled' END";
+    $noReverse="(a.action='transaction_stock_voided' AND NOT EXISTS(SELECT 1 FROM stock_movements vm WHERE vm.source_type=a.entity_type AND vm.source_id=a.entity_id AND vm.movement_type='void_reversal'))";
+    $sql=" UNION ALL
+        SELECT a.id,ol.product_id,rb.id,0,{$eventType},'return',rc.id,rl.id,
+            COALESCE(NULLIF(rc.item_receipt_ref,''),NULLIF(rc.doc_no,''),CONCAT('Return #',rc.id)),
+            a.details,a.user_id,a.created_at,DATE(a.created_at),1,COALESCE(rl.id,0),a.action,ro.location_id
+        FROM activity_log a JOIN return_cases rc ON a.entity_type='return' AND a.entity_id=rc.id
+        JOIN outbounds ro ON ro.id=rc.outbound_id
+        LEFT JOIN return_lines rl ON rl.return_id=rc.id
+        LEFT JOIN outbound_lines ol ON ol.id=rl.outbound_line_id AND ol.outbound_id=ro.id
+        LEFT JOIN bins rb ON rb.id=rl.bin_id AND rb.location_id=ro.location_id
+        WHERE (a.action IN ('return_cancelled','transaction_record_voided') OR {$noReverse}) AND {$returnScope}
+        UNION ALL
+        SELECT a.id,al.product_id,ab.id,0,{$eventType},'audit',au.id,al.id,
+            COALESCE(NULLIF(au.audit_no,''),CONCAT('Audit #',au.id)),a.details,a.user_id,a.created_at,DATE(a.created_at),
+            1,COALESCE(al.id,0),a.action,ab.location_id
+        FROM activity_log a JOIN audits au ON a.entity_type='audit' AND a.entity_id=au.id
+        JOIN bins ab ON ab.id=au.bin_id LEFT JOIN audit_lines al ON al.audit_id=au.id
+        WHERE (a.action IN ('audit_cancelled','transaction_record_voided') OR {$noReverse}) AND {$auditScope}";
+    if(rs8_history_adjustments_ready())$sql.=" UNION ALL
+        SELECT a.id,j.product_id,jb.id,0,{$eventType},'adjustment',j.id,NULL,
+            COALESCE(NULLIF(j.doc_no,''),CONCAT('Adjustment #',j.id)),a.details,a.user_id,a.created_at,DATE(a.created_at),
+            1,0,a.action,j.location_id
+        FROM activity_log a JOIN inventory_adjustments j ON a.entity_type='adjustment' AND a.entity_id=j.id
+        LEFT JOIN bins jb ON jb.id=j.bin_id AND jb.location_id=j.location_id
+        WHERE (a.action IN ('adjustment_cancelled','transaction_record_voided') OR {$noReverse}) AND {$adjustmentScope}";
+    $sql.=" UNION ALL
+        SELECT a.id,t.product_id,tb.id,0,{$eventType},'transfer',t.id,NULL,
+            COALESCE(NULLIF(t.transfer_no,''),CONCAT('Transfer #',t.id)),a.details,a.user_id,a.created_at,DATE(a.created_at),
+            1,tb.id,a.action,tb.location_id
+        FROM activity_log a JOIN transfers t ON a.entity_type='transfer' AND a.entity_id=t.id
+        JOIN bins tb ON tb.id IN (t.from_bin_id,t.to_bin_id)
+        WHERE (a.action='transaction_record_voided' OR {$noReverse}) AND {$transferScope}";
+    return $sql;
+}
+
 /** v7.52: read-only movement history. Never insert zero movements into the
  * physical ledger. Each unposted/record-only/document-only cancellation is
  * projected from its real audit event and original document lines. A stock
@@ -66,6 +118,7 @@ function rs8_history_from_sql(): string {
     $scope=scope_condition('sb.location_id');
     $receivingScope=scope_condition('r.location_id');
     $outboundScope=scope_condition('o.location_id');
+    $otherEvents=rs8_history_other_events_sql();
     return " FROM (
         SELECT sm.id,sm.product_id,sm.bin_id,sm.qty_change,sm.movement_type,sm.source_type,sm.source_id,
             sm.source_line_id,sm.reference_no,sm.notes,sm.created_by,sm.created_at,{$date} AS document_date,
@@ -73,36 +126,36 @@ function rs8_history_from_sql(): string {
         FROM stock_movements sm JOIN bins sb ON sb.id=sm.bin_id WHERE {$scope}
         UNION ALL
         SELECT a.id,rl.product_id,rb.id,0,
-            CASE WHEN a.action='transaction_record_voided' THEN 'record_void' ELSE 'cancelled' END,
+            CASE WHEN a.action='transaction_record_voided' THEN 'record_void' WHEN a.action='transaction_stock_voided' THEN 'void_without_movement' ELSE 'cancelled' END,
             'receiving',r.id,rl.id,COALESCE(NULLIF(r.doc_no,''),r.expected_ref),a.details,a.user_id,a.created_at,DATE(a.created_at),
             1,COALESCE(rl.id,0),a.action,r.location_id
         FROM activity_log a JOIN receivings r ON a.entity_type='receiving' AND a.entity_id=r.id
         LEFT JOIN receiving_lines rl ON rl.receiving_id=r.id
         LEFT JOIN bins rb ON rb.id=rl.bin_id AND rb.location_id=r.location_id
-        WHERE a.action IN ('receiving_cancelled','transaction_record_voided') AND {$receivingScope}
+        WHERE (a.action IN ('receiving_cancelled','transaction_record_voided') OR (a.action='transaction_stock_voided' AND NOT EXISTS(SELECT 1 FROM stock_movements vr WHERE vr.source_type='receiving' AND vr.source_id=r.id AND vr.movement_type='void_reversal'))) AND {$receivingScope}
         UNION ALL
         SELECT a.id,ol.product_id,ob.id,0,
-            CASE WHEN a.action='transaction_record_voided' THEN 'record_void' WHEN a.action='dr_void_after_dispatch' THEN 'document_void' ELSE 'cancelled' END,
+            CASE WHEN a.action='transaction_record_voided' THEN 'record_void' WHEN a.action='dr_void_after_dispatch' THEN 'document_void' WHEN a.action='transaction_stock_voided' THEN 'void_without_movement' ELSE 'cancelled' END,
             'outbound',o.id,ol.id,COALESCE(NULLIF(o.doc_no,''),NULLIF(o.request_ref,''),CONCAT('Outbound #',o.id)),a.details,a.user_id,a.created_at,DATE(a.created_at),
             1,COALESCE(ol.id,0),a.action,o.location_id
         FROM activity_log a JOIN outbounds o ON a.entity_type='outbound' AND a.entity_id=o.id
         LEFT JOIN outbound_lines ol ON ol.outbound_id=o.id
         LEFT JOIN bins ob ON ob.id=ol.bin_id AND ob.location_id=o.location_id
-        WHERE a.action IN ('request_cancelled','transaction_record_voided','dr_void_after_dispatch') AND {$outboundScope}
+        WHERE (a.action IN ('request_cancelled','transaction_record_voided','dr_void_after_dispatch') OR (a.action='transaction_stock_voided' AND NOT EXISTS(SELECT 1 FROM stock_movements vo WHERE vo.source_type='outbound' AND vo.source_id=o.id AND vo.movement_type='void_reversal'))) AND {$outboundScope}
+        {$otherEvents}
     ) m
     LEFT JOIN products p ON p.id=m.product_id
     LEFT JOIN bins b ON b.id=m.bin_id AND b.location_id=m.history_location_id
     JOIN locations l ON l.id=m.history_location_id
     JOIN users u ON u.id=m.created_by
-    LEFT JOIN receivings hr ON m.source_type='receiving' AND hr.id=m.source_id AND hr.location_id=l.id
-    LEFT JOIN outbounds ho ON m.source_type='outbound' AND ho.id=m.source_id AND ho.location_id=l.id";
+    ".rs8_history_source_joins_sql('m','l.id');
 }
 function rs8_history_source_status_sql(): string {
-    return "CASE WHEN hr.status='cancelled' OR ho.status='cancelled' THEN 'cancelled'
+    return "CASE WHEN ".rs8_history_cancelled_source_sql()." THEN 'cancelled'
         WHEN ho.dr_voided=1 THEN 'document_void' ELSE '' END";
 }
 function rs8_history_cancellation_sql(): string {
-    return "(m.history_is_event=1 OR (m.source_type IN ('receiving','outbound') AND (m.movement_type='void_reversal' OR hr.status='cancelled' OR ho.status='cancelled' OR ho.dr_voided=1)))";
+    return "(m.history_is_event=1 OR m.movement_type='void_reversal' OR ".rs8_history_cancelled_source_sql()." OR ho.dr_voided=1)";
 }
 function rs8_history_add_movement_filter(array &$parts,array &$params,string $type): void {
     if($type==='cancelled'){$parts[]=rs8_history_cancellation_sql();}
@@ -120,6 +173,7 @@ function rs8_history_movement_label(array $row): string {
     $type=(string)$row['movement_type'];
     if($type==='cancelled')return 'Cancelled (unposted)';
     if($type==='record_void')return 'Record-only void';
+    if($type==='void_without_movement')return 'Stock void (no linked reversal)';
     if($type==='document_void')return 'Document void (stock retained)';
     if($type==='void_reversal')return 'Stock void reversal';
     $label=$type==='return_hold'?'Archived legacy return':$type;
@@ -134,12 +188,23 @@ function rs8_history_movement_label(array $row): string {
 function rs8_history_void_group_key(array $row): string {
     $source=(string)($row['source_type']??'');
     $id=(int)($row['source_id']??0);$product=(int)($row['product_id']??0);$bin=(int)($row['bin_id']??0);
-    if(!in_array($source,['receiving','outbound'],true)||$id<1||$product<1||$bin<1)return '';
+    if(!in_array($source,['receiving','outbound','return','audit','adjustment','transfer'],true)||$id<1||$product<1||$bin<1)return '';
     return $source.':'.$id.':'.$product.':'.$bin;
 }
+function rs8_history_original_direction(string $source,string $type): ?int {
+    $types=match($source){
+        'receiving'=>['receipt'=>1],
+        'outbound'=>['dispatch'=>-1,'transfer_out'=>-1,'transfer_in'=>1],
+        'return'=>['return_restock'=>1,'return_packaging'=>1,'return_damaged'=>1,'return_hold'=>1],
+        'audit'=>['audit_adjust'=>0],
+        'adjustment'=>['adjust_short'=>-1,'adjust_over'=>1],
+        'transfer'=>['transfer_out'=>-1,'transfer_in'=>1],
+        default=>[],
+    };
+    return $types[$type]??null;
+}
 function rs8_history_void_original_type(string $source,string $type): bool {
-    return ($source==='receiving'&&$type==='receipt')||
-        ($source==='outbound'&&in_array($type,['dispatch','transfer_out','transfer_in'],true));
+    return rs8_history_original_direction($source,$type)!==null;
 }
 function rs8_history_cancelled_original_key(array $row): string {
     if(!empty($row['history_is_event'])||($row['source_status']??'')!=='cancelled'||
@@ -194,7 +259,7 @@ function rs8_history_void_summaries(array $visibleRows): array {
         FROM stock_movements sm JOIN bins sb ON sb.id=sm.bin_id
         WHERE ".scope_condition('sb.location_id')."
           AND (sm.source_type,sm.source_id,sm.product_id,sm.bin_id) IN ({$placeholders})
-          AND sm.movement_type IN ('receipt','dispatch','transfer_out','transfer_in','void_reversal')
+          AND sm.movement_type IN ('receipt','dispatch','transfer_out','transfer_in','return_restock','return_packaging','return_damaged','return_hold','audit_adjust','adjust_short','adjust_over','void_reversal')
         ORDER BY sm.created_at,sm.id",$params);
     return rs8_history_build_void_summaries($rows);
 }
@@ -219,7 +284,7 @@ function rs8_ledger_add_search(array &$parts,array &$params,string $search,bool 
     if($history){
         array_push($fields,rs8_ledger_official_reference_sql('m',true),
             "CASE WHEN ".rs8_history_cancellation_sql()." THEN 'Cancelled Cancellation Voided' ELSE '' END",
-            "CASE m.movement_type WHEN 'record_void' THEN 'Record only void' WHEN 'document_void' THEN 'Document void stock retained' WHEN 'void_reversal' THEN 'Stock void reversal' ELSE '' END",
+            "CASE m.movement_type WHEN 'record_void' THEN 'Record only void' WHEN 'void_without_movement' THEN 'Stock void no linked reversal' WHEN 'document_void' THEN 'Document void stock retained' WHEN 'void_reversal' THEN 'Stock void reversal' ELSE '' END",
             "CASE WHEN m.history_is_event=1 THEN CONCAT('Audit event #',m.id,' No stock movement') ELSE '' END");
     }
     if($history && $excludedIds){$effective=rs8_history_effective_qty_sql($excludedIds);array_push($fields,$effective,"FORMAT($effective,0)");}

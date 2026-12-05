@@ -9,7 +9,7 @@ $movementBinType=rs8_ledger_bin_type($_GET);
 $movementBin=filter_var($_GET['bin_id']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])?:0;
 $movementBins=all('SELECT b.id,b.code,b.type,l.code AS warehouse_code FROM bins b JOIN locations l ON l.id=b.location_id WHERE '.scope_condition('b.location_id')." AND b.type IN ('available','for_packaging','damaged') ORDER BY l.code,b.type,b.code");
 if($movementBin && !in_array($movementBin,array_map('intval',array_column($movementBins,'id')),true))$movementBin=0;
-$types=['receipt'=>'Receiving','dispatch'=>'Releasing','return_restock'=>'Return: Good','return_packaging'=>'Return: For Packaging','return_damaged'=>'Return: Damage','audit_adjust'=>'Audit Adjustment','transfer_in'=>'Transfer IN','transfer_out'=>'Transfer OUT','opening_balance'=>'Beginning Balance','opening_reversal'=>'Opening Reversal','adjust_short'=>'Adjustment: Short','adjust_over'=>'Adjustment: Over','void_reversal'=>'Stock void reversal','cancelled'=>'Cancelled / Voided (Receiving & Releasing)'];
+$types=['receipt'=>'Receiving','dispatch'=>'Releasing','return_restock'=>'Return: Good','return_packaging'=>'Return: For Packaging','return_damaged'=>'Return: Damage','audit_adjust'=>'Audit Adjustment','transfer_in'=>'Transfer IN','transfer_out'=>'Transfer OUT','opening_balance'=>'Beginning Balance','opening_reversal'=>'Opening Reversal','adjust_short'=>'Adjustment: Short','adjust_over'=>'Adjustment: Over','void_reversal'=>'Stock void reversal','cancelled'=>'Cancelled / Voided'];
 if(!array_key_exists($movementType,$types))$movementType='';
 $excludedMovementIds=rs8_history_neutralized_ids();
 $warehouses=warehouse_options();
@@ -113,7 +113,7 @@ $hasReversal=$voidSummary!==null&&$voidSummary['original_count']>0&&$voidSummary
 $neutralized=(bool)$m['is_neutralized'];
 $effectiveQty=(int)$m['effective_qty'];
 ?><tr>
-<td class="nowrap"><?=h($m['ledger_document_date'])?><?php if($isEvent):?><small class="rs8-history-final">Cancellation date</small><?php elseif(!(int)$m['has_document_date']):?><small class="rs8-history-final">Posting-date fallback</small><?php endif;?></td>
+<td class="nowrap"><?=h($m['ledger_document_date'])?><?php if($isEvent):?><small class="rs8-history-final">Cancellation date</small><?php elseif($m['movement_type']==='void_reversal'):?><small class="rs8-history-final">Reversal date</small><?php elseif(!(int)$m['has_document_date']):?><small class="rs8-history-final">Posting-date fallback</small><?php endif;?></td>
 <td class="nowrap"><?=fmt_date($m['created_at'])?></td>
 <td><?php if($isEvent):?><span class="pill danger"><?=h(rs8_history_movement_label($m))?></span><?php elseif($m['movement_type']==='void_reversal'):?><span class="pill danger">Stock void reversal</span><?php else:?><?=badge($m['movement_type'])?><?php if($sourceStatus!==''):?><div><?=badge($sourceStatus==='cancelled'?'cancelled':'voided')?></div><?php endif;?><?php endif;?></td>
 <td class="mono"><?=h($m['official_ref'])?><?php if($m['movement_type']==='void_reversal' && $m['original_ref']!==$m['official_ref']):?><small class="rs8-history-final">Original: <?=h($m['original_ref'])?></small><?php endif;?><small class="rs8-history-final"><?=$isEvent?'Audit event':'Movement'?> #<?=(int)$m['id']?> · <?=h($m['source_type'])?> #<?=(int)$m['source_id']?></small>
