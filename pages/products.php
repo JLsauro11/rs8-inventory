@@ -92,6 +92,19 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
         <p class="note">Oils suggest BOX; Parts suggest PCS on Invoice/Packing Slip review. Confirm the printed unit before posting. All inventory is still stored as PCS.</p>
         <div class="form-grid"><?=field('PCS per Box (optional)','pcs_per_box','number','',false,'min="1" max="99999" step="1" placeholder="e.g. 12"')?>
         <?=field('Low stock / reorder level','reorder_level','number','0',true,'min="0" max="999999999" step="1"')?></div>
+        <?php if(rs8_opening_item_dates_schema_ready()):?>
+        <div data-existing-begbal-fields hidden>
+          <div class="form-section-label">EXISTING BEGINNING BALANCE</div>
+          <p class="note">Set the original Document Date per item and warehouse. Existing quantities remain unchanged.</p>
+          <a class="btn secondary" data-existing-begbal-link>Set BEGBAL Date</a>
+        </div>
+        <?php else:?>
+        <div data-existing-begbal-fields hidden>
+          <div class="form-section-label">EXISTING BEGINNING BALANCE</div>
+          <p class="note">Complete database upgrade v7.43 to set the original Document Date for this item.</p>
+          <a class="btn secondary" href="<?=h(url('system_maintenance',['tab'=>'upgrades']))?>">Database Upgrades</a>
+        </div>
+        <?php endif;?>
         <div data-new-stock-fields>
           <div class="form-section-label">FIRST PHYSICAL INVENTORY / BEGINNING STOCK</div>
           <p class="note">Your first verified count. 0 is allowed. Good goes to MAIN; For Packaging to PACK; Damage to DAMAGED. Edit existing products without re-posting stock.</p>

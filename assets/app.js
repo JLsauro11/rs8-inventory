@@ -207,6 +207,15 @@ document.addEventListener('DOMContentLoaded', () => {
       panel.querySelectorAll('input,select,textarea').forEach(el=>{el.disabled=!!isEdit;});
     }
     if (skuNote) skuNote.hidden=!!isEdit;
+    const existingBegbal=form.querySelector('[data-existing-begbal-fields]');
+    const begbalLink=form.querySelector('[data-existing-begbal-link]');
+    const itemId=String(form.querySelector('[name="id"]')?.value||'');
+    const validEdit=!!isEdit && /^[1-9]\d*$/.test(itemId);
+    if(existingBegbal)existingBegbal.hidden=!validEdit;
+    if(begbalLink){
+      if(validEdit)begbalLink.href='index.php?page=products&begbal_product_id='+encodeURIComponent(itemId)+'#rs8-begbal-date';
+      else begbalLink.removeAttribute('href');
+    }
     const submit=form.querySelector('button[type=submit]');
     if (submit) submit.textContent=isEdit?'Save Product Changes':'Add Product & Beginning Stock';
   }
