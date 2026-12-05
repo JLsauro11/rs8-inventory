@@ -15,6 +15,17 @@ $schemaReady=rs8_catalog_name_schema_ready();
 $canDelete=is_role('admin') && product_opening_delete_schema_ready() && $schemaReady;
 $warehouses=[];
 foreach(warehouse_options() as $loc) if(in_visible_location((int)$loc['id'])) $warehouses[$loc['id']]=$loc['name'];
+$itemDateReady=is_role('admin') && rs8_opening_item_dates_schema_ready();
+$itemOpenings=[];$selectedBegbalProduct=null;
+$begbalProductId=filter_var($_GET['begbal_product_id']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])?:0;
+if($itemDateReady){
+    foreach(all("SELECT bl.id,bl.product_id,bl.good_qty,bl.packaging_qty,bl.damaged_qty,
+        COALESCE(bl.document_date,ob.document_date) AS document_date,ob.doc_no,ob.location_id,ob.created_at,l.name AS warehouse
+        FROM opening_balance_lines bl JOIN opening_balances ob ON ob.id=bl.opening_balance_id
+        JOIN locations l ON l.id=ob.location_id WHERE ".scope_condition('ob.location_id')." ORDER BY l.name,ob.id,bl.id") as $line)
+        $itemOpenings[(int)$line['product_id']][]=$line;
+    if($begbalProductId)foreach($products as $pr)if((int)$pr['id']===$begbalProductId){$selectedBegbalProduct=$pr;break;}
+}
 $packagingReady=rs8_packaging_schema_ready();
 $categoryReady=rs8_product_category_schema_ready();
 $mappingReport=$packagingReady && is_role('admin')?rs8_packaging_seed_report():[];
@@ -35,11 +46,37 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
 <?php if(is_role('admin') && !$packagingReady):?><div class="alert warning">New packaging / receipt features require the <a href="index.php?page=system_maintenance&amp;tab=upgrades" class="table-link">Admin v6.11 database upgrade</a> first. Back up MySQL before migration.</div><?php endif;?>
 <?php if(is_role('admin') && !$categoryReady):?><div class="alert warning">Run <a href="index.php?page=system_maintenance&amp;tab=upgrades">v6.79 Product Category / Eight-Column Excel Upgrade</a> before importing the new template or editing categories. No stock is changed by the upgrade.</div><?php endif;?>
 <?php if(is_role('admin') && !rs8_document_dates_schema_ready()):?><div class="alert warning">Run <a class="table-link" href="index.php?page=system_maintenance&amp;tab=upgrades">v7.41 Document Dates</a> before posting Beginning Balance. Existing stock and product metadata remain available.</div><?php endif;?>
+<?php if(is_role('admin') && rs8_document_dates_schema_ready() && !$itemDateReady):?><div class="alert warning">Run <a class="table-link" href="index.php?page=system_maintenance&amp;tab=upgrades">v7.43 Per-item BEGBAL Dates</a> to assign dates to older beginning balances.</div><?php endif;?>
 <?php if($legacyUnits):?><div class="alert warning"><strong><?=count($legacyUnits)?> legacy products have an old non-PCS UOM.</strong> Existing physical quantities were not automatically converted. Confirm those historical counts with Admin before treating them as PCS.</div><?php endif;?>
 <?php if(is_role('admin') && !$schemaReady):?><div class="alert warning"><strong>New product registration and inventory imports are temporarily locked. You may still Edit an existing product name to resolve a conflict:</strong> Back up MySQL and run <a class="table-link" href="index.php?page=system_maintenance&amp;tab=upgrades">v6.6 Item Description Validation Upgrade</a> to enable duplicate protection. Existing stock/history remain accessible.</div><?php endif;?>
 <?php if(is_role('admin') && $schemaReady && !$canDelete):?><div class="alert warning">Run <a class="table-link" href="index.php?page=system_maintenance&amp;tab=upgrades">database upgrade v5.8</a> to enable safe deletion of Beginning Balance-only products. Back up MySQL first.</div><?php endif;?>
 <?php if($recent && !$posted):?><div class="alert success"><strong>Excel packaging import completed:</strong> <?=h($recent['doc_no'])?> &middot; <?=number_format((int)$recent['matched_count'])?> existing products matched. No physical inventory movements were posted. Source <a class="table-link" href="product_source.php?id=<?=(int)$recent['id']?>">Download archived Excel</a>.</div><?php endif;?>
 <?php if($recent && $posted):?><div class="alert success"><strong>Excel import completed:</strong> <?=h($recent['doc_no'])?> &middot; <?=number_format((int)$recent['created_count'])?> created, <?=number_format((int)$recent['matched_count'])?> matched &middot; <?=number_format((int)$posted['total_good'])?> Good, <?=number_format((int)($posted['total_packaging']??0))?> For Packaging, <?=number_format((int)$posted['total_damaged'])?> Damage units posted. Source <a class="table-link" href="product_source.php?id=<?=(int)$recent['id']?>">Download archived Excel</a>.</div><?php endif;?>
+<?php if($selectedBegbalProduct):?>
+<section class="card" id="rs8-begbal-date">
+  <div class="card-head"><div><div class="eyebrow">EXISTING BEGINNING BALANCE / DOCUMENT DATE</div><h3><?=h($selectedBegbalProduct['name'])?></h3><p>Set the date of the original physical count for this item and warehouse. Original BEGBAL quantities are read-only; current Physical Stock is not used as the beginning quantity.</p></div><a class="btn light" href="<?=h(url('products'))?>">Close</a></div>
+  <?php if(empty($itemOpenings[$begbalProductId])):?><p class="note">No original beginning balance exists for this item in the selected warehouse scope. There is no existing BEGBAL date to assign. Do not receive stock again just to add a date.</p><?php endif;?>
+  <?php foreach($itemOpenings[$begbalProductId]??[] as $line):?>
+  <section class="card">
+    <h3><?=h($line['warehouse'])?> / <?=h($line['doc_no']??'Opening balance')?></h3>
+    <p class="note">Original posting: <?=fmt_date($line['created_at'])?></p>
+    <div class="table-wrap"><table><thead><tr><th>Good (PCS)</th><th>For Packaging (PCS)</th><th>Damage (PCS)</th><th>Original BEGBAL (PCS)</th></tr></thead>
+    <tbody><tr><td><?=number_format((int)$line['good_qty'])?></td><td><?=number_format((int)$line['packaging_qty'])?></td><td><?=number_format((int)$line['damaged_qty'])?></td><td><strong><?=number_format((int)$line['good_qty']+(int)$line['packaging_qty']+(int)$line['damaged_qty'])?></strong></td></tr></tbody></table></div>
+    <?php if($line['document_date']!==null):?>
+      <p><strong>Document Date:</strong> <?=h($line['document_date'])?> <span class="pill success">Set</span></p>
+    <?php else:?>
+      <form method="post" action="index.php" class="stack-form" data-confirm="Save this item's verified original BEGBAL date? No quantities will change.">
+        <?=csrf()?><?=here_field()?><input type="hidden" name="action" value="opening_item_date_assign"><input type="hidden" name="product_id" value="<?=$begbalProductId?>"><input type="hidden" name="opening_line_id" value="<?=(int)$line['id']?>"><input type="hidden" name="location_id" value="<?=(int)$line['location_id']?>">
+        <?=field('Document Date','document_date','date','',true,'max="'.h(date('Y-m-d')).'"')?>
+        <label class="opening-attestation"><input type="checkbox" name="confirmed" value="yes" required><span>I verified the actual original physical count date for this item and warehouse.</span></label>
+        <button class="btn primary" type="submit">Save BEGBAL Date</button>
+      </form>
+    <?php endif;?>
+  </section>
+  <?php endforeach;?>
+</section>
+<?php endif;?>
+
 <section class="card products-main-card">
   <div class="card-head products-heading">
     <div><h3>Product master list</h3><p>Search, filter, edit, archive or remove products. Products with only Beginning Balance may be removed with an audited opening-stock reversal.</p></div>
@@ -101,10 +138,11 @@ if (isset($_GET['imported']) && bulk_schema_ready()) {
   <?php foreach($products as $p):$hasQty=(int)$p['physical_qty']>0; ?>
   <tr data-filter-status="<?=$p['is_active']?'active':'archived'?>" data-filter-stock="<?=$hasQty?'with':'zero'?>" data-filter-category="<?=h($p['category']??'unassigned')?>">
     <?php if($canDelete):?><td class="bulk-select-cell"><input type="checkbox" name="selected_ids[]" value="<?=(int)$p['id']?>" form="rs8-multi-delete" data-product-select aria-label="Select <?=h($p['name'])?>"></td><?php endif;?>
-    <td><strong class="rs8-item-description"><?=h($p['name'])?></strong></td><td><?=h($categoryReady && !empty($p['category'])?ucfirst((string)$p['category']):'Unassigned')?></td><td class="num"><?=h($packagingReady?($p['pcs_per_box']??'—'):'Run upgrade')?></td><td class="num"><?=number_format((int)$p['reorder_level'])?></td><td class="num"><?=number_format((int)$p['physical_qty'])?></td><td><?=badge($p['is_active']?'active':'inactive')?></td>
+    <td><strong class="rs8-item-description"><?=h($p['name'])?></strong><?php if($itemDateReady):$itemLines=$itemOpenings[(int)$p['id']]??[];?><?php if($itemLines):foreach($itemLines as $il):?><small class="ref-line">BEGBAL <?=h($il['warehouse'])?>: <?=h($il['document_date']??'Not set')?></small><?php endforeach;else:?><small class="ref-line">No original BEGBAL</small><?php endif;?><?php endif;?></td><td><?=h($categoryReady && !empty($p['category'])?ucfirst((string)$p['category']):'Unassigned')?></td><td class="num"><?=h($packagingReady?($p['pcs_per_box']??'—'):'Run upgrade')?></td><td class="num"><?=number_format((int)$p['reorder_level'])?></td><td class="num"><?=number_format((int)$p['physical_qty'])?></td><td><?=badge($p['is_active']?'active':'inactive')?></td>
     <td class="actions-cell"><div class="rs8-row-actions">
       <?php if(is_role('admin')):?>
       <button type="button" class="btn light small-btn" data-edit-form="product_save" data-edit-title="Edit Product — <?=h($p['name'])?>" data-record="<?=h(json_encode(['id'=>(int)$p['id'],'name'=>$p['name'],'category'=>($categoryReady?$p['category']:null),'pcs_per_box'=>($packagingReady?$p['pcs_per_box']:null),'reorder_level'=>$p['reorder_level']],JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT))?>">Edit</button>
+      <?php if($itemDateReady):?><a class="btn secondary small-btn" href="<?=h(url('products',['begbal_product_id'=>(int)$p['id']]).'#rs8-begbal-date')?>"><?=empty($itemOpenings[(int)$p['id']])?'View BEGBAL':'Set BEGBAL Date'?></a><?php endif;?>
       <?=form_open('product_toggle','inline-form')?><input type="hidden" name="id" value="<?=(int)$p['id']?>"><button class="btn light small-btn" type="submit"><?=$p['is_active']?'Archive':'Activate'?></button></form>
       <?php if($canDelete):?>
       <form method="post" action="index.php" class="inline-form" data-confirm="Remove <?=h($p['name'])?> from Product Master and reverse any opening-only stock? Original count and reversal history will remain. Products with operational history cannot be deleted. Opening stock in ALL warehouses for this product will be reversed."><?=csrf()?><?=here_field()?><input type="hidden" name="action" value="product_delete"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><input type="hidden" name="expected_sku" value="<?=h($p['sku'])?>"><button class="btn danger small-btn" type="submit">Delete</button></form>

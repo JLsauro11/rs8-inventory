@@ -361,6 +361,7 @@ CREATE TABLE IF NOT EXISTS opening_balance_lines (
   good_qty INT UNSIGNED NOT NULL DEFAULT 0,
   packaging_qty INT UNSIGNED NOT NULL DEFAULT 0,
   damaged_qty INT UNSIGNED NOT NULL DEFAULT 0,
+  document_date DATE NULL DEFAULT NULL,
   UNIQUE KEY uq_opening_line_product (opening_balance_id,product_id),
   CONSTRAINT fk_opening_line_batch FOREIGN KEY (opening_balance_id) REFERENCES opening_balances(id),
   CONSTRAINT fk_opening_line_product FOREIGN KEY (product_id) REFERENCES products(id)

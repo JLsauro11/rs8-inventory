@@ -38,6 +38,7 @@ function do_post(): never {
         $handlers=[
             'product_save'=>'action_product_save', 'packaging_seed_apply'=>'rs8_packaging_seed_apply', 'packaging_update'=>'action_packaging_update', 'product_toggle'=>'action_product_toggle', 'product_delete'=>'action_product_delete',
             'product_bulk_direct'=>'action_product_bulk_direct', 'products_bulk_delete'=>'action_products_bulk_delete',
+            'opening_item_date_assign'=>'action_opening_item_date_assign',
             // v5.6 retires legacy multi-step/catalog-only and separate beginning-balance POST actions.
             'location_create'=>'action_location_create', 'bin_create'=>'action_bin_create',
             'user_create'=>'action_user_create', 'user_toggle'=>'action_user_toggle',
@@ -152,6 +153,15 @@ function action_login(): void {
     q('UPDATE users SET last_login=NOW() WHERE id=?',[$u['id']]);
     audit_event('login','user',(int)$u['id'],'Successful login');
     flash('success','Welcome back, '.$u['full_name'].'.');
+}
+function action_opening_item_date_assign(): never {
+    require_role('admin');
+    if(($_POST['confirmed']??'')!=='yes')throw new RuntimeException('Confirm the original count date for this item.');
+    $productId=valid_id($_POST['product_id']??null);
+    rs8_assign_opening_item_date($productId,valid_id($_POST['opening_line_id']??null),
+        valid_id($_POST['location_id']??null),req('document_date',10));
+    flash('success','Beginning Balance Document Date saved for this item. Stock quantities are unchanged.');
+    jump(url('products',['begbal_product_id'=>$productId]));
 }
 function action_product_save(): void {
     require_role('admin');

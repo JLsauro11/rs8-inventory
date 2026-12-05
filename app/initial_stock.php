@@ -230,6 +230,7 @@ function stock_post_opening_batch(int $locationId,int $goodBin,int $damagedBin,s
             $id,$pid,(int)$r['excel_row'],$good,$packaging,$bad
         ]);
         $lineId=(int)db()->lastInsertId();
+        if(rs8_opening_item_dates_schema_ready())q('UPDATE opening_balance_lines SET document_date=? WHERE id=?',[$documentDate,$lineId]);
         if($good>0)move_stock($pid,$goodBin,$good,'opening_balance','opening_balance',$id,$lineId,$doc,'Initial Good stock / '.$ref);
         if($packaging>0)move_stock($pid,$packagingBin,$packaging,'opening_balance','opening_balance',$id,$lineId,$doc,'Initial For Packaging stock / '.$ref);
         if($bad>0)move_stock($pid,$damagedBin,$bad,'opening_balance','opening_balance',$id,$lineId,$doc,'Initial Damage stock / '.$ref);

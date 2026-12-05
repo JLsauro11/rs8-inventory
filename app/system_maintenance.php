@@ -31,6 +31,7 @@ function rs8_maintenance_migrations(): array {
         'v7_21'=>['version'=>'v7.21','title'=>'Inventory Adjustment Document #','description'=>'Add an optional external document number shared by selected adjustment items. Preserve existing ADJ references, timestamps, stock balances and ledger history.','script'=>'upgrade_v7_21.php','post'=>'v721_confirm','checker'=>'rs8_adjustment_document_schema_ready'],
         'v7_26'=>['version'=>'v7.26','title'=>'Inventory Adjustment Batches','description'=>'Add a stable batch anchor. Preserve all legacy records, files, stocks and ledger movements.','script'=>'upgrade_v7_26.php','post'=>'v726_confirm','checker'=>'rs8_adjustment_batch_schema_ready'],
         'v7_41'=>['version'=>'v7.41','title'=>'Beginning Balance and Movement Document Dates','description'=>'Add verified document dates to opening counts and movement metadata. Preserve existing stock quantities and posting timestamps.','script'=>'upgrade_v7_41.php','post'=>'v741_confirm','checker'=>'rs8_document_dates_schema_ready'],
+        'v7_43'=>['version'=>'v7.43','title'=>'Per-item Beginning Balance Document Dates','description'=>'Add independent dates to original opening-balance item lines. Existing quantities, original batch records and posting times remain intact.','script'=>'upgrade_v7_43.php','post'=>'v743_confirm','checker'=>'rs8_opening_item_dates_schema_ready'],
     ];
 }
 
