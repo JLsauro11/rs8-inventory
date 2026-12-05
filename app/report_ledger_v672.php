@@ -13,8 +13,9 @@ function rs8_ledger_official_reference_sql(string $m='m',bool $originalForVoid=f
         "WHEN {$m}.source_type='return' THEN (SELECT COALESCE(NULLIF(c.item_receipt_ref,''),c.doc_no) FROM return_cases c WHERE c.id={$m}.source_id LIMIT 1) ".
         "WHEN {$m}.source_type='audit' THEN (SELECT a.audit_no FROM audits a WHERE a.id={$m}.source_id LIMIT 1) ".
         "WHEN {$m}.source_type='transfer' THEN (SELECT t.transfer_no FROM transfers t WHERE t.id={$m}.source_id LIMIT 1) ".
+        "WHEN {$m}.source_type='product_delete' THEN (SELECT ob.doc_no FROM opening_balance_lines bl JOIN opening_balances ob ON ob.id=bl.opening_balance_id WHERE bl.id={$m}.source_line_id AND bl.product_id={$m}.product_id LIMIT 1) ".
         $adjustment."ELSE NULL END,''),{$m}.reference_no)";
-    return $originalForVoid?$original:"CASE WHEN {$m}.movement_type='void_reversal' THEN {$m}.reference_no ELSE {$original} END";
+    return $originalForVoid?$original:"CASE WHEN {$m}.movement_type IN ('void_reversal','opening_reversal') THEN {$m}.reference_no ELSE {$original} END";
 }
 /** Missing original dates are visibly identified, never represented as verified. */
 function rs8_ledger_document_date_sql(string $m='m'): string {
@@ -151,11 +152,11 @@ function rs8_history_from_sql(): string {
     ".rs8_history_source_joins_sql('m','l.id');
 }
 function rs8_history_source_status_sql(): string {
-    return "CASE WHEN ".rs8_history_cancelled_source_sql()." THEN 'cancelled'
+    return "CASE WHEN ".rs8_history_cancelled_source_sql()." OR ".rs8_history_opening_removed_sql()." THEN 'cancelled'
         WHEN ho.dr_voided=1 THEN 'document_void' ELSE '' END";
 }
 function rs8_history_cancellation_sql(): string {
-    return "(m.history_is_event=1 OR m.movement_type='void_reversal' OR ".rs8_history_cancelled_source_sql()." OR ho.dr_voided=1)";
+    return "(m.history_is_event=1 OR m.movement_type IN ('void_reversal','opening_reversal') OR ".rs8_history_cancelled_source_sql()." OR ".rs8_history_opening_removed_sql()." OR ho.dr_voided=1)";
 }
 function rs8_history_add_movement_filter(array &$parts,array &$params,string $type): void {
     if($type==='cancelled'){$parts[]=rs8_history_cancellation_sql();}
@@ -176,6 +177,7 @@ function rs8_history_movement_label(array $row): string {
     if($type==='void_without_movement')return 'Stock void (no linked reversal)';
     if($type==='document_void')return 'Document void (stock retained)';
     if($type==='void_reversal')return 'Stock void reversal';
+    if($type==='opening_reversal')return 'Opening reversal';
     $label=$type==='return_hold'?'Archived legacy return':$type;
     if(($row['source_status']??'')==='cancelled')return $label.' (cancelled source)';
     if(($row['source_status']??'')==='document_void')return $label.' (DR voided)';

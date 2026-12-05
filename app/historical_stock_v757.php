@@ -7,7 +7,7 @@ require_once __DIR__.'/report_ledger_v672.php';
  * balances. A historical report is retrospective, not what was known then. */
 function rs8_historical_stock_spec(array $window,int $product=0,?array $neutralized=null): array {
     $neutralized??=rs8_history_neutralized_ids();
-    $end=(string)$window['end_exclusive'];
+    $end=rs8_history_end_date($window);
     $date=rs8_ledger_document_date_sql('m');
     $scope=rs8_history_physical_scope_sql('m','b',$neutralized);
     $extra=$product>0?' AND p.id='.$product:'';
@@ -54,7 +54,7 @@ function rs8_historical_bin_spec(array $window,int $product,array $neutralized):
         FROM stock_movements m JOIN products p ON p.id=m.product_id JOIN bins b ON b.id=m.bin_id JOIN locations l ON l.id=b.location_id
         WHERE {$date} < ? AND ".rs8_product_visible_sql('p')." AND {$scope} {$extra}
         GROUP BY m.product_id,m.bin_id HAVING qty<>0 ORDER BY l.code,b.code,p.name",
-        'params'=>[(string)$window['end_exclusive']]];
+        'params'=>[rs8_history_end_date($window)]];
 }
 function rs8_historical_period_row(array $row): array {
     return [(int)$row['period_opening'],(int)$row['period_incoming'],(int)$row['period_outgoing'],(int)$row['period_closing']];

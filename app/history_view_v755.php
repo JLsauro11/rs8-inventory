@@ -87,9 +87,76 @@ function rs8_history_effective_excluded_ids(array $rows): array {
     sort($ids,SORT_NUMERIC);
     return $ids;
 }
-function rs8_history_neutralized_ids(): array {
-    return rs8_history_effective_excluded_ids(all(rs8_history_effective_candidates_sql()));
+/** Product removal has a distinct source_type and records the original
+ * opening movement ID in its immutable reversal note. Do not match by
+ * quantity alone: require a complete one-to-one link in each visible product. */
+function rs8_history_opening_removals_ready(): bool {
+    static $ready=null;
+    return $ready??=(function_exists('product_opening_delete_schema_ready')&&product_opening_delete_schema_ready());
 }
+function rs8_history_opening_removed_sql(): string {
+    return rs8_history_opening_removals_ready()
+        ?"(p.deleted_at IS NOT NULL AND ((m.source_type='opening_balance' AND m.movement_type='opening_balance') OR (m.source_type='product_delete' AND m.movement_type='opening_reversal' AND m.source_id=m.product_id)))"
+        :'0=1';
+}
+function rs8_history_opening_candidate_sql(): string {
+    return "SELECT sm.id,sm.product_id,sm.bin_id,sm.source_type,sm.source_id,sm.source_line_id,sm.qty_change,sm.movement_type,
+        sm.reference_no,sm.notes,p.deleted_reference,bl.opening_balance_id AS opening_batch_id,
+        ob.location_id AS opening_location_id,sb.location_id
+        FROM stock_movements sm JOIN products p ON p.id=sm.product_id
+        JOIN bins sb ON sb.id=sm.bin_id
+        LEFT JOIN opening_balance_lines bl ON bl.id=sm.source_line_id AND bl.product_id=sm.product_id
+        LEFT JOIN opening_balances ob ON ob.id=bl.opening_balance_id
+        WHERE p.deleted_at IS NOT NULL AND ".scope_condition('sb.location_id')." ORDER BY sm.id";
+}
+function rs8_history_opening_removal_verified_ids(array $rows): array {
+    $groups=[];
+    foreach($rows as $row)$groups[(int)$row['product_id']][]=$row;
+    $ids=[];
+    foreach($groups as $product=>$moves){
+        $originals=[];$reversals=[];$valid=$product>0;
+        $seen=[];
+        foreach($moves as $row){
+            $id=(int)$row['id'];$bin=(int)$row['bin_id'];$line=(int)$row['source_line_id'];
+            $qty=(int)$row['qty_change'];$batch=(int)$row['opening_batch_id'];$loc=(int)$row['location_id'];
+            if($id<1||$bin<1||$line<1||$batch<1||$loc<1||(int)$row['opening_location_id']!==$loc||isset($seen[$id])){
+                $valid=false;break;
+            }
+            $seen[$id]=true;
+            if($row['source_type']==='opening_balance'&&$row['movement_type']==='opening_balance'&&(int)$row['source_id']===$batch&&$qty>0){
+                $originals[$id]=$row;
+            }elseif($row['source_type']==='product_delete'&&$row['movement_type']==='opening_reversal'&&(int)$row['source_id']===$product&&$qty<0&&
+                (string)$row['deleted_reference']!==''&&(string)$row['reference_no']===(string)$row['deleted_reference']&&
+                preg_match('/^Controlled product removal; reverses opening stock movement #([1-9][0-9]*)\./D',(string)$row['notes'],$match)){
+                $originalId=(int)$match[1];
+                if(isset($reversals[$originalId])){$valid=false;break;}
+                $reversals[$originalId]=$row;
+            }else{$valid=false;break;}
+        }
+        if(!$valid||!$originals||count($originals)!==count($reversals))continue;
+        foreach($originals as $id=>$row){
+            $rev=$reversals[$id]??null;
+            if(!$rev||(int)$rev['id']<=$id||(int)$rev['bin_id']!==(int)$row['bin_id']||
+               (int)$rev['source_line_id']!==(int)$row['source_line_id']||
+               (int)$rev['qty_change']!==-(int)$row['qty_change']){$valid=false;break;}
+        }
+        if($valid)foreach($moves as $row)$ids[]=(int)$row['id'];
+    }
+    sort($ids,SORT_NUMERIC);
+    return $ids;
+}
+function rs8_history_neutralized_ids(): array {
+    $ids=rs8_history_effective_excluded_ids(all(rs8_history_effective_candidates_sql()));
+    if(rs8_history_opening_removals_ready())$ids=array_merge($ids,rs8_history_opening_removal_verified_ids(all(rs8_history_opening_candidate_sql())));
+    $ids=array_values(array_unique($ids));sort($ids,SORT_NUMERIC);
+    return $ids;
+}
+/** Date-only filters use the exclusive NEXT calendar date, not a timestamp
+ * string; this applies identically to DATE columns and DATE() fallbacks. */
+function rs8_history_end_date(array $window): string {
+    return substr((string)$window['end_exclusive'],0,10);
+}
+
 /** IDs are derived from the authorized physical ledger, never request input. */
 function rs8_history_exclusion_sql(string $alias,array $ids): string {
     $safe=array_values(array_filter(array_map('intval',$ids),static fn(int $id):bool=>$id>0));
@@ -105,5 +172,5 @@ function rs8_history_effective_qty_sql(array $ids): string {
     return 'CASE WHEN m.history_is_event=1 OR '.rs8_history_neutralized_sql($ids).' THEN 0 ELSE m.qty_change END';
 }
 function rs8_history_description(): string {
-    return 'All movements and cancellations are shown in Document Date order. Corrected balances retrospectively exclude fully reversed pairs across all dates. Original posted quantities and historical ledger balances are retained in the export. Receiving, Releasing, Returns, Audit, Adjustments and Transfers use the same rules.';
+    return 'All movements and cancellations are shown in Document Date order. Corrected balances retrospectively exclude fully reversed pairs across all dates. Original posted quantities and historical ledger balances are retained in the export. Receiving, Releasing, Returns, Audit, Adjustments and Transfers use the same rules. Verified controlled opening-stock removals are also neutralized.';
 }

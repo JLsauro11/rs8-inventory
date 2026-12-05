@@ -25,7 +25,7 @@ rs8_history_add_movement_filter($where,$args,$movementType);
 if($movementWarehouse){$where[]='l.id=?';$args[]=$movementWarehouse;}
 if($movementBinType!==''){$where[]='b.type=?';$args[]=$movementBinType;}
 if($movementBin){$where[]='m.bin_id=?';$args[]=$movementBin;}
-if($window['mode']==='asof'||$window['mode']==='range'){$where[]=$documentDateSql.' < ?';$args[]=$window['end_exclusive'];}
+if($window['mode']==='asof'||$window['mode']==='range'){$where[]=$documentDateSql.' < ?';$args[]=rs8_history_end_date($window);}
 if($window['mode']==='range'){$where[]=$documentDateSql.' >= ?';$args[]=$window['from'];}
 $movementSearch=rs8_ledger_search_text($_GET);
 rs8_ledger_add_search($where,$args,$movementSearch,true,$excludedMovementIds);
@@ -113,10 +113,10 @@ $hasReversal=$voidSummary!==null&&$voidSummary['original_count']>0&&$voidSummary
 $neutralized=(bool)$m['is_neutralized'];
 $effectiveQty=(int)$m['effective_qty'];
 ?><tr>
-<td class="nowrap"><?=h($m['ledger_document_date'])?><?php if($isEvent):?><small class="rs8-history-final">Cancellation date</small><?php elseif($m['movement_type']==='void_reversal'):?><small class="rs8-history-final">Reversal date</small><?php elseif(!(int)$m['has_document_date']):?><small class="rs8-history-final">Posting-date fallback</small><?php endif;?></td>
+<td class="nowrap"><?=h($m['ledger_document_date'])?><?php if($isEvent):?><small class="rs8-history-final">Cancellation date</small><?php elseif(in_array($m['movement_type'],['void_reversal','opening_reversal'],true)):?><small class="rs8-history-final">Reversal date</small><?php elseif(!(int)$m['has_document_date']):?><small class="rs8-history-final">Posting-date fallback</small><?php endif;?></td>
 <td class="nowrap"><?=fmt_date($m['created_at'])?></td>
-<td><?php if($isEvent):?><span class="pill danger"><?=h(rs8_history_movement_label($m))?></span><?php elseif($m['movement_type']==='void_reversal'):?><span class="pill danger">Stock void reversal</span><?php else:?><?=badge($m['movement_type'])?><?php if($sourceStatus!==''):?><div><?=badge($sourceStatus==='cancelled'?'cancelled':'voided')?></div><?php endif;?><?php endif;?></td>
-<td class="mono"><?=h($m['official_ref'])?><?php if($m['movement_type']==='void_reversal' && $m['original_ref']!==$m['official_ref']):?><small class="rs8-history-final">Original: <?=h($m['original_ref'])?></small><?php endif;?><small class="rs8-history-final"><?=$isEvent?'Audit event':'Movement'?> #<?=(int)$m['id']?> · <?=h($m['source_type'])?> #<?=(int)$m['source_id']?></small>
+<td><?php if($isEvent):?><span class="pill danger"><?=h(rs8_history_movement_label($m))?></span><?php elseif(in_array($m['movement_type'],['void_reversal','opening_reversal'],true)):?><span class="pill danger"><?=h(rs8_history_movement_label($m))?></span><?php else:?><?=badge($m['movement_type'])?><?php if($sourceStatus!==''):?><div><?=badge($sourceStatus==='cancelled'?'cancelled':'voided')?></div><?php endif;?><?php endif;?></td>
+<td class="mono"><?=h($m['official_ref'])?><?php if(in_array($m['movement_type'],['void_reversal','opening_reversal'],true) && $m['original_ref']!==$m['official_ref']):?><small class="rs8-history-final">Original: <?=h($m['original_ref'])?></small><?php endif;?><small class="rs8-history-final"><?=$isEvent?'Audit event':'Movement'?> #<?=(int)$m['id']?> · <?=h($m['source_type'])?> #<?=(int)$m['source_id']?></small>
 <?php if($hasReversal):foreach($voidSummary['reversals'] as $reversal):$reversedAt=strtotime($reversal['posted_at']);?>
 <small class="rs8-history-final rs8-void-reference" title="<?=h('Reversal posted: '.$reversal['posted_at'])?>"><?=h($reversal['reference'])?> &middot; <?=h($reversedAt===false?$reversal['posted_at']:date('M d, Y',$reversedAt))?></small>
 <?php endforeach;endif;?>
@@ -131,8 +131,9 @@ $effectiveQty=(int)$m['effective_qty'];
   <span class="<?=$effectiveQty>0?'positive':($effectiveQty<0?'negative':'rs8-effective-zero')?>"><?=h(rs8_history_signed_qty($effectiveQty))?></span>
   <?php if($neutralized):?><small class="rs8-effective-posted">Posted: <?=h(rs8_history_signed_qty((int)$m['qty_change']))?></small><?php endif;?>
 </div>
-<small class="rs8-effective-balance">Warehouse: <?=number_format((int)$m['final_item_balance'])?> &middot; Bin: <?=number_format((int)$m['final_bin_balance'])?></small>
+<small class="rs8-effective-balance" <?php if((int)$m['final_item_balance']<0||(int)$m['final_bin_balance']<0):?>style="color:#b42335" title="Negative corrected historical balance. Verify source dates, opening counts and physical corrections; no ledger data was changed."<?php endif;?>>Warehouse: <?=number_format((int)$m['final_item_balance'])?> &middot; Bin: <?=number_format((int)$m['final_bin_balance'])?></small>
 <?php if($voidKey!==''&&!$neutralized):?><small class="rs8-effective-balance" title="This cancellation has no verified fully offsetting pair; the posted quantity still contributes to the corrected balance."><?=$hasReversal?'Not fully offset':'No linked reversal'?></small>
+<?php elseif($sourceStatus==='cancelled'&&!$neutralized&&$m['movement_type']==='opening_balance'):?><small class="rs8-effective-balance">Opening reversal not verified</small>
 <?php elseif($sourceStatus==='document_void'&&!$neutralized):?><small class="rs8-effective-balance">Stock retained</small><?php endif;?>
 <?php endif;?></td>
 <td><?=h($m['full_name'])?></td></tr><?php endforeach;?><?php if(!$movement):?><tr><td colspan="8" class="empty">No movement or cancellation records match your filters.</td></tr><?php endif;?></tbody></table></div>
