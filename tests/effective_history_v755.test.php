@@ -35,9 +35,24 @@ check755(str_contains($spec['sql'],'CASE WHEN m.history_is_event=1 OR (m.history
 check755(substr_count($spec['sql'],'prior.id NOT IN (1,2,3,4,5,6,7,8,13,14,15)')>=4,'Corrected balances and numeric search exclude verified pairs');
 check755(str_contains($spec['sql'],'AS posted_item_balance')&&str_contains($spec['sql'],'AS posted_bin_balance'),'Uncorrected ledger balances retained');
 check755($spec['params']===['9638'],'Search parameter unchanged');
-check755($spec['title']==='Movement History'&&count($spec['columns'])===20,'One report with original and effective quantities');
+check755($spec['title']==='Movement History'&&count($spec['columns'])===21,'One report with original and effective quantities');
+check755($spec['columns'][20][0]==='Source Module','Module exported after existing columns');
+check755(str_contains($spec['sql'],'AS source_module'),'Export selects source module');
+$moduleSql=rs8_history_source_module_sql();
+foreach(rs8_history_source_module_map() as $source=>$label){
+    check755(str_contains($moduleSql,"WHEN '{$source}' THEN '{$label}'"),'Source type maps to original module: '.$source);
+}
+check755(str_contains($moduleSql,"WHEN 'opening_balance'")&&str_contains($moduleSql,"ob.location_id=m.history_location_id")&&str_contains($moduleSql,"Beginning Balance (origin unrecorded)"),'Opening origin uses scoped evidence and explicit unknown fallback');
+check755(str_contains($moduleSql,"Created via Manage Products Bulk Upload")&&str_contains($moduleSql,"Existing product manual entry"),'Recognize documented opening entry paths');
+check755(rs8_history_source_record_page('outbound')==='releasing'&&rs8_history_source_record_page('receiving')==='receiving'&&rs8_history_source_record_page('opening_balance')==='','Source links target real original detail pages only');
+$moduleParts=[];$moduleParams=[];
+rs8_history_add_source_module_filter($moduleParts,$moduleParams,rs8_history_source_module_filter(['source_module'=>'Releasing & DR']));
+check755($moduleParts===[$moduleSql.' = ?']&&$moduleParams===['Releasing & DR'],'Source module filter is bound before pagination');
+check755(rs8_history_source_module_filter(['source_module'=>["Receiving"]])===''&&rs8_history_source_module_filter(['source_module'=>"bad input"])==='','Invalid module rejected');
 $old=rs8_export_spec('ledger',['history_view'=>'full','search'=>'9638']);
 check755($old['sql']===$spec['sql'],'Legacy mode parameter ignored');
+$moduleExport=rs8_export_spec('ledger',['source_module'=>'Releasing & DR','movement_type'=>'cancelled']);
+check755(in_array('Releasing & DR',$moduleExport['params'],true)&&str_contains($moduleExport['sql'],$moduleSql.' = ?')&&str_contains($moduleExport['sql'],rs8_history_cancellation_sql()),'Module and cancellation filters work together in export');
 $cancel=rs8_export_spec('ledger',['movement_type'=>'cancelled']);
 check755(str_contains($cancel['sql'],rs8_history_cancellation_sql()),'Cancellation filter keeps all matching audit rows');
 check755(!str_contains($cancel['sql'],'WHERE l.id IN (3) AND m.id NOT IN'),'No filtered-out physical cancellation rows');

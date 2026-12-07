@@ -170,6 +170,72 @@ function rs8_history_order_sql(): string {
 }
 /** Retain genuine quantity changes and distinguish cancellations from voids
  * that affect only the document, not the physical stock. */
+
+/** Display the originating module, not the movement direction or later void action.
+ * Historical opening balances share one source type; only use recorded evidence
+ * to distinguish their entry screens. Never guess an origin for legacy batches.
+ */
+function rs8_history_source_module_map(): array {
+    return [
+        'receiving'=>'Receiving',
+        'outbound'=>'Releasing & DR',
+        'return'=>'Returns & Failed',
+        'audit'=>'Audit & Count',
+        'adjustment'=>'Inventory Adjustment',
+        'transfer'=>'Current Stocks',
+        'product_delete'=>'Manage Products',
+    ];
+}
+function rs8_history_source_module_options(): array {
+    return array_values(array_unique(array_merge(
+        array_values(rs8_history_source_module_map()),
+        ['Manage Products','Current Stocks','Beginning Balance (origin unrecorded)','Other / unknown']
+    )));
+}
+function rs8_history_source_module_sql(): string {
+    $cases='';
+    foreach(rs8_history_source_module_map() as $source=>$label){
+        $cases.=" WHEN '{$source}' THEN '{$label}'";
+    }
+    // Opening batch notes/filenames below are written by the existing posting
+    // workflows. Do not classify arbitrary uploaded filenames as a module.
+    $opening="COALESCE((SELECT CASE
+        WHEN (ob.source_filename='Single-product entry' AND ob.notes LIKE 'Product Master single-product opening stock;%')
+          OR (ob.source_filename='Existing product manual entry' AND ob.notes LIKE 'Existing Product / first warehouse count;%')
+          OR ob.notes LIKE 'Created via Manage Products Bulk Upload %'
+          THEN 'Manage Products'
+        WHEN ob.source_filename='Manual entry' THEN 'Current Stocks'
+        ELSE 'Beginning Balance (origin unrecorded)' END
+        FROM opening_balances ob
+        WHERE ob.id=m.source_id AND ob.location_id=m.history_location_id LIMIT 1),
+        'Beginning Balance (origin unrecorded)')";
+    return "(CASE m.source_type{$cases} WHEN 'opening_balance' THEN {$opening} ELSE 'Other / unknown' END)";
+}
+function rs8_history_source_module_filter(array $input): string {
+    $value=$input['source_module']??'';
+    return is_string($value)&&in_array($value,rs8_history_source_module_options(),true)?$value:'';
+}
+function rs8_history_add_source_module_filter(array &$parts,array &$params,string $module): void {
+    if($module!=='' && in_array($module,rs8_history_source_module_options(),true)){
+        $parts[]=rs8_history_source_module_sql().' = ?';
+        $params[]=$module;
+    }
+}
+/** Use existing authorized document-detail routes, including for void/reversal rows.
+ * Opening records and unknown legacy sources have no dedicated detail route.
+ */
+function rs8_history_source_record_page(string $source): string {
+    return match($source){
+        'receiving'=>'receiving',
+        'outbound'=>'releasing',
+        'return'=>'returns',
+        'audit'=>'audit',
+        'adjustment'=>'adjustment',
+        'transfer'=>'transfer',
+        default=>'',
+    };
+}
+
 function rs8_history_movement_label(array $row): string {
     $type=(string)$row['movement_type'];
     if($type==='cancelled')return 'Cancelled (unposted)';
@@ -284,7 +350,7 @@ function rs8_ledger_add_search(array &$parts,array &$params,string $search,bool 
         "l.code","l.name","b.code","CASE WHEN b.type='hold' THEN 'Archived legacy bin' WHEN b.type='available' THEN 'Good' WHEN b.type='for_packaging' THEN 'For Packaging' WHEN b.type='damaged' THEN 'Damage' ELSE b.type END",
         "CONCAT(l.code,' / ',CASE WHEN b.type='hold' THEN 'Archived legacy bin' ELSE b.code END)","u.full_name",rs8_ledger_document_date_sql('m'),"m.created_at","DATE_FORMAT(m.created_at,'%b %d, %Y · %h:%i %p')","m.qty_change","FORMAT(m.qty_change,0)","CONCAT(IF(m.qty_change>0,'+',''),FORMAT(m.qty_change,0))","m.notes"];
     if($history){
-        array_push($fields,rs8_ledger_official_reference_sql('m',true),
+        array_push($fields,rs8_history_source_module_sql(),rs8_ledger_official_reference_sql('m',true),
             "CASE WHEN ".rs8_history_cancellation_sql()." THEN 'Cancelled Cancellation Voided' ELSE '' END",
             "CASE m.movement_type WHEN 'record_void' THEN 'Record only void' WHEN 'void_without_movement' THEN 'Stock void no linked reversal' WHEN 'document_void' THEN 'Document void stock retained' WHEN 'void_reversal' THEN 'Stock void reversal' ELSE '' END",
             "CASE WHEN m.history_is_event=1 THEN CONCAT('Audit event #',m.id,' No stock movement') ELSE '' END");
