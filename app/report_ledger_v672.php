@@ -149,6 +149,7 @@ function rs8_history_from_sql(): string {
     LEFT JOIN bins b ON b.id=m.bin_id AND b.location_id=m.history_location_id
     JOIN locations l ON l.id=m.history_location_id
     JOIN users u ON u.id=m.created_by
+    LEFT JOIN opening_balances hbo ON m.source_type='opening_balance' AND hbo.id=m.source_id AND hbo.location_id=m.history_location_id
     ".rs8_history_source_joins_sql('m','l.id');
 }
 function rs8_history_source_status_sql(): string {
@@ -192,33 +193,49 @@ function rs8_history_source_module_options(): array {
         ['Manage Products','Current Stocks','Beginning Balance (origin unrecorded)','Other / unknown']
     )));
 }
+/** The scoped opening batch is joined once in the history FROM clause.
+ * Numeric origin codes avoid comparing display text or a correlated subquery
+ * against bound filter parameters on MySQL/MariaDB.
+ */
+function rs8_history_opening_origin_sql(): string {
+    return "(CASE
+        WHEN (hbo.source_filename='Single-product entry' AND hbo.notes LIKE 'Product Master single-product opening stock;%')
+          OR (hbo.source_filename='Existing product manual entry' AND hbo.notes LIKE 'Existing Product / first warehouse count;%')
+          OR hbo.notes LIKE 'Created via Manage Products Bulk Upload %' THEN 1
+        WHEN hbo.source_filename='Manual entry' THEN 2
+        ELSE 0 END)";
+}
 function rs8_history_source_module_sql(): string {
     $cases='';
     foreach(rs8_history_source_module_map() as $source=>$label){
         $cases.=" WHEN '{$source}' THEN '{$label}'";
     }
-    // Opening batch notes/filenames below are written by the existing posting
-    // workflows. Do not classify arbitrary uploaded filenames as a module.
-    $opening="COALESCE((SELECT CASE
-        WHEN (ob.source_filename='Single-product entry' AND ob.notes LIKE 'Product Master single-product opening stock;%')
-          OR (ob.source_filename='Existing product manual entry' AND ob.notes LIKE 'Existing Product / first warehouse count;%')
-          OR ob.notes LIKE 'Created via Manage Products Bulk Upload %'
-          THEN 'Manage Products'
-        WHEN ob.source_filename='Manual entry' THEN 'Current Stocks'
-        ELSE 'Beginning Balance (origin unrecorded)' END
-        FROM opening_balances ob
-        WHERE ob.id=m.source_id AND ob.location_id=m.history_location_id LIMIT 1),
-        'Beginning Balance (origin unrecorded)')";
-    return "(CASE m.source_type{$cases} WHEN 'opening_balance' THEN {$opening} ELSE 'Other / unknown' END)";
+    $origin=rs8_history_opening_origin_sql();
+    return "(CASE m.source_type{$cases} WHEN 'opening_balance' THEN CASE {$origin}
+        WHEN 1 THEN 'Manage Products' WHEN 2 THEN 'Current Stocks'
+        ELSE 'Beginning Balance (origin unrecorded)' END ELSE 'Other / unknown' END)";
 }
 function rs8_history_source_module_filter(array $input): string {
     $value=$input['source_module']??'';
     return is_string($value)&&in_array($value,rs8_history_source_module_options(),true)?$value:'';
 }
 function rs8_history_add_source_module_filter(array &$parts,array &$params,string $module): void {
-    if($module!=='' && in_array($module,rs8_history_source_module_options(),true)){
-        $parts[]=rs8_history_source_module_sql().' = ?';
-        $params[]=$module;
+    if($module==='' || !in_array($module,rs8_history_source_module_options(),true))return;
+    $source=array_search($module,rs8_history_source_module_map(),true);
+    $origin=rs8_history_opening_origin_sql();
+    if($module==='Manage Products'||$module==='Current Stocks'){
+        $code=$module==='Manage Products'?1:2;
+        $parts[]="(m.source_type=? OR (m.source_type='opening_balance' AND {$origin}={$code}))";
+        $params[]=$source;
+    }elseif($module==='Beginning Balance (origin unrecorded)'){
+        $parts[]="(m.source_type='opening_balance' AND {$origin}=0)";
+    }elseif($module==='Other / unknown'){
+        $known=array_merge(array_keys(rs8_history_source_module_map()),['opening_balance']);
+        $parts[]="(m.source_type IS NULL OR m.source_type NOT IN (".implode(',',array_fill(0,count($known),'?'))."))";
+        array_push($params,...$known);
+    }elseif($source!==false){
+        $parts[]='m.source_type=?';
+        $params[]=$source;
     }
 }
 /** Use existing authorized document-detail routes, including for void/reversal rows.
