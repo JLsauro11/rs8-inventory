@@ -3,6 +3,7 @@ $resume=null;
 if(isset($_GET['resume_draft'])){
     $resume=rs8_intake_ready(valid_id($_GET['resume_draft']),'outbound');
 }
+$replacementContext=rs8_replacement_form_context('outbound',(bool)$resume);
 ?>
 <?php if($resume):?>
 <div class="alert warning">Resuming approved Product Request #<?=(int)$resume['draft']['id']?>. The uploaded source and all scanned lines are retained. Re-verify quantities and assigned warehouse before creating the transaction. Admin or designated Supervisor verified entry dispatches immediately; Admin Officer entries remain pending approval.</div>
@@ -27,21 +28,25 @@ $prods=product_options();$sellableBins=bin_options('available');
       <?php if(!$prods||!$sellableBins):?><div class="alert warning">Create products and an Available storage bin before submitting.</div><?php endif;?>
       <?=form_open('outbound_create','stack-form')?>
       <?php if($resume):?><input type="hidden" name="receipt_draft_id" value="<?=(int)$resume['draft']['id']?>"><?php endif;?>
-      <?=location_input_html('location_id',null,true)?>
+      <?php if($replacementContext):?>
+        <input type="hidden" name="replacement_context_id" value="<?=(int)$replacementContext['id']?>">
+        <?=rs8_replacement_form_summary($replacementContext)?>
+        <?=rs8_replacement_warehouse_html($replacementContext)?>
+      <?php else:?><?=location_input_html('location_id',null,true)?><?php endif;?>
       <script type="application/json" data-rs8-quality-bin-map><?=json_encode(rs8_prechecked_quality_bin_map(),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS|JSON_THROW_ON_ERROR)?></script>
       <script type="application/json" data-rs8-good-bin-map><?=json_encode(rs8_prechecked_good_bin_map(),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS|JSON_THROW_ON_ERROR)?></script>
-      <div class="rs8-receiving-entry rs8-releasing-entry" data-rs8-releasing-entry>
-        <input type="hidden" name="outbound_input_mode" value="upload" data-rs8-release-mode>
+      <div class="rs8-receiving-entry rs8-releasing-entry" data-rs8-releasing-entry data-rs8-replacement-mode="<?=h($replacementContext['mode']??'')?>">
+        <input type="hidden" name="outbound_input_mode" value="<?=h($replacementContext['mode']??'upload')?>" data-rs8-release-mode>
         <div class="rs8-receiving-mode-tabs" role="tablist" aria-label="Releasing request entry method">
-          <button type="button" role="tab" aria-selected="true" aria-controls="rs8-release-upload" data-rs8-release-tab="upload">&#8593; Upload Invoice / Packing Slip</button>
-          <button type="button" role="tab" aria-selected="false" aria-controls="rs8-release-manual" data-rs8-release-tab="manual">&#9998; Single Manual Input</button>
+          <button type="button" role="tab" aria-selected="<?=($replacementContext['mode']??'upload')==='upload'?'true':'false'?>" aria-controls="rs8-release-upload" data-rs8-release-tab="upload" <?=($replacementContext['mode']??'upload')==='manual'?'disabled':''?>>&#8593; Upload Invoice / Packing Slip</button>
+          <button type="button" role="tab" aria-selected="<?=($replacementContext['mode']??'upload')==='manual'?'true':'false'?>" aria-controls="rs8-release-manual" data-rs8-release-tab="manual" <?=($replacementContext['mode']??'manual')==='upload'?'disabled':''?>>&#9998; Single Manual Input</button>
         </div>
         <p class="rs8-mode-lock-hint" data-rs8-release-lock-message hidden></p>
-        <section class="rs8-receiving-panel" data-rs8-release-panel="upload" id="rs8-release-upload" role="tabpanel">
+        <section class="rs8-receiving-panel" data-rs8-release-panel="upload" id="rs8-release-upload" role="tabpanel" <?=($replacementContext['mode']??'upload')==='manual'?'hidden':''?>>
           <p class="rs8-v659-upload-hint">Review each scanned product and its Good / For Packaging / Damage PCS once, just like Receiving. The warehouse's MAIN (or sole Available) bin is assigned automatically to this scanned release; check that physically picked items came from that bin. Use Single Manual Input if a different source bin was used. Insufficient stock will block posting.</p>
-          <label class="field rs8-party-field"><span>Customer Name (from Ship To)</span><input type="text" name="customer" maxlength="180" data-rs8-customer-upload required readonly placeholder="Auto-detected after scanning"></label>
+          <label class="field rs8-party-field"><span>Customer Name (from Ship To)</span><input type="text" name="customer" value="<?=h($replacementContext['party']??'')?>" maxlength="180" data-rs8-customer-upload required readonly placeholder="Auto-detected after scanning"></label>
           <p class="rs8-party-hint" data-rs8-customer-hint role="status">Customer Name will come from the first line under Ship To.</p>
-          <?=rs8_receipt_widget('outbound',(int)($resume['form']['replacement_record_id']??(filter_var($_GET['replace_record']??0,FILTER_VALIDATE_INT)?:0)))?>
+          <?=rs8_receipt_widget('outbound',(int)($resume['form']['replacement_record_id']??(($replacementContext['mode']??'')==='upload'?$replacementContext['id']:0)))?>
           <!-- OCR quality allocations and automatically validated source bins are POSTed
                invisibly; manual entry alone retains a per-line pick-bin selector. -->
           <div id="outbound-lines" data-rs8-upload-verified-lines hidden aria-hidden="true"></div>
@@ -52,11 +57,11 @@ $prods=product_options();$sellableBins=bin_options('available');
             <button type="submit" class="btn primary rs8-release-submit" disabled aria-disabled="true"><?=is_role('admin','warehouse_supervisor')?'Confirm verified release &amp; dispatch &#8594;':'Submit checked release for approval &#8594;'?></button>
           </div>
         </section>
-        <section class="rs8-receiving-panel" data-rs8-release-panel="manual" id="rs8-release-manual" role="tabpanel" hidden>
+        <section class="rs8-receiving-panel" data-rs8-release-panel="manual" id="rs8-release-manual" role="tabpanel" <?=($replacementContext['mode']??'upload')==='manual'?'':'hidden'?>>
           <h4 class="rs8-entry-heading">Single Manual Input</h4>
-          <label class="field rs8-party-field"><span>Customer Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="customer" maxlength="180" required disabled placeholder="Customer or delivery recipient"></label>
-          <label class="field"><span>Document / PO / DR Reference <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="manual_ref" maxlength="120" placeholder="Enter official document, PO or DR reference" autocomplete="off" required disabled></label>
-          <?php if(is_role('admin')):?><label class="opening-attestation"><input type="checkbox" name="manual_replace_confirmed" value="yes" disabled><span>Corrected replacement of an approved cancelled manual document (same reference).</span></label><?php endif;?>
+          <label class="field rs8-party-field"><span>Customer Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="customer" value="<?=h($replacementContext['party']??'')?>" maxlength="180" required disabled placeholder="Customer or delivery recipient"></label>
+          <label class="field"><span>Document / PO / DR Reference <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="manual_ref" value="<?=h(($replacementContext['mode']??'')==='manual'?$replacementContext['reference']:'')?>" <?=($replacementContext['mode']??'')==='manual'?'readonly':''?> maxlength="120" placeholder="Enter official document, PO or DR reference" autocomplete="off" required disabled></label>
+          <?php if(($replacementContext['mode']??'')==='manual'):?><input type="hidden" name="manual_replace_confirmed" value="yes" disabled><?php elseif(is_role('admin')&&!$replacementContext):?><p class="note rs8-replacement-entry-hint">Replacing a cancelled manual document? Open its original transaction and choose Create corrected replacement.</p><?php endif;?>
           <div class="section-label">Physically checked products / pick bins (PCS)</div>
           <p class="note">Good items are dispatchable from Available stock. Select For Packaging / Damage to separate condition storage physically checked exceptions instead of shipping them.</p>
           <div id="outbound-manual-lines"><div class="item-line">

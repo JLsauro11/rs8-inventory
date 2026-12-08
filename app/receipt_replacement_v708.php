@@ -56,11 +56,90 @@ function rs8_replacement_candidate(string $direction,int $location,?string $refK
     }
     return $doc;
 }
+/** The dedicated replacement form is tied to a server-verified original.
+ * Manual originals never become scanned revisions, or vice versa. */
+function rs8_replacement_context(string $direction,int $id): array {
+    require_role('admin');
+    if(!rs8_replacement_schema_ready())throw new RuntimeException('Complete the receipt replacement database upgrade first.');
+    $table=match($direction){'receiving'=>'receivings','outbound'=>'outbounds',default=>throw new RuntimeException('Invalid replacement type.')};
+    $row=one("SELECT * FROM $table WHERE id=?",[$id]);
+    if(!$row||$row['status']!=='cancelled')throw new RuntimeException('Choose an approved cancelled original transaction.');
+    $location=(int)$row['location_id'];
+    if(!approved_warehouse_id($location))throw new RuntimeException('The original warehouse is unavailable.');
+    assert_location_visible($location);
+    $scan=one('SELECT * FROM receipt_documents WHERE direction=? AND location_id=? AND record_id=? LIMIT 1',[$direction,$location,$id]);
+    $mode=$scan?'upload':'manual';
+    $reference=(string)($scan['document_ref']??($direction==='receiving'?$row['expected_ref']:$row['request_ref']));
+    if(trim($reference)==='')throw new RuntimeException('The original has no official reference.');
+    if($scan)rs8_replacement_original($direction,$location,$id);
+    else {
+        if(strlen(trim($reference))<3)throw new RuntimeException('The original manual reference is incomplete.');
+        rs8_v718_assert_reference($direction,$location,$reference,null,0,0,$id,true);
+    }
+    $warehouse='';
+    foreach(warehouse_options() as $w)if((int)$w['id']===$location){$warehouse=(string)$w['name'];break;}
+    if($warehouse==='')throw new RuntimeException('The original warehouse is unavailable.');
+    $date=$direction==='receiving'?(string)($row['expected_date']??''):($scan?rs8_receipt_recorded_date($id):'');
+    if(!rs8_valid_document_date($date))$date='';
+    return ['id'=>$id,'mode'=>$mode,'warehouse_id'=>$location,'warehouse'=>$warehouse,'doc_no'=>(string)$row['doc_no'],
+        'reference'=>$reference,'party'=>(string)($direction==='receiving'?$row['supplier']:$row['customer']),
+        'date'=>$date,'direction'=>$direction];
+}
+function rs8_replacement_form_context(string $direction,bool $otherFlow=false): ?array {
+    if(!isset($_GET['replace_record']))return null;
+    try {
+        if($otherFlow)throw new RuntimeException('Open the corrected replacement separately from another workflow.');
+        return rs8_replacement_context($direction,rs8_replacement_requested($_GET['replace_record']));
+    }catch(Throwable $e){
+        echo '<div class="alert warning">Corrected replacement unavailable. Return to the cancelled original and check its eligibility.</div>';
+        return null;
+    }
+}
+function rs8_replacement_form_summary(array $ctx): string {
+    $mode=$ctx['mode']==='upload'?'Document Upload':'Single Manual Input';
+    $partyLabel=$ctx['direction']==='receiving'?'Supplier':'Customer';
+    return '<section class="rs8-replacement-summary" aria-label="Original cancelled transaction">'
+        .'<div class="rs8-replacement-summary-head"><strong>Original transaction</strong><span>Cancellation approved</span></div>'
+        .'<dl><div><dt>System document</dt><dd>'.h($ctx['doc_no']).'</dd></div>'
+        .'<div><dt>Official reference</dt><dd>'.h($ctx['reference']).'</dd></div>'
+        .'<div><dt>Original entry method</dt><dd>'.h($mode).'</dd></div>'
+        .'<div><dt>Warehouse</dt><dd>'.h($ctx['warehouse']).'</dd></div>'
+        .'<div><dt>'.h($partyLabel).'</dt><dd>'.h($ctx['party']?:'Not recorded').'</dd></div>'
+        .'<div><dt>Original document date</dt><dd>'.h($ctx['date']?:'Not recorded').'</dd></div></dl>'
+        .'<p>Use the original entry method. The cancelled record remains in the audit history. Verify the corrected items before posting.</p>'
+        .'</section>';
+}
+function rs8_replacement_warehouse_html(array $ctx): string {
+    // A single real select option keeps existing OCR/bin validation functional.
+    return '<label class="field rs8-replacement-warehouse"><span>Warehouse / Location (original, locked)</span>'
+        .'<select name="location_id" required><option value="'.(int)$ctx['warehouse_id'].'" selected>'.h($ctx['warehouse']).'</option></select></label>';
+}
+function rs8_replacement_assert_context(string $direction,int $warehouse,string $mode,string $reference,?array $receipt): int {
+    $id=rs8_replacement_requested($_POST['replacement_context_id']??null);
+    if(!$id)return 0;
+    $ctx=rs8_replacement_context($direction,$id);
+    if($ctx['warehouse_id']!==$warehouse||$ctx['mode']!==$mode)
+        throw new RuntimeException('Replacement must use the original warehouse and entry method.');
+    if($mode==='manual'){
+        if(rs8_v718_ref_key($ctx['reference'])!==rs8_v718_ref_key($reference))
+            throw new RuntimeException('Manual replacement must retain the original official reference.');
+        return $id;
+    }
+    if(!$receipt||(int)($receipt['replacement_record_id']??0)!==$id)
+        throw new RuntimeException('The scanned replacement is not linked to its original.');
+    return 0; // scanned revisions are validated and linked by receipt_commit
+}
 function rs8_replacement_link(string $direction,array $row): string {
     if(!is_role('admin')||($row['status']??'')!=='cancelled'||!rs8_replacement_schema_ready())return '';
-    try{rs8_replacement_original($direction,(int)$row['location_id'],(int)$row['id']);}
+    try{rs8_replacement_context($direction,(int)$row['id']);}
     catch(Throwable $e){return '';}
-    return '<a class="btn secondary" href="'.h(url($direction==='receiving'?'receivings':'releasings',['replace_record'=>(int)$row['id']])).'">Create corrected replacement &rarr;</a>';
+    $href=h(url($direction==='receiving'?'receivings':'releasings',['replace_record'=>(int)$row['id']]));
+    return '<section class="card rs8-replacement-action" aria-labelledby="rs8-replacement-title">'
+        .'<div class="rs8-replacement-copy"><span class="rs8-replacement-kicker">APPROVED CANCELLATION</span>'
+        .'<h3 id="rs8-replacement-title">Correct this cancelled transaction</h3>'
+        .'<p>Create a corrected entry using the same official reference. The cancelled original and its audit history remain intact.</p></div>'
+        .'<a class="btn primary rs8-replacement-btn" href="'.$href.'">Create corrected replacement <span aria-hidden="true">&rarr;</span></a>'
+        .'</section>';
 }
 
 function rs8_receipt_revision_links(string $direction,int $recordId): string {

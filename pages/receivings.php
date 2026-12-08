@@ -7,6 +7,7 @@ $resume=null;
 if(isset($_GET['resume_draft'])){
     $resume=rs8_intake_ready(valid_id($_GET['resume_draft']),'receiving');
 }
+$replacementContext=rs8_replacement_form_context('receiving',(bool)$resume||(bool)$stockFixContext);
 ?>
 <?php if($resume):?>
 <div class="alert warning">Resuming approved Product Request #<?=(int)$resume['draft']['id']?>. The uploaded source and all scanned lines are retained. Re-verify quantities and assigned warehouse before creating the transaction. For Admin or assigned Supervisor, a fully verified entry posts immediately; Admin Officer submissions wait for approval.</div>
@@ -22,19 +23,23 @@ if(isset($_GET['resume_draft'])){
     <?php if(!$prodopts):?><div class="alert warning">Create products in <a class="table-link" href="<?=h(url('products'))?>">Product Master</a> first.</div><?php endif;?>
     <?=form_open('receiving_create','stack-form')?>
     <?php if($resume):?><input type="hidden" name="receipt_draft_id" value="<?=(int)$resume['draft']['id']?>"><?php endif;?>
-    <?=location_input_html('location_id',$stockFixContext?(int)$stockFixContext['record']['location_id']:null,true)?>
+    <?php if($replacementContext):?>
+        <input type="hidden" name="replacement_context_id" value="<?=(int)$replacementContext['id']?>">
+        <?=rs8_replacement_form_summary($replacementContext)?>
+        <?=rs8_replacement_warehouse_html($replacementContext)?>
+      <?php else:?><?=location_input_html('location_id',$stockFixContext?(int)$stockFixContext['record']['location_id']:null,true)?><?php endif;?>
       <script type="application/json" data-rs8-quality-bin-map><?=json_encode(rs8_prechecked_quality_bin_map(),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS|JSON_THROW_ON_ERROR)?></script>
     <script type="application/json" data-rs8-good-bin-map><?=json_encode(rs8_prechecked_good_bin_map(),JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS|JSON_THROW_ON_ERROR)?></script>
-    <div class="rs8-receiving-entry" data-rs8-receiving-entry>
-      <input type="hidden" name="receiving_input_mode" value="upload" data-rs8-receiving-mode>
+    <div class="rs8-receiving-entry" data-rs8-receiving-entry data-rs8-replacement-mode="<?=h($replacementContext['mode']??'')?>">
+      <input type="hidden" name="receiving_input_mode" value="<?=h($replacementContext['mode']??'upload')?>" data-rs8-receiving-mode>
       <div class="rs8-receiving-mode-tabs" role="tablist" aria-label="Receiving entry method">
-        <button type="button" role="tab" aria-selected="true" aria-controls="rs8-receive-upload-panel" data-rs8-mode-tab="upload">&#8593; Upload Invoice / Packing Slip</button>
-        <button type="button" role="tab" aria-selected="false" aria-controls="rs8-receive-manual-panel" data-rs8-mode-tab="manual">&#9998; Single Manual Input</button>
+        <button type="button" role="tab" aria-selected="<?=($replacementContext['mode']??'upload')==='upload'?'true':'false'?>" aria-controls="rs8-receive-upload-panel" data-rs8-mode-tab="upload" <?=($replacementContext['mode']??'upload')==='manual'?'disabled':''?>>&#8593; Upload Invoice / Packing Slip</button>
+        <button type="button" role="tab" aria-selected="<?=($replacementContext['mode']??'upload')==='manual'?'true':'false'?>" aria-controls="rs8-receive-manual-panel" data-rs8-mode-tab="manual" <?=($replacementContext['mode']??'manual')==='upload'?'disabled':''?>>&#9998; Single Manual Input</button>
       </div>
       <p class="rs8-mode-lock-hint" data-rs8-mode-lock-message role="status" hidden></p>
-      <section class="rs8-receiving-panel" id="rs8-receive-upload-panel" role="tabpanel" data-rs8-receiving-panel="upload">
-        <label class="field rs8-party-field"><span>Supplier Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="supplier" maxlength="180" autocomplete="organization" required placeholder="Where are the delivered items from?"></label>
-        <?=rs8_receipt_widget('receiving',(int)($resume['form']['replacement_record_id']??(filter_var($_GET['replace_record']??0,FILTER_VALIDATE_INT)?:0)))?>
+      <section class="rs8-receiving-panel" id="rs8-receive-upload-panel" role="tabpanel" data-rs8-receiving-panel="upload" <?=($replacementContext['mode']??'upload')==='manual'?'hidden':''?>>
+        <label class="field rs8-party-field"><span>Supplier Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="supplier" value="<?=h($replacementContext['party']??'')?>" maxlength="180" autocomplete="organization" required placeholder="Where are the delivered items from?"></label>
+        <?=rs8_receipt_widget('receiving',(int)($resume['form']['replacement_record_id']??(($replacementContext['mode']??'')==='upload'?$replacementContext['id']:0)))?>
         <!-- OCR review above is the ONLY visible per-product quality check.
              The verified Good/For Packaging/Damage stock lines below are internal form
              fields required by the existing server-side receipt/approval checks;
@@ -48,13 +53,13 @@ if(isset($_GET['resume_draft'])){
           <button type="submit" class="btn primary rs8-receiving-submit" disabled aria-disabled="true"><?=is_role('admin','warehouse_supervisor')?'Post verified receiving &#8594;':'Submit checked receiving for approval &#8594;'?></button>
         </div>
       </section>
-      <section class="rs8-receiving-panel" id="rs8-receive-manual-panel" role="tabpanel" data-rs8-receiving-panel="manual" hidden>
+      <section class="rs8-receiving-panel" id="rs8-receive-manual-panel" role="tabpanel" data-rs8-receiving-panel="manual" <?=($replacementContext['mode']??'upload')==='manual'?'':'hidden'?>>
         <h4 class="rs8-entry-heading">Single Manual Input</h4>
-        <label class="field rs8-party-field"><span>Supplier Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="supplier" maxlength="180" required disabled placeholder="Where are the delivered items from?"></label>
+        <label class="field rs8-party-field"><span>Supplier Name <span class="rs8-required" aria-hidden="true">*</span></span><input type="text" name="supplier" value="<?=h($replacementContext['party']??'')?>" maxlength="180" required disabled placeholder="Where are the delivered items from?"></label>
         <div class="rs8-receiving-manual-grid">
-          <label class="field"><span>Document / PO / DR Reference</span><input name="manual_ref" type="text" maxlength="120" placeholder="Enter official reference" required disabled></label>
-          <?php if(is_role('admin')):?><label class="opening-attestation"><input type="checkbox" name="manual_replace_confirmed" value="yes" disabled><span>Corrected replacement of an approved cancelled manual document (same reference).</span></label><?php endif;?>
-          <label class="field"><span>Document Date</span><input name="manual_document_date" type="date" required disabled></label>
+          <label class="field"><span>Document / PO / DR Reference</span><input name="manual_ref" value="<?=h(($replacementContext['mode']??'')==='manual'?$replacementContext['reference']:'')?>" <?=($replacementContext['mode']??'')==='manual'?'readonly':''?> type="text" maxlength="120" placeholder="Enter official reference" required disabled></label>
+          <?php if(($replacementContext['mode']??'')==='manual'):?><input type="hidden" name="manual_replace_confirmed" value="yes" disabled><?php elseif(is_role('admin')&&!$replacementContext):?><p class="note rs8-replacement-entry-hint">Replacing a cancelled manual document? Open its original transaction and choose Create corrected replacement.</p><?php endif;?>
+          <label class="field"><span>Document Date</span><input name="manual_document_date" type="date" value="<?=h($replacementContext['date']??'')?>" required disabled></label>
         </div>
         <label class="field"><span>Notes (optional)</span><textarea name="manual_notes" rows="2" placeholder="Optional remarks" disabled></textarea></label>
         <div class="section-label">Physically checked item lines (verified PCS)</div>

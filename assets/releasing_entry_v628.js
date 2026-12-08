@@ -41,7 +41,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(reasons.length)void window.RS8EntryFeedback?.error(reasons,{form,title:'Releasing: required fixes'});
     });
   }
-  let locked=hasDraft?'upload':null,clearing=false;
+  const replacementMode=root.dataset.rs8ReplacementMode||'';
+  let locked=replacementMode||(hasDraft?'upload':null),clearing=false;
   const integer=v=>/^[1-9][0-9]*$/.test(String(v??'').trim())&&Number(v)<=999999999;
   const unique=arr=>Array.from(new Set(arr));
   const lineInputs=container=>Array.from(container?.querySelectorAll(':scope > .item-line')||[]);
@@ -111,7 +112,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       tab.tabIndex=chosen?0:-1;
       tab.disabled=!!locked&&tab.dataset.rs8ReleaseTab!==locked;
     });
-    if(hint){hint.hidden=!locked||hasDraft;hint.textContent=!locked||hasDraft?'':
+    if(hint){hint.hidden=!locked||hasDraft;hint.textContent=replacementMode?'Replacement uses the original entry method. The other method is unavailable.':!locked||hasDraft?'':
       locked==='upload'?'Document upload in progress. Reset Entry to use Single Manual Input.':
       'Manual entry in progress. Reset Entry to upload a document.';}
   }
@@ -138,7 +139,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(manualConfirmed)manualConfirmed.checked=false;
     if(audit)audit.value='';if(verified)verified.value='';
     uploadLines.hidden=true;uploadLines.setAttribute('aria-hidden','true');
-    locked=null;clearing=false;showMode('upload');update();
+    locked=replacementMode||null;clearing=false;showMode(replacementMode||'upload');update();
   }
   tabs.forEach(tab=>tab.addEventListener('click',()=>showMode(tab.dataset.rs8ReleaseTab)));
   root.addEventListener('change',e=>{
@@ -214,5 +215,5 @@ document.addEventListener('DOMContentLoaded',()=>{
     lockedFields(uploadLines,modeField.value==='upload');
     lockedFields(manualLines,modeField.value==='manual');
   },true);
-  showMode('upload');
+  showMode(replacementMode||'upload');
 });

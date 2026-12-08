@@ -10,4 +10,22 @@ function one(string $sql,array $args=[]): ?array {return $GLOBALS['duplicate']?[
 check708r(rs8_replacement_candidate('receiving',1,'ref','sha',0)===null,'No previous identity permits ordinary upload');
 $GLOBALS['duplicate']=true;
 blocked708r(fn()=>rs8_replacement_candidate('receiving',1,'ref','sha',0));
-echo "PASS: replacement ID and historical identity guard.\n";
+// UI regression: one clear primary action immediately after the document summary.
+$replacementSource=file_get_contents(__DIR__.'/../app/receipt_replacement_v708.php');
+check708r(str_contains($replacementSource,'card rs8-replacement-action'),'Replacement has a dedicated action card');
+check708r(str_contains($replacementSource,'btn primary rs8-replacement-btn'),'Replacement is a primary action');
+foreach(['receiving'=>'receiving','releasing'=>'outbound'] as $page=>$direction){
+    $view=file_get_contents(__DIR__.'/../pages/'.$page.'.php');
+    $hook="rs8_replacement_link('".$direction."',";
+    $pos=strpos($view,$hook);
+    check708r(substr_count($view,$hook)===1&&$pos!==false&&$pos<strpos($view,"upload_slot("),'One replacement action before supporting documents');
+}
+$style=file_get_contents(__DIR__.'/../assets/layout_spacing_v713.css');
+check708r(str_contains($style,'margin-block:20px')&&str_contains($style,'min-height:46px'),'Replacement action spacing and tap target');
+echo "PASS: replacement ID, historical identity guard and prominent replacement action.\n";
+
+// Both forms carry the server-verified original ID outside their mode panels.
+foreach(['receivings','releasings'] as $page){
+    $view=file_get_contents(__DIR__.'/../pages/'.$page.'.php');
+    check708r(str_contains($view,'replacement_context_id')&&str_contains($view,'rs8_replacement_warehouse_html')&&str_contains($view,'data-rs8-replacement-mode'),'Dedicated form retains immutable context');
+}

@@ -26,8 +26,9 @@ function rs8_v718_assert_reference(string $kind,int $warehouse,string $ref,?stri
     foreach($matches as $row){
         $id=(int)$row['id'];
         $scan=one('SELECT id,active_slot FROM receipt_documents WHERE direction=? AND location_id=? AND record_id=? LIMIT 1',[$kind,$warehouse,$id]);
-        if($replacement>0&&$row['status']==='cancelled'&&$scan&&($id===$replacement||$scan['active_slot']===null))continue;
-        if($manual&&$row['status']==='cancelled'&&!$scan&&is_role('admin')&&($_POST['manual_replace_confirmed']??'')==='yes'){
+        if(!$manual&&$replacement>0&&$row['status']==='cancelled'&&$scan&&($id===$replacement||$scan['active_slot']===null))continue;
+        if($manual&&$row['status']==='cancelled'&&!$scan&&is_role('admin')&&($replacement>0||($_POST['manual_replace_confirmed']??'')==='yes')){
+            if(one("SELECT id FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='pending'",[$kind,$id]))throw new RuntimeException('Resolve the pending cancellation first.');
             $posted=($kind==='receiving'?!empty($row['posted_at']):!empty($row['dispatched_at']))||one('SELECT id FROM stock_movements WHERE source_type=? AND source_id=? LIMIT 1',[$kind,$id]);
             $c=one("SELECT * FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='approved' AND operation=? ORDER BY id DESC LIMIT 1",[$kind,$id,$posted?'stock_void':'legacy']);
             if(!$c)throw new RuntimeException('The cancelled manual transaction lacks an approved cancellation. Contact Admin.');
@@ -43,6 +44,7 @@ function rs8_v718_assert_reference(string $kind,int $warehouse,string $ref,?stri
             if(rs8_v718_ref_key((string)$scan['document_ref'])===$key)throw new RuntimeException('This reference belongs to a scanned document. Use the controlled scanned replacement workflow.');
         }
     }
+    if($manual&&$replacement>0&&$manualOriginal!==$replacement)throw new RuntimeException('Choose the latest eligible cancelled manual original for this reference.');
     if($manual&&($_POST['manual_replace_confirmed']??'')==='yes'&&!$manualOriginal)throw new RuntimeException('No approved cancelled manual document with this reference was found. Clear the replacement confirmation for a new document.');
     return $manualOriginal;
 }
