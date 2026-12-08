@@ -262,7 +262,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const heading = document.createElement('h2');
       heading.textContent = title;
       const close = document.createElement('button');
-      close.type = 'button'; close.className = 'btn light'; close.textContent = 'Close';
+      close.type = 'button'; close.className = 'rs8-fallback-close'; close.textContent = '\u00d7';
+      close.setAttribute('aria-label', 'Close dialog'); close.title = 'Close';
       head.append(heading, close);
       const body = document.createElement('div');
       body.className = 'rs8-fallback-body';

@@ -137,7 +137,15 @@
 .rs8-fallback-dialog { width:min(690px,calc(100vw - 20px));max-height:calc(100dvh - 24px);overflow:auto;border:0;border-radius:18px;padding:22px;box-shadow:0 36px 110px #151c346e; }
 .rs8-fallback-dialog::backdrop { background:#080e1baa; }
 .rs8-fallback-head { display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #e6ebf2;padding-bottom:14px;margin-bottom:12px; }
-.rs8-fallback-head h2 { margin:0;font-size:21px; }
+.rs8-fallback-head h2 { margin:0;font-size:21px;min-width:0;overflow-wrap:anywhere; }
+.rs8-fallback-head .rs8-fallback-close {
+  display:grid;place-items:center;flex:0 0 36px;
+  width:36px;height:36px;min-height:36px;margin:0;padding:0;
+  border:0;border-radius:9px;background:transparent;color:#64748b;
+  font-family:inherit;font-size:26px;font-weight:400;line-height:1;cursor:pointer;
+}
+.rs8-fallback-head .rs8-fallback-close:hover { background:#f3f5f8;color:#b52b3b; }
+.rs8-fallback-head .rs8-fallback-close:focus-visible { outline:2px solid #64748b;outline-offset:2px; }
 .rs8-fallback-actions { display:flex;justify-content:flex-end;gap:11px;margin-top:18px; }
 .rs8-fallback-body > p { margin:14px 0;color:#586b80; }
 .rs8-fallback-body form { max-height:calc(100dvh - 150px);overflow:auto; }
