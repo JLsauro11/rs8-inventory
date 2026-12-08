@@ -24,4 +24,16 @@ assert.match(page,/class="rs8-import-help"/);
 assert.match(page,/Upload an 8-column Excel file/);
 assert.match(page,/I verified the product names, category, warehouse and PCS quantities\./);
 assert.doesNotMatch(page,/I've checked the physical count and the warehouse\./);
+
+const css=read('assets/app.css');
+const fallback=app.slice(app.indexOf('function fallbackDialog('),app.indexOf('// Location dropdown applies'));
+assert.match(fallback,/close\.className = 'rs8-fallback-close'/);
+assert.match(fallback,/close\.textContent = '\\u00d7'/);
+assert.match(fallback,/close\.setAttribute\('aria-label', 'Close dialog'\)/);
+assert.match(fallback,/close\.addEventListener\('click', \(\) => box\.close\(\)\)/);
+assert.match(fallback,/box\.setAttribute\('closedby', 'closerequest'\)/);
+assert.match(css,/\.rs8-fallback-head \.rs8-fallback-close\s*\{[\s\S]*?width:36px;height:36px/);
+assert.match(layout,/assets\/app\.js\?v=7\.51&amp;rev=modal-close-3/);
+assert.match(layout,/assets\/app\.css\?v=6\.82&amp;rev=modal-close-3/);
+
 console.log('PASS: Native and SweetAlert forms reset on dismissal; async reviews abort; approved drafts restore; Excel modal is concise.');
