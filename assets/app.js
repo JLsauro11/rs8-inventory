@@ -341,8 +341,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if(formAction==='receiving_create'||formAction==='outbound_create')form.dispatchEvent(new CustomEvent('rs8:modal-close'));
       form.dispatchEvent(new CustomEvent('rs8:modal-reset'));
       form.reset();
-      // Clear the original ID when abandoning a replacement upload.
-      if(!form.querySelector('[name="receipt_draft_id"]')){
+      // A dedicated replacement is never recycled into an ordinary new entry.
+      const replacementContext=form.querySelector('[name="replacement_context_id"]');
+      // Clear the original ID when abandoning a legacy replacement upload.
+      if(!replacementContext&&!form.querySelector('[name="receipt_draft_id"]')){
         const original=form.querySelector('[name="replacement_record_id"]');
         if(original){original.defaultValue='';original.value='';original.closest('details')?.removeAttribute('open');}
       }
@@ -359,6 +361,11 @@ document.addEventListener('DOMContentLoaded', () => {
       anchor.parentNode?.insertBefore(form, anchor.nextSibling);
       form.hidden = true;
       form.classList.remove('rs8-dialog-form');
+      if(replacementContext){
+        const target=new URL(window.location.href);
+        target.searchParams.delete('replace_record');
+        window.location.replace(target.toString());
+      }
     }
     function showDialog(overrideTitle) {
       if (open) return;
@@ -367,7 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.dispatchEvent(new CustomEvent('rs8:modal-open',{detail:{action:formAction}}));
       form.hidden = false;
       form.classList.add('rs8-dialog-form');
-      const title = overrideTitle || form.dataset.modalTitle || 'Complete form';
+      const title = overrideTitle || (form.querySelector('[name="replacement_context_id"]')?'Create corrected replacement':form.dataset.modalTitle) || 'Complete form';
       if (window.Swal?.fire) {
         window.Swal.fire({
           titleText: title,
@@ -447,7 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if(replacement && /^\d+$/.test(replacement) && !document.querySelector('[data-flash]')){
     const action = params.get('page')==='receivings'?'receiving_create':params.get('page')==='releasings'?'outbound_create':'';
     const form=forms.get(action);
-    const field=form?.querySelector('[name="replacement_record_id"]');
+    const field=form?.querySelector('[name="replacement_context_id"]');
     if(field && field.value===replacement) requestAnimationFrame(()=>form.__rs8OpenModal?.('Create corrected replacement'));
   }
   const preselected = params.get('edit');

@@ -473,8 +473,9 @@ function action_receiving_create(): void {
         $ref=(string)$receipt['ref'];
     }
     try {
-    $id=tx(function()use($ref,$supplier,$date,$notes,$products,$qtys,$dispositions,$warehouse,$receipt,$draftId){
-        $manualOriginal=$receipt?0:rs8_v718_assert_reference('receiving',$warehouse,$ref,null,0,0,0,true);
+    $id=tx(function()use($ref,$supplier,$date,$notes,$products,$qtys,$dispositions,$warehouse,$receipt,$draftId,$mode){
+        $target=rs8_replacement_assert_context('receiving',$warehouse,$mode,$ref,$receipt);
+        $manualOriginal=$receipt?0:rs8_v718_assert_reference('receiving',$warehouse,$ref,null,0,0,$target,true);
         q("INSERT INTO receivings(location_id,expected_ref,supplier,expected_date,notes,created_by,status,workflow_mode,counted_by) VALUES(?,?,?,?,?,?,'counted','prechecked',?)",[$warehouse,$ref,$supplier,$date?:null,$notes,u_id(),u_id()]);
         $id=(int)db()->lastInsertId();
         q('UPDATE receivings SET doc_no=? WHERE id=?',[docno('INB',$id),$id]);
@@ -629,7 +630,8 @@ function action_outbound_create(): void {
     if($mode==='upload')$ref=(string)$receipt['ref'];
     try {
     $id=tx(function()use($customer,$ref,$notes,$prods,$bins,$qtys,$dispositions,$warehouse,$receipt,$draftId,$mode){
-        $manualOriginal=$receipt?0:rs8_v718_assert_reference('outbound',$warehouse,$ref,null,0,0,0,true);
+        $target=rs8_replacement_assert_context('outbound',$warehouse,$mode,$ref,$receipt);
+        $manualOriginal=$receipt?0:rs8_v718_assert_reference('outbound',$warehouse,$ref,null,0,0,$target,true);
         // A scanned release MUST use the configured warehouse source. Re-check
         // inside this transaction so client-tampered or stale bin IDs cannot
         // direct a release from another bin. Manual picks are explicitly selected.

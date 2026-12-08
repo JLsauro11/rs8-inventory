@@ -51,7 +51,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     });
   }
   const validInteger=value=>/^[1-9][0-9]*$/.test(String(value??'').trim()) && Number(value)<=999999999;
-  let lockedMode=hasDraft?'upload':null;
+  const replacementMode=root.dataset.rs8ReplacementMode||'';
+  let lockedMode=replacementMode||(hasDraft?'upload':null);
   let clearing=false;
 
   function setFieldsEnabled(panel,enabled){
@@ -150,11 +151,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       const blocked=!!lockedMode&&tabMode!==lockedMode;
       tab.disabled=blocked;
       tab.setAttribute('aria-disabled',blocked?'true':'false');
-      tab.title=blocked?'Reset the current unsaved entry to switch methods.':'';
+      tab.title=blocked?(replacementMode?'Use the original entry method for this replacement.':'Reset the current unsaved entry to switch methods.'):'';
     }
     if(lockMessage){
       lockMessage.hidden=!lockedMode||hasDraft;
-      lockMessage.textContent=!lockedMode||hasDraft?'':lockedMode==='upload'?
+      lockMessage.textContent=replacementMode?'Replacement uses the original entry method. The other method is unavailable.':!lockedMode||hasDraft?'':lockedMode==='upload'?
         'Upload entry in progress. Reset Entry to use Single Manual Input.':
         'Manual entry in progress. Reset Entry to use Document Upload.';
     }
@@ -269,8 +270,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(audit)audit.value='';if(verified)verified.value='';
     if(manualConfirmation)manualConfirmation.checked=false;
     if(feedback){feedback.hidden=true;feedback.textContent='';}
-    lockedMode=null;clearing=false;
-    toggleMode('upload');
+    lockedMode=replacementMode||null;clearing=false;
+    toggleMode(replacementMode||'upload');
     updateSubmit();
   }
   resetButtons.forEach(button=>button.addEventListener('click',()=>{
@@ -298,5 +299,5 @@ document.addEventListener('DOMContentLoaded',()=>{
       setPostedLinesEnabled(manualLines,false);setPostedLinesEnabled(uploadLines,true);
     }
   },true);
-  toggleMode('upload');
+  toggleMode(replacementMode||'upload');
 });

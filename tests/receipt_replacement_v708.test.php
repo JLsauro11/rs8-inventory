@@ -23,3 +23,9 @@ foreach(['receiving'=>'receiving','releasing'=>'outbound'] as $page=>$direction)
 $style=file_get_contents(__DIR__.'/../assets/layout_spacing_v713.css');
 check708r(str_contains($style,'margin-block:20px')&&str_contains($style,'min-height:46px'),'Replacement action spacing and tap target');
 echo "PASS: replacement ID, historical identity guard and prominent replacement action.\n";
+
+// Both forms carry the server-verified original ID outside their mode panels.
+foreach(['receivings','releasings'] as $page){
+    $view=file_get_contents(__DIR__.'/../pages/'.$page.'.php');
+    check708r(str_contains($view,'replacement_context_id')&&str_contains($view,'rs8_replacement_warehouse_html')&&str_contains($view,'data-rs8-replacement-mode'),'Dedicated form retains immutable context');
+}

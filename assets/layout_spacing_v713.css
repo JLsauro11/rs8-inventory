@@ -131,3 +131,16 @@
  .rs8-replacement-action .btn.rs8-replacement-btn{width:100%}
 }
 @media print{.rs8-replacement-action{display:none!important}}
+
+/* Dedicated corrected replacement context: immutable identity, responsive summary. */
+.rs8-replacement-summary{padding:15px;border:1px solid #ecd0d4;border-radius:12px;background:#fff8f8;min-width:0}
+.rs8-replacement-summary-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:#29384b}
+.rs8-replacement-summary-head span{font-size:11px;font-weight:750;color:#17623c;background:#e7f4ec;border-radius:6px;padding:4px 7px}
+.rs8-replacement-summary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px 14px;margin:12px 0}
+.rs8-replacement-summary dl>div{min-width:0}
+.rs8-replacement-summary dt{font-size:11px;color:#617085;margin:0 0 3px}
+.rs8-replacement-summary dd{font-size:13px;font-weight:700;color:#253449;margin:0;overflow-wrap:anywhere}
+.rs8-replacement-summary p,.rs8-replacement-entry-hint{font-size:12px;line-height:1.5;color:#5f6d80;margin:0}
+.rs8-replacement-warehouse select{background:#f4f6f9;cursor:default}
+[data-rs8-replacement-mode="upload"] [data-rs8-mode-tab="manual"],[data-rs8-replacement-mode="manual"] [data-rs8-mode-tab="upload"],
+[data-rs8-replacement-mode="upload"] [data-rs8-release-tab="manual"],[data-rs8-replacement-mode="manual"] [data-rs8-release-tab="upload"]{opacity:.55;cursor:not-allowed}

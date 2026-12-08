@@ -9,6 +9,9 @@ function one(string $sql,array $args=[]): ?array {
     if(str_contains($sql,'FROM audits'))return ($GLOBALS['activeAudit']??false)?['id'=>4]:null;
     if(str_contains($sql,'SELECT sha256 FROM receipt_documents'))return $GLOBALS['source']??null;
     if(str_contains($sql,'FROM attachments'))return $GLOBALS['podFile']??null;
+    if(str_contains($sql,'SELECT id,active_slot FROM receipt_documents'))return $GLOBALS['scanRecord']??null;
+    if(str_contains($sql,"status='pending'"))return $GLOBALS['pendingCancel']??null;
+    if(str_contains($sql,"status='approved'"))return $GLOBALS['approvedCancel']??null;
     return null;
 }
 function all(string $sql,array $args=[]): array {
@@ -19,6 +22,7 @@ function all(string $sql,array $args=[]): array {
     return [];
 }
 function assert_location_visible(int $id): void {}
+function is_role(string ...$roles): bool{return in_array('admin',$roles,true);}
 function rs8_packaging_schema_ready(): bool{return true;}
 function rs8_intake_schema_ready(): bool{return true;}
 function rs8_replacement_schema_ready(): bool{return true;}
@@ -52,6 +56,16 @@ $GLOBALS['drafts']=[];$GLOBALS['records']=[['id'=>4,'status'=>'posted','expected
 rejects(fn()=>rs8_v718_assert_reference('receiving',1,'if004991',null,0,0,0,true),'manual duplicate existing transaction blocked');
 rejects(fn()=>rs8_v718_require_unique_posting('receiving',['id'=>5,'location_id'=>1,'expected_ref'=>'IF004991']),'existing duplicate pending posting blocked');
 $GLOBALS['records']=[];check(rs8_v718_assert_reference('receiving',1,'IF004992')===0,'new unique reference accepted');
+$GLOBALS['records']=[['id'=>4,'status'=>'cancelled','expected_ref'=>'IF004991','doc_no'=>'INB-000004']];
+$GLOBALS['approvedCancel']=['id'=>7];
+check(rs8_v718_assert_reference('receiving',1,'IF004991',null,0,0,4,true)===4,'explicit cancelled manual replacement accepted');
+rejects(fn()=>rs8_v718_assert_reference('receiving',1,'IF004991',null,0,0,9,true),'different replacement ID rejected');
+rejects(fn()=>rs8_v718_assert_reference('receiving',1,'IF004992',null,0,0,4,true),'different manual reference rejected');
+$GLOBALS['pendingCancel']=['id'=>8];
+rejects(fn()=>rs8_v718_assert_reference('receiving',1,'IF004991',null,0,0,4,true),'pending cancellation blocks replacement');
+$GLOBALS['pendingCancel']=null;$GLOBALS['scanRecord']=['id'=>2,'active_slot'=>1];
+rejects(fn()=>rs8_v718_assert_reference('receiving',1,'IF004991',null,0,0,4,true),'explicit manual mode cannot bypass scanned identity');
+$GLOBALS['scanRecord']=null;$GLOBALS['approvedCancel']=null;$GLOBALS['records']=[];
 $GLOBALS['files']=[['stored_name'=>'missing.pdf','byte_size'=>1,'mime_type'=>'application/pdf']];
 rejects(fn()=>rs8_v718_require_evidence('adjustment',1,'missing'),'database attachment without physical file rejected');
 $GLOBALS['files'][]=['stored_name'=>'readable.pdf','byte_size'=>1,'mime_type'=>'application/pdf'];
