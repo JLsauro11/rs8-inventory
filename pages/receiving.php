@@ -17,6 +17,7 @@ if(can_supervise() && rs8_supervisor_schema_ready()) {
   <div class="meta-grid"><div class="meta-item"><small>Warehouse</small><b><?=h($r['location_id']?(one('SELECT name FROM locations WHERE id=?',[(int)$r['location_id']])['name']??'—'):'Unassigned legacy document')?></b></div><?php if(trim((string)$r['supplier'])!==''):?><div class="meta-item"><small>Supplier Name</small><b><?=h($r['supplier'])?></b></div><?php endif;?><div class="meta-item"><small>Document Date</small><b><?=h($r['expected_date']??'—')?></b></div><div class="meta-item"><small>Internal Item Receipt</small><b><?=(!empty($r['posted_at'])?h(docno('IR',$id)):'Pending posting')?></b></div></div>
   <?php if($r['notes']):?><div class="info-panel">Expected notes: <?=h($r['notes'])?></div><?php endif;?>
 </section>
+<?=rs8_replacement_link('receiving',$r)?>
 <?php if(!$r['location_id'] && is_role('admin') && admin_all_locations()): ?>
 <section class="card"><h3>Assign warehouse to legacy receiving document</h3><p class="note">This older document was created without a warehouse reference. Verify the original receiving paperwork before assigning a warehouse. Stock is not moved.</p><?=form_open('legacy_receiving_assign','stack-form')?><input type="hidden" name="id" value="<?=$id?>"><?=location_input_html()?><button class="btn primary">Assign verified warehouse →</button></form></section>
 <?php endif; ?>
@@ -63,5 +64,4 @@ foreach($lines as $line){
 
 <?php if($r['status']==='posted'&&can_transact()):?><section class="danger-zone"><h3>Void posted Item Receipt</h3><?=rs8_stock_void_form('receiving',$id)?></section><?php endif;?>
 <?=rs8_receipt_revision_links('receiving',$id)?>
-<?=rs8_replacement_link('receiving',$r)?>
 <?=rs8_cancellation_history('receiving',$id)?>

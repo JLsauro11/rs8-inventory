@@ -26,6 +26,7 @@ $relReturns=all('SELECT id,doc_no,kind,status FROM return_cases WHERE outbound_i
 <?php if($o['notes']):?><div class="info-panel"><?=h($o['notes'])?></div><?php endif;?>
 <?php if($o['dr_voided']&&$o['status']!=='cancelled'):?><div class="info-panel critical"><strong>DR VOIDED — PHYSICAL STOCK WAS NOT REVERSED.</strong> Dispatch remains recorded. To restore units, create a failed-delivery tracking case or customer return case, physically receive and inspect goods, attach proof, then post the return Item Receipt. <?=h($o['dr_void_reason'])?></div><?php endif;?>
 </section>
+<?=rs8_replacement_link('outbound',$o)?>
 <?php if(!$o['location_id'] && is_role('admin') && admin_all_locations()): ?>
 <section class="card"><h3>Legacy outbound: verify original warehouse</h3>
 <p class="note">This older request has no warehouse ID. Select the warehouse only after verifying the original pick bins and DR. The system refuses mixed-location records. This does not move physical stock.</p>
@@ -87,5 +88,4 @@ $relReturns=all('SELECT id,doc_no,kind,status FROM return_cases WHERE outbound_i
 
 <?php if(in_array($o['status'],['dispatched','delivered'],true)&&can_transact()):?><section class="danger-zone"><h3>Void posted release and reverse stock</h3><?=rs8_stock_void_form('outbound',$id)?></section><?php endif;?>
 <?=rs8_receipt_revision_links('outbound',$id)?>
-<?=rs8_replacement_link('outbound',$o)?>
 <?=rs8_cancellation_history('outbound',$id)?>

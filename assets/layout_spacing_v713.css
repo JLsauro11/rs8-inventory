@@ -110,3 +110,24 @@
  .rs8-table-filters.rs8-adjustment-filter-bar [data-filter-reset]{min-height:44px}
 }
 @media print{.rs8-adjustment-filter-bar{display:none!important}}
+
+/* Corrected replacement: prominent next action after the document summary.
+   Eligibility, original record identity and stock controls are unchanged. */
+.main-content > .card.rs8-replacement-action {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:16px 24px;margin-block:20px;padding:20px 22px;min-width:0;
+  background:#fff7f8;border:1px solid #f0c5cb;border-inline-start:4px solid #c1283a;
+}
+.rs8-replacement-action .rs8-replacement-copy{flex:1 1 300px;min-width:0}
+.rs8-replacement-action .rs8-replacement-kicker{display:block;margin:0 0 6px;color:#9e2333;font-size:11px;line-height:1.4;font-weight:800;letter-spacing:.07em}
+.rs8-replacement-action .rs8-replacement-copy h3{font-size:17px;line-height:1.4;margin:0 0 6px}
+.rs8-replacement-action .rs8-replacement-copy p{color:#526176;font-size:13px;line-height:1.55;margin:0;overflow-wrap:anywhere}
+.rs8-replacement-action .btn.rs8-replacement-btn{flex:0 0 auto;max-width:100%;min-height:46px;height:auto;padding:12px 20px;background:#ba2638;color:#fff;font-size:13px;line-height:1.45;white-space:normal;text-align:center}
+.rs8-replacement-action .btn.rs8-replacement-btn:hover{background:#a21e30}
+.rs8-replacement-action .btn.rs8-replacement-btn:focus-visible{outline:3px solid #922033;outline-offset:3px}
+@media(max-width:640px){
+ .main-content > .card.rs8-replacement-action{padding:16px;gap:14px;margin-block:16px}
+ .rs8-replacement-action .rs8-replacement-copy,.rs8-replacement-action .btn.rs8-replacement-btn{flex-basis:100%}
+ .rs8-replacement-action .btn.rs8-replacement-btn{width:100%}
+}
+@media print{.rs8-replacement-action{display:none!important}}

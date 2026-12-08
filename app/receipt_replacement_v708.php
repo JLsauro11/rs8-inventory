@@ -60,7 +60,13 @@ function rs8_replacement_link(string $direction,array $row): string {
     if(!is_role('admin')||($row['status']??'')!=='cancelled'||!rs8_replacement_schema_ready())return '';
     try{rs8_replacement_original($direction,(int)$row['location_id'],(int)$row['id']);}
     catch(Throwable $e){return '';}
-    return '<a class="btn secondary" href="'.h(url($direction==='receiving'?'receivings':'releasings',['replace_record'=>(int)$row['id']])).'">Create corrected replacement &rarr;</a>';
+    $href=h(url($direction==='receiving'?'receivings':'releasings',['replace_record'=>(int)$row['id']]));
+    return '<section class="card rs8-replacement-action" aria-labelledby="rs8-replacement-title">'
+        .'<div class="rs8-replacement-copy"><span class="rs8-replacement-kicker">APPROVED CANCELLATION</span>'
+        .'<h3 id="rs8-replacement-title">Correct this cancelled transaction</h3>'
+        .'<p>Create a corrected entry using the same official reference. The cancelled original and its audit history remain intact.</p></div>'
+        .'<a class="btn primary rs8-replacement-btn" href="'.$href.'">Create corrected replacement <span aria-hidden="true">&rarr;</span></a>'
+        .'</section>';
 }
 
 function rs8_receipt_revision_links(string $direction,int $recordId): string {
