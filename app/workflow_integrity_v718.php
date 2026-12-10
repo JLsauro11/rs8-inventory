@@ -27,7 +27,8 @@ function rs8_v718_assert_reference(string $kind,int $warehouse,string $ref,?stri
         $id=(int)$row['id'];
         $scan=one('SELECT id,active_slot FROM receipt_documents WHERE direction=? AND location_id=? AND record_id=? LIMIT 1',[$kind,$warehouse,$id]);
         if(!$manual&&$replacement>0&&$row['status']==='cancelled'&&$scan&&($id===$replacement||$scan['active_slot']===null))continue;
-        if($manual&&$row['status']==='cancelled'&&!$scan&&is_role('admin')&&($replacement>0||($_POST['manual_replace_confirmed']??'')==='yes')){
+        // Admin Officers must use a specific, server-validated original; retain the legacy confirmation path for Admin only.
+        if($manual&&$row['status']==='cancelled'&&!$scan&&(($replacement>0&&is_role('admin','admin_officer'))||($replacement===0&&is_role('admin')&&($_POST['manual_replace_confirmed']??'')==='yes'))){
             if(one("SELECT id FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='pending'",[$kind,$id]))throw new RuntimeException('Resolve the pending cancellation first.');
             $posted=($kind==='receiving'?!empty($row['posted_at']):!empty($row['dispatched_at']))||one('SELECT id FROM stock_movements WHERE source_type=? AND source_id=? LIMIT 1',[$kind,$id]);
             $c=one("SELECT * FROM cancellation_requests WHERE record_type=? AND record_id=? AND status='approved' AND operation=? ORDER BY id DESC LIMIT 1",[$kind,$id,$posted?'stock_void':'legacy']);

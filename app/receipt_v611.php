@@ -314,7 +314,7 @@ function rs8_receipt_widget(string $direction,int $replacementId=0): string {
     ?>
     <section class="rs8-receipt-widget" data-rs8-receipt-widget data-rs8-receipt-direction="<?=h($direction)?>" data-rs8-map-admin="<?=$allowed?>" data-rs8-intake-available="<?=rs8_intake_schema_ready()?'yes':'no'?>">
       <div class="rs8-receipt-heading"><strong>Invoice / Packing Slip document</strong><span class="rs8-receipt-head-tag">PDF · JPG · PNG · WebP</span></div>
-       <?php if(is_role('admin')&&rs8_replacement_schema_ready()):?>
+       <?php if(is_role('admin','admin_officer')&&rs8_replacement_schema_ready()):?>
          <?php if($replacementId):?><input type="hidden" name="replacement_record_id" value="<?=$replacementId?>">
          <?php else:?><p class="note rs8-replacement-entry-hint">Replacing a cancelled document? Open its original transaction and choose Create corrected replacement.</p><?php endif;?>
        <?php endif;?>

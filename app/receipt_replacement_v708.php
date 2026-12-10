@@ -21,7 +21,7 @@ function rs8_replacement_requested(mixed $raw): int {
     return (int)$id;
 }
 function rs8_replacement_original(string $direction,int $location,int $recordId,bool $lock=false): array {
-    require_role('admin');
+    require_role('admin','admin_officer');
     if(!rs8_replacement_schema_ready())throw new RuntimeException('Run the v7.08 database upgrade before replacing a cancelled scanned document.');
     $table=match($direction){'receiving'=>'receivings','outbound'=>'outbounds',default=>throw new RuntimeException('Invalid replacement type.')};
     assert_location_visible($location);
@@ -39,7 +39,7 @@ function rs8_replacement_original(string $direction,int $location,int $recordId,
 }
 function rs8_replacement_candidate(string $direction,int $location,?string $refKey,string $sha,int $recordId,bool $lock=false): ?array {
     if(!$recordId){
-        if(one('SELECT id FROM receipt_documents WHERE direction=? AND location_id=? AND (sha256=? OR document_ref_key=?) LIMIT 1',[$direction,$location,$sha,$refKey??'']))throw new RuntimeException('This document reference or file is already registered. For an approved cancelled scan, use the Admin replacement field. Active or DR-only-voided transactions cannot be uploaded again.');
+        if(one('SELECT id FROM receipt_documents WHERE direction=? AND location_id=? AND (sha256=? OR document_ref_key=?) LIMIT 1',[$direction,$location,$sha,$refKey??'']))throw new RuntimeException('This document reference or file is already registered. For an approved cancelled scan, open the original transaction and choose Create corrected replacement. Active or DR-only-voided transactions cannot be uploaded again.');
         return null;
     }
     $doc=rs8_replacement_original($direction,$location,$recordId,$lock);
@@ -59,7 +59,7 @@ function rs8_replacement_candidate(string $direction,int $location,?string $refK
 /** The dedicated replacement form is tied to a server-verified original.
  * Manual originals never become scanned revisions, or vice versa. */
 function rs8_replacement_context(string $direction,int $id): array {
-    require_role('admin');
+    require_role('admin','admin_officer');
     if(!rs8_replacement_schema_ready())throw new RuntimeException('Complete the receipt replacement database upgrade first.');
     $table=match($direction){'receiving'=>'receivings','outbound'=>'outbounds',default=>throw new RuntimeException('Invalid replacement type.')};
     $row=one("SELECT * FROM $table WHERE id=?",[$id]);
@@ -130,7 +130,7 @@ function rs8_replacement_assert_context(string $direction,int $warehouse,string 
     return 0; // scanned revisions are validated and linked by receipt_commit
 }
 function rs8_replacement_link(string $direction,array $row): string {
-    if(!is_role('admin')||($row['status']??'')!=='cancelled'||!rs8_replacement_schema_ready())return '';
+    if(!is_role('admin','admin_officer')||($row['status']??'')!=='cancelled'||!rs8_replacement_schema_ready())return '';
     try{rs8_replacement_context($direction,(int)$row['id']);}
     catch(Throwable $e){return '';}
     $href=h(url($direction==='receiving'?'receivings':'releasings',['replace_record'=>(int)$row['id']]));
